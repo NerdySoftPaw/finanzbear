@@ -1,0 +1,134 @@
+# Xcode project for the native finanzbear app – generate with `xcodegen` (no hand-edited pbxproj).
+name: Finanzbear
+options:
+  bundleIdPrefix: de.finanzbear
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.3.3"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: 56R95NY96R
+    CODE_SIGN_STYLE: Automatic
+targets:
+  # SwiftUI multiplatform: the same target builds the iPhone/iPad app and the native Mac app
+  # (same bundle id → Universal Purchase). Not Catalyst, not "Designed for iPad".
+  Finanzbear:
+    type: application
+    platform: auto
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: Finanzbear
+        excludes: ["Info-macOS.plist"]
+      - path: Finanzbear/Info-macOS.plist
+        buildPhase: none
+    preBuildScripts:
+      - name: Engine (fbengine.js)
+        script: |
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          cd "$SRCROOT/../../packages/client" && node build-engine.mjs "$SRCROOT/Finanzbear/Resources/fbengine.js"
+        outputFiles:
+          - $(SRCROOT)/Finanzbear/Resources/fbengine.js
+        basedOnDependencyAnalysis: false
+        showEnvVars: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.finanzbear.app
+        PRODUCT_NAME: finanzbear
+        INFOPLIST_FILE: Finanzbear/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        # Mac: own Info.plist (no UIKit keys, finance category) and sandbox entitlements.
+        "INFOPLIST_FILE[sdk=macosx*]": Finanzbear/Info-macOS.plist
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Finanzbear/Finanzbear-macOS.entitlements
+    dependencies:
+      # The share extension is iOS-only (a macOS share extension is a later step).
+      - target: FinanzbearShare
+        destinationFilters: [iOS]
+      # Widgets: iOS home + lock screen and macOS.
+      - target: FinanzbearWidgets
+    # Push (APNs). Xcode switches to "production" for TestFlight/App Store exports.
+    # App Group + keychain group: shared with the share extension (server, plan, token, inbox).
+    entitlements:
+      path: Finanzbear/Finanzbear.entitlements
+      properties:
+        aps-environment: development
+        com.apple.security.application-groups:
+          - group.de.finanzbear.app
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)de.finanzbear.shared
+  # Share sheet "An finanzbear senden": PDFs/images → Paperless → inbox in the App Group.
+  FinanzbearShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: FinanzbearShare
+      - path: Finanzbear/Shared/AppGroup.swift
+      - path: Finanzbear/Net/Keychain.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.finanzbear.app.share
+        PRODUCT_NAME: FinanzbearShare
+        INFOPLIST_FILE: FinanzbearShare/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    entitlements:
+      path: FinanzbearShare/FinanzbearShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.de.finanzbear.app
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)de.finanzbear.shared
+  # Widgets (WidgetKit): read the snapshot the app writes into the App Group – no network.
+  FinanzbearWidgets:
+    type: app-extension
+    platform: auto
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: FinanzbearWidgets
+        excludes: ["*.entitlements"]
+      - path: Finanzbear/Shared/WidgetSnapshot.swift
+      - path: Finanzbear/Shared/AppGroup.swift
+      - path: Finanzbear/UI/Theme.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.finanzbear.app.widgets
+        PRODUCT_NAME: FinanzbearWidgets
+        INFOPLIST_FILE: FinanzbearWidgets/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": FinanzbearWidgets/FinanzbearWidgets-macOS.entitlements
+    entitlements:
+      path: FinanzbearWidgets/FinanzbearWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.de.finanzbear.app
+  FinanzbearTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FinanzbearTests
+        excludes: ["Fixtures/**"]
+      - path: FinanzbearTests/Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: Finanzbear
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/finanzbear.app/finanzbear
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  Finanzbear:
+    build:
+      targets:
+        Finanzbear: all
+        FinanzbearTests: [test]
+    test:
+      targets:
+        - FinanzbearTests

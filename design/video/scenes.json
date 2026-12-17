@@ -1,0 +1,13 @@
+[
+  { "id": "intro", "text": "Das ist finanzbear, euer gemeinsamer Haushaltsplan. Ich bin Taler und zeige euch in gut einer Minute, was alles drinsteckt." },
+  { "id": "overview", "text": "Die Übersicht zeigt auf einen Blick, wer wie viel aufs Gemeinschaftskonto überweist. Fair aufgeteilt nach Einkommen. Und was jedem am Ende übrig bleibt." },
+  { "id": "costs", "text": "Unter Kosten pflegt ihr Miete, Strom und Abos. Einen Kontoauszug könnt ihr einfach importieren. finanzbear findet wiederkehrende Zahlungen von selbst." },
+  { "id": "quick", "text": "Unterwegs geht es über das Plus: Ausgabe, Auslage oder Einzahlung in Sekunden erfasst. Oder ihr fotografiert den Kassenbon, und ich lese ihn aus." },
+  { "id": "debts", "text": "Kredite und Ratenkäufe, vom Autokredit bis Klarna, zeigen den kompletten Zahlungsplan. Eine Sondertilgung rechnet ihr vorher durch und seht sofort, was sie spart." },
+  { "id": "contract", "text": "Verträge hängt ihr direkt aus Paperless an. Ich lese Fristen und Konditionen aus und erinnere euch rechtzeitig, bevor etwas abläuft." },
+  { "id": "savings", "text": "Sparkonten mit Ziel und Zinsen zeigen, wann das Urlaubsgeld zusammen ist." },
+  { "id": "fuel", "text": "Mit der Tankkarte getankt? Kurz eintragen. Die Karte zeigt, welches Auto wo getankt hat, und welche Tankstelle am günstigsten war." },
+  { "id": "expenses", "text": "Und wer hat für wen bezahlt? Unter Auslagen seht ihr, wer wem was schuldet. Ein Klick, und alles ist ausgeglichen." },
+  { "id": "sync", "text": "Alles synchronisiert sich live zwischen euren Geräten, läuft auch offline, erinnert per Push an Fälliges und exportiert auf Knopfdruck nach Excel." },
+  { "id": "outro", "text": "Viel Spaß mit finanzbear!" }
+]

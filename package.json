@@ -1,0 +1,23 @@
+{
+  "name": "finanzbear",
+  "private": true,
+  "version": "1.3.3",
+  "workspaces": [
+    "web",
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "test:core": "npm test -w @finanzbear/core"
+  },
+  "devDependencies": {
+    "glob": "^14.0.6"
+  },
+  "overrides": {
+    "glob": "^14.0.6",
+    "uuid": "^11.1.1"
+  },
+  "license": "AGPL-3.0-or-later"
+}

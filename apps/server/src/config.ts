@@ -1,0 +1,132 @@
+// Runtime configuration from environment variables (same names as the Rust server).
+import { dirname, join } from "node:path";
+
+export const DEFAULT_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+export interface Config {
+  bind: string;
+  databasePath: string;
+  publicUrl: string;
+  accessTeamDomain: string;
+  accessAud: string;
+  accessCertsUrl: string;
+  devLogin: boolean;
+  cookieSecure: boolean;
+  corsOrigins: string[];
+  vapidPrivateKey: string;
+  vapidSubject: string;
+  /** APNs token key (.p8 contents) for the iOS app; empty = no iOS push. */
+  apnsKey: string;
+  apnsKeyId: string;
+  apnsTeamId: string;
+  apnsTopic: string;
+  timezone: string;
+  reminderHour: number;
+  paperlessUrl: string;
+  paperlessPublicUrl: string;
+  paperlessToken: string;
+  paperlessTag: string;
+  openaiApiKey: string;
+  openaiModel: string;
+  openaiBaseUrl: string;
+  enablebankingAppId: string;
+  enablebankingKey: string;
+  enablebankingUrl: string;
+  tankerkoenigKey: string;
+  tankerkoenigUrl: string;
+  tileUrl: string;
+  tileCacheDir: string;
+  tileCacheMb: number;
+  nominatimUrl: string;
+  /** Auth0 tenant and the "finanzbear Link" app: linking further logins (Apple/Google). Empty = off. */
+  auth0Domain: string;
+  /** Tenant domain for the Management API (the custom domain can't be its audience); default auth0Domain. */
+  auth0MgmtDomain: string;
+  auth0LinkClientId: string;
+  auth0LinkClientSecret: string;
+  /** Directory of the built web client (served for all non-API paths). */
+  webDir: string;
+  /** Operator of this instance and contact address, filled into the static pages
+   *  (privacy policy, "no access"): {{OPERATOR_NAME}}, {{CONTACT_EMAIL}}. */
+  operatorName: string;
+  contactEmail: string;
+}
+
+type Env = Record<string, string | undefined>;
+
+const trimSlash = (s: string) => s.replace(/\/+$/, "");
+
+export function fromEnv(env: Env = process.env): Config {
+  const v = (name: string, def: string) => {
+    const x = env[name];
+    return x !== undefined && x.trim() !== "" ? x : def;
+  };
+  const flag = (name: string, def: boolean) => (env[name] === undefined ? def : ["1", "true", "yes"].includes(env[name]!));
+  const int = (name: string, def: string) => {
+    const n = Number(v(name, def));
+    if (!Number.isInteger(n) || n < 0) throw new Error(`${name}: keine gültige Zahl`);
+    return n;
+  };
+  const team = v("ACCESS_TEAM_DOMAIN", "");
+  const db = v("DATABASE_PATH", "./finanzbear.db");
+  const timezone = v("TZ_NAME", "Europe/Berlin");
+  try {
+    new Intl.DateTimeFormat("de-DE", { timeZone: timezone });
+  } catch {
+    throw new Error(`TZ_NAME: unbekannte Zeitzone ${timezone}`);
+  }
+  const c: Config = {
+    bind: v("BIND", "0.0.0.0:8080"),
+    databasePath: db,
+    publicUrl: trimSlash(v("PUBLIC_URL", "http://localhost:8080")),
+    accessCertsUrl: v("ACCESS_CERTS_URL", `https://${team}/cdn-cgi/access/certs`),
+    accessTeamDomain: team,
+    accessAud: v("ACCESS_AUD", ""),
+    devLogin: flag("DEV_LOGIN", false),
+    cookieSecure: flag("COOKIE_SECURE", true),
+    corsOrigins: v("CORS_ORIGINS", "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    vapidPrivateKey: v("VAPID_PRIVATE_KEY", ""),
+    vapidSubject: v("VAPID_SUBJECT", "mailto:admin@finanzbear.de"),
+    apnsKey: v("APNS_KEY", ""),
+    apnsKeyId: v("APNS_KEY_ID", ""),
+    apnsTeamId: v("APNS_TEAM_ID", ""),
+    apnsTopic: v("APNS_TOPIC", "de.finanzbear.app"),
+    timezone,
+    reminderHour: int("REMINDER_HOUR", "7"),
+    paperlessUrl: trimSlash(v("PAPERLESS_URL", "")),
+    paperlessPublicUrl: trimSlash(v("PAPERLESS_PUBLIC_URL", "")),
+    paperlessToken: v("PAPERLESS_TOKEN", ""),
+    paperlessTag: env.PAPERLESS_TAG ?? "finanzbear",
+    openaiApiKey: v("OPENAI_API_KEY", ""),
+    openaiModel: v("OPENAI_MODEL", "gpt-5-nano"),
+    openaiBaseUrl: trimSlash(v("OPENAI_BASE_URL", "https://api.openai.com/v1")),
+    enablebankingAppId: v("ENABLEBANKING_APP_ID", ""),
+    enablebankingKey: v("ENABLEBANKING_KEY", ""),
+    enablebankingUrl: trimSlash(v("ENABLEBANKING_URL", "https://api.enablebanking.com")),
+    tankerkoenigKey: v("TANKERKOENIG_API_KEY", ""),
+    tankerkoenigUrl: trimSlash(v("TANKERKOENIG_URL", "https://creativecommons.tankerkoenig.de/json")),
+    tileUrl: v("TILE_URL", DEFAULT_TILES),
+    tileCacheDir: env.TILE_CACHE_DIR ?? (db === ":memory:" ? "" : join(dirname(db), "tiles")),
+    tileCacheMb: int("TILE_CACHE_MB", "200"),
+    nominatimUrl: trimSlash(v("NOMINATIM_URL", "https://nominatim.openstreetmap.org")),
+    auth0Domain: v("AUTH0_DOMAIN", ""),
+    auth0MgmtDomain: v("AUTH0_MGMT_DOMAIN", v("AUTH0_DOMAIN", "")),
+    auth0LinkClientId: v("AUTH0_LINK_CLIENT_ID", ""),
+    auth0LinkClientSecret: v("AUTH0_LINK_CLIENT_SECRET", ""),
+    webDir: v("WEB_DIR", join(import.meta.dirname, "../web")),
+    operatorName: v("OPERATOR_NAME", "Betreiber dieser finanzbear-Instanz"),
+    contactEmail: v("CONTACT_EMAIL", ""),
+  };
+  if (!c.devLogin && (!c.accessTeamDomain || !c.accessAud))
+    throw new Error("ACCESS_TEAM_DOMAIN und ACCESS_AUD müssen gesetzt sein (oder DEV_LOGIN=true für lokale Entwicklung)");
+  return c;
+}
+
+/** Configuration for tests and local development. */
+export const devConfig = (over: Partial<Config> = {}): Config => ({
+  ...fromEnv({ DEV_LOGIN: "true", DATABASE_PATH: ":memory:", COOKIE_SECURE: "false", BIND: "127.0.0.1:0", VAPID_SUBJECT: "mailto:test@example.de", TILE_CACHE_DIR: "" }),
+  ...over,
+});

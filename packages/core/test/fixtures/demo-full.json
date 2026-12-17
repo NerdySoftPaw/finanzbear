@@ -1,0 +1,288 @@
+{
+ "version": 1,
+ "year": 2026,
+ "referenceMonth": "2026-11",
+ "persons": [
+  {
+   "id": "a",
+   "name": "Anna"
+  },
+  {
+   "id": "b",
+   "name": "Ben"
+  }
+ ],
+ "incomes": [
+  {
+   "id": "i1",
+   "name": "Gehalt Anna",
+   "amount": 3000,
+   "interval": "monthly",
+   "startDate": "2025-01-01",
+   "owner": "a",
+   "category": "",
+   "note": ""
+  },
+  {
+   "id": "i2",
+   "name": "Gehalt Ben",
+   "amount": 2200,
+   "interval": "monthly",
+   "startDate": "2025-01-01",
+   "owner": "b",
+   "category": "",
+   "note": ""
+  }
+ ],
+ "costs": [
+  {
+   "id": "miete",
+   "name": "Miete",
+   "amount": 1300,
+   "interval": "monthly",
+   "startDate": "2025-01-01",
+   "owner": "joint",
+   "category": "Wohnen",
+   "note": ""
+  },
+  {
+   "id": "strom",
+   "name": "Strom",
+   "amount": 80,
+   "interval": "monthly",
+   "startDate": "2025-01-15",
+   "owner": "joint",
+   "category": "Wohnen",
+   "note": ""
+  }
+ ],
+ "debts": [
+  {
+   "id": "auto",
+   "name": "Autokredit",
+   "owner": "joint",
+   "provider": "Bank",
+   "kind": "loan",
+   "amount": 9000,
+   "interestRate": 8.9,
+   "rate": 300,
+   "count": 0,
+   "interval": "monthly",
+   "firstDueDate": "2026-01-15",
+   "note": ""
+  },
+  {
+   "id": "dispo",
+   "name": "Teurer Kredit",
+   "owner": "joint",
+   "provider": "Bank",
+   "kind": "loan",
+   "amount": 4000,
+   "interestRate": 14.9,
+   "rate": 150,
+   "count": 0,
+   "interval": "monthly",
+   "firstDueDate": "2026-01-20",
+   "note": ""
+  },
+  {
+   "id": "sofa",
+   "name": "Sofa",
+   "owner": "joint",
+   "provider": "Klarna",
+   "kind": "installments",
+   "amount": 1200,
+   "interestRate": 0,
+   "rate": 100,
+   "count": 12,
+   "interval": "monthly",
+   "firstDueDate": "2026-06-10",
+   "note": ""
+  }
+ ],
+ "savings": [
+  {
+   "id": "s1",
+   "name": "Notgroschen",
+   "owner": "joint",
+   "balance": 4000,
+   "balanceDate": "2026-11-01",
+   "rate": 200,
+   "interval": "monthly",
+   "startDate": "2026-01-01",
+   "interestRate": 2.5,
+   "goalAmount": 5790,
+   "goalDate": "2027-06-30",
+   "note": "",
+   "transactions": {}
+  },
+  {
+   "id": "s2",
+   "name": "Urlaub 2027",
+   "owner": "a",
+   "balance": 600,
+   "balanceDate": "2026-11-01",
+   "rate": 100,
+   "interval": "monthly",
+   "startDate": "2026-01-01",
+   "goalAmount": 2000,
+   "goalDate": "2027-07-01",
+   "note": "",
+   "transactions": {}
+  }
+ ],
+ "transfers": [],
+ "budgets": [],
+ "expenses": [
+  {
+   "id": "x1",
+   "date": "2026-11-18",
+   "amount": 38,
+   "paidBy": "a",
+   "description": "Pizza",
+   "split": "equal",
+   "shares": {}
+  },
+  {
+   "id": "x2",
+   "date": "2026-11-12",
+   "amount": 26,
+   "paidBy": "a",
+   "description": "Kino",
+   "split": "equal",
+   "shares": {}
+  },
+  {
+   "id": "x3",
+   "date": "2026-11-09",
+   "amount": 12.6,
+   "paidBy": "b",
+   "description": "Drogerie",
+   "split": "equal",
+   "shares": {}
+  }
+ ],
+ "matches": [],
+ "fuelCards": [
+  {
+   "id": "c1",
+   "name": "Tankkarte Golf",
+   "provider": "HOYER",
+   "owner": "joint",
+   "limit": 250,
+   "debitDay": 1,
+   "defaultVehicle": "v1",
+   "note": ""
+  }
+ ],
+ "vehicles": [
+  {
+   "id": "v1",
+   "name": "Golf",
+   "plate": "B-AB 123",
+   "fuel": "e10",
+   "note": ""
+  }
+ ],
+ "fuelUps": [
+  {
+   "id": "f1",
+   "card": "c1",
+   "vehicle": "v1",
+   "date": "2026-11-19",
+   "time": "17:42",
+   "amount": 71.15,
+   "liters": 42.1,
+   "station": {
+    "id": "",
+    "name": "Aral Hauptstraße",
+    "address": "Hauptstr. 1, 10115 Berlin",
+    "lat": 52.53,
+    "lng": 13.39,
+    "geo": 2
+   },
+   "note": ""
+  },
+  {
+   "id": "f2",
+   "card": "c1",
+   "vehicle": "v1",
+   "date": "2026-11-05",
+   "time": "08:10",
+   "amount": 93.05,
+   "liters": 53,
+   "station": {
+    "id": "",
+    "name": "Shell Ringstraße",
+    "address": "Ringstr. 5, 10117 Berlin",
+    "lat": 52.51,
+    "lng": 13.4,
+    "geo": 2
+   },
+   "note": ""
+  }
+ ],
+ "accounts": [
+  {
+   "id": "joint",
+   "bank": "Test",
+   "iban": "DE00",
+   "balance": 1500,
+   "balanceDate": "2026-11-20",
+   "statements": {
+    "2026-09-01": "2026-11-20"
+   }
+  }
+ ],
+ "bookings": [
+  {
+   "id": "bank:joint:m10",
+   "account": "joint",
+   "date": "2026-10-02",
+   "amount": -1300,
+   "payee": "Hausverwaltung Manka GmbH",
+   "purpose": "Miete Oktober",
+   "source": "bank",
+   "counterIban": "DE02120300000000202051"
+  },
+  {
+   "id": "bank:joint:dm10",
+   "account": "joint",
+   "date": "2026-10-12",
+   "amount": -64.3,
+   "payee": "dm drogerie",
+   "purpose": "",
+   "source": "bank"
+  },
+  {
+   "id": "bank:joint:a10",
+   "account": "joint",
+   "date": "2026-10-15",
+   "amount": -300,
+   "payee": "Autobank",
+   "purpose": "Rate",
+   "source": "bank",
+   "matched": "debt:auto:2026-10-15"
+  },
+  {
+   "id": "bank:joint:d10",
+   "account": "joint",
+   "date": "2026-10-20",
+   "amount": -150,
+   "payee": "Kreditbank",
+   "purpose": "Rate",
+   "source": "bank",
+   "matched": "debt:dispo:2026-10-20"
+  },
+  {
+   "id": "bank:joint:s10",
+   "account": "joint",
+   "date": "2026-10-10",
+   "amount": -100,
+   "payee": "Klarna",
+   "purpose": "",
+   "source": "bank",
+   "matched": "debt:sofa:2026-10-10"
+  }
+ ]
+}

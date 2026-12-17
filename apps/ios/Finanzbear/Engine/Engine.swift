@@ -1,0 +1,128 @@
+import Foundation
+import JavaScriptCore
+import Security
+
+/// The shared finanzbear logic (packages/core + packages/client) running in JavaScriptCore:
+/// identical numbers to web and desktop, offline. All calls run on one serial queue.
+final class Engine: @unchecked Sendable {
+    static let shared = Engine()
+
+    enum Failure: LocalizedError {
+        case notLoaded(String)
+        case js(String)
+        var errorDescription: String? {
+            switch self {
+            case .notLoaded(let m), .js(let m): m
+            }
+        }
+    }
+
+    private let queue = DispatchQueue(label: "de.finanzbear.engine")
+    private let context: JSContext
+    private let fb: JSValue
+
+    private init() {
+        context = JSContext()!
+        context.name = "finanzbear"
+        // Real randomness for ids (the polyfill falls back to Math.random otherwise).
+        let random: @convention(block) (Int) -> [UInt8] = { n in
+            var bytes = [UInt8](repeating: 0, count: max(0, n))
+            _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+            return bytes
+        }
+        context.setObject(random, forKeyedSubscript: "__fbRandomBytes" as NSString)
+        context.exceptionHandler = { _, e in print("Engine JS-Fehler:", e?.toString() ?? "?") }
+        if let url = Bundle.main.url(forResource: "fbengine", withExtension: "js"), let code = try? String(contentsOf: url, encoding: .utf8) {
+            context.evaluateScript(code, withSourceURL: url)
+        }
+        fb = context.objectForKeyedSubscript("FB")
+    }
+
+    /// Calls `<module>.<function>` with JSON-encodable arguments and decodes the result.
+    func call<T: Decodable & Sendable>(_ name: String, _ args: [any Encodable & Sendable] = [], as: T.Type = T.self) async throws -> T {
+        let data = try await raw(name, args)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// Calls a function whose result is not needed (or is `true`).
+    func run(_ name: String, _ args: [any Encodable & Sendable] = []) async throws {
+        _ = try await raw(name, args)
+    }
+
+    /// The `value` of the call as JSON bytes.
+    func raw(_ name: String, _ args: [any Encodable & Sendable]) async throws -> Data {
+        let argsJson = try Self.encode(args)
+        return try await withCheckedThrowingContinuation { cont in
+            queue.async { [self] in
+                guard fb.isObject else { return cont.resume(throwing: Failure.notLoaded("Rechenkern nicht geladen")) }
+                let out = fb.invokeMethod("call", withArguments: [name, argsJson])?.toString() ?? ""
+                cont.resume(with: Self.unwrap(out))
+            }
+        }
+    }
+
+    /// Blocking call for small constant data (labels) that views need synchronously.
+    func callSync<T: Decodable>(_ name: String, _ args: [any Encodable & Sendable] = [], as: T.Type = T.self) throws -> T {
+        let argsJson = try Self.encode(args)
+        let out: String = queue.sync {
+            guard fb.isObject else { return "" }
+            return fb.invokeMethod("call", withArguments: [name, argsJson])?.toString() ?? ""
+        }
+        return try JSONDecoder().decode(T.self, from: try Self.unwrap(out).get())
+    }
+
+    private static func encode(_ args: [any Encodable & Sendable]) throws -> String {
+        let enc = JSONEncoder()
+        let parts = try args.map { String(decoding: try enc.encode(AnyEncodable($0)), as: UTF8.self) }
+        return "[" + parts.joined(separator: ",") + "]"
+    }
+
+    /// `{"ok":true,"value":…}` → the bytes of `value`.
+    private static func unwrap(_ out: String) -> Result<Data, Error> {
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(out.utf8), options: [.fragmentsAllowed]) as? [String: Any] else {
+            return .failure(Failure.js("Ungültige Antwort des Rechenkerns"))
+        }
+        if obj["ok"] as? Bool != true { return .failure(Failure.js(obj["error"] as? String ?? "Fehler im Rechenkern")) }
+        let value = obj["value"] ?? NSNull()
+        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else {
+            return .failure(Failure.js("Antwort nicht lesbar"))
+        }
+        return .success(data)
+    }
+}
+
+/// Type-erased Encodable (heterogeneous argument lists).
+struct AnyEncodable: Encodable {
+    let value: any Encodable
+    init(_ value: any Encodable) { self.value = value }
+    func encode(to encoder: Encoder) throws { try value.encode(to: encoder) }
+}
+
+/// `null`-tolerant result for calls that return nothing interesting.
+struct Ignored: Decodable, Sendable {
+    init(from decoder: Decoder) throws {}
+}
+
+/// Excel and other binary results come back as `{ base64 }`.
+struct Base64Blob: Decodable, Sendable {
+    let base64: String
+    var data: Data { Data(base64Encoded: base64) ?? Data() }
+}
+
+/// Labels the TypeScript side defines once (core INTERVALS / DEBT_KINDS, client ACCOUNT_KINDS),
+/// loaded from the engine on first use.
+enum EngineLabels {
+    struct Item<V: Decodable & Hashable & Sendable>: Decodable, Hashable, Sendable {
+        let value: V
+        let label: String
+        let hint: String?
+    }
+
+    static let intervals: [Item<Interval>] = (try? Engine.shared.callSync("native.intervalLabels")) ?? []
+    static let debtKinds: [Item<DebtKind>] = (try? Engine.shared.callSync("native.debtKinds")) ?? []
+    static let accountKinds: [Item<AccountKind>] = (try? Engine.shared.callSync("native.accountKinds")) ?? []
+
+    static func interval(_ i: Interval) -> String { intervals.first { $0.value == i }?.label ?? i.rawValue }
+    static func debtKind(_ k: DebtKind) -> String { debtKinds.first { $0.value == k }?.label ?? k.rawValue }
+    static func accountKind(_ k: AccountKind) -> String { accountKinds.first { $0.value == k }?.label ?? "Konto" }
+}

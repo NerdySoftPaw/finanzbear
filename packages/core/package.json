@@ -1,0 +1,26 @@
+{
+  "name": "@finanzbear/core",
+  "private": true,
+  "version": "0.4.0",
+  "type": "module",
+  "description": "Calculation, payment plans, sync mapping and XLSX export shared by server, web and desktop",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./xlsx": "./src/xlsx/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "exceljs": "^4.4.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3"
+  },
+  "license": "AGPL-3.0-or-later"
+}

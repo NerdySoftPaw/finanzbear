@@ -1,0 +1,7 @@
+# Test-only keys generated for the server tests (no real credentials).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "test fixtures"
+paths = ['''apps/server/test/fixtures/.*\.pem''']

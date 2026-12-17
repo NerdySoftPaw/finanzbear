@@ -1,0 +1,121 @@
+# finanzbear
+
+Household finances, planned together: costs, incomes, loans and instalments per person and
+joint, a fair split of joint costs by income, savings goals, bank balances and bookings,
+reminders and an Excel export. A web app (PWA) and a native app for iPhone, iPad and Mac,
+synced in real time through your own server – usable offline as a fallback.
+
+> **Status:** the native app is being turned into a *local-first* app that works on its own
+> without any account; the server becomes an optional, self-hostable sync server.
+> Until then the server is required.
+
+*Deutsch weiter unten.*
+
+```
+packages/core    Calculations, payment schedules, Excel export, sync mapping (TypeScript)
+packages/client  DOM-free client logic (sync state, imports, matching …) for web and iOS;
+                 engine.ts → fbengine.js for JavaScriptCore
+apps/server      Hono + SQLite (node:sqlite): login, plans, sync (REST + WebSocket),
+                 reminders/push, bank access, Paperless; serves web/
+web              React UI, sync client (IndexedDB + outbox), PWA
+apps/ios         Native SwiftUI app for iOS and macOS (XcodeGen) incl. widgets;
+                 calculates with fbengine.js in JavaScriptCore
+```
+
+All calculations run on the client through `@finanzbear/core`, so previews and the Excel
+export are identical on every device, offline too. The server only stores and distributes
+changes (last writer wins per field, idempotent ops) and uses the same core for reminders.
+Up to 0.3.2 everything was written in Rust; the Rust core's answers for the demo plans are
+kept as a reference in `packages/core/test/golden`.
+
+## Development
+
+Requires Node 26 (and Xcode 26+ with XcodeGen for the native app).
+
+```sh
+npm install
+# server with dev login (no Cloudflare Access) on :8080
+DEV_LOGIN=true COOKIE_SECURE=false npm run dev -w @finanzbear/server
+# web UI with hot reload on :1420 (proxies /api and /auth to the server)
+npm run dev
+# native app: generate the project and open it in Xcode (a pre-build step builds fbengine.js)
+cd apps/ios && xcodegen && open Finanzbear.xcodeproj
+# local server for the simulator:
+#   xcrun simctl spawn booted defaults write de.finanzbear.app finanzbear.server http://127.0.0.1:8080
+# regenerate the Swift models after type changes in the core
+scripts/gen-swift-types.sh
+```
+
+To build the native app under your own Apple developer account, change `DEVELOPMENT_TEAM`
+and the bundle identifiers in `apps/ios/project.yml`.
+
+Tests:
+
+```sh
+npm test -w @finanzbear/core      # core, against the Rust reference
+npm test -w @finanzbear/client
+npm test -w @finanzbear/server    # API, sync, push, bank, Paperless …
+npm test -w web
+```
+
+## Server configuration
+
+| Variable | Meaning |
+|---|---|
+| `BIND` | Address, default `0.0.0.0:8080` |
+| `DATABASE_PATH` | SQLite file, default `./finanzbear.db` (in the image `/data/finanzbear.db`) |
+| `PUBLIC_URL` | e.g. `https://finanzbear.example` |
+| `OPERATOR_NAME` / `CONTACT_EMAIL` | Operator and contact shown on the privacy page and the "no access" page |
+| `ACCESS_TEAM_DOMAIN` | Cloudflare Access team domain, e.g. `example.cloudflareaccess.com` |
+| `ACCESS_AUD` | Audience tag of the Access application for `/auth/*` |
+| `DEV_LOGIN` | `true` = login without Access (local development only!) |
+| `COOKIE_SECURE` | `false` for plain HTTP locally |
+| `CORS_ORIGINS` | Allowed foreign origins (default: none; the native app sends no origin) |
+| `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web push reminders |
+| `APNS_KEY` / `APNS_KEY_ID` / `APNS_TEAM_ID` / `APNS_TOPIC` | Push to the native app (optional) |
+| `AUTH0_DOMAIN` / `AUTH0_MGMT_DOMAIN` / `AUTH0_LINK_CLIENT_ID` / `AUTH0_LINK_CLIENT_SECRET` | Linking further logins (Apple, Google) via Auth0 (optional) |
+| `ENABLEBANKING_APP_ID` / `ENABLEBANKING_KEY` | Bank access via Enable Banking (optional) |
+| `PAPERLESS_URL` / `PAPERLESS_PUBLIC_URL` / `PAPERLESS_TOKEN` | Documents in Paperless-ngx (optional) |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | Reading contracts and receipts (optional) |
+| `TANKERKOENIG_API_KEY` | Fuel prices (optional) |
+
+## Login
+
+Today the login runs through Cloudflare Access (with Auth0 as identity provider), which only
+protects `/auth/*`. The server then issues its own sessions: an HttpOnly cookie (90 days,
+sliding) for browser/PWA and a bearer token in the keychain for the native app
+(`/auth/mobile` → `finanzbear://auth`). State-changing API calls need the `x-finanzbear`
+header (CSRF protection). A login for self-hosters without Cloudflare is planned.
+
+## Release
+
+Everything runs locally, no CI:
+
+```sh
+# bump the version in package.json, web/, apps/server and apps/ios/project.yml, then
+npm install --package-lock-only && git commit … && git tag vX.Y.Z && git push --tags
+cp scripts/deploy.env.example scripts/deploy.env   # once: image, GitOps repo, health URL
+scripts/build-image.sh X.Y.Z      # image <IMAGE>:X.Y.Z (podman)
+scripts/deploy.sh X.Y.Z           # bump the GitOps repo, check the rollout, else roll back
+scripts/upload-ios.sh             # native app → App Store Connect / TestFlight
+```
+
+The database schema has been unchanged since the Rust server (incl. `_sqlx_migrations`).
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE) or later. If you run a modified version
+for others, you have to offer them its source code.
+
+---
+
+## Deutsch
+
+finanzbear plant Haushaltsfinanzen gemeinsam: Kosten, Einkommen, Kredite und Raten pro Person
+und gemeinsam, faire Aufteilung aufs Gemeinschaftskonto nach Einkommen, Sparziele, Kontostände
+und Buchungen, Erinnerungen und Excel-Export – als Web-App (PWA) und als native App für iPhone,
+iPad und Mac, synchronisiert über den eigenen Server.
+
+Die native App wird gerade zur *Local-first*-App: Sie soll ohne Konto für sich allein
+funktionieren, der Server wird ein optionaler Sync-Server zum Selbsthosten. Entwicklung,
+Konfiguration und Release: siehe oben. Lizenz: AGPL-3.0 oder neuer.

@@ -1,0 +1,25 @@
+name: CI
+
+# Only on demand (Actions minutes): gh workflow run ci.yml --ref main
+# Tests run locally before every release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --workspace web --workspace @finanzbear/core --workspace @finanzbear/server --include-workspace-root=false
+      - run: npm test --workspace @finanzbear/core
+      - run: npm test --workspace @finanzbear/server
+      - run: npm test --workspace web
+      - run: npm run typecheck --workspace @finanzbear/core && npm run typecheck --workspace @finanzbear/server
+      - run: npm run build --workspace web && npm run build --workspace @finanzbear/server
