@@ -66,9 +66,10 @@ npm test -w web
 | `DATABASE_PATH` | SQLite file, default `./finanzbear.db` (in the image `/data/finanzbear.db`) |
 | `PUBLIC_URL` | e.g. `https://finanzbear.example` |
 | `OPERATOR_NAME` / `CONTACT_EMAIL` | Operator and contact shown on the privacy page and the "no access" page |
-| `ACCESS_TEAM_DOMAIN` | Cloudflare Access team domain, e.g. `example.cloudflareaccess.com` |
-| `ACCESS_AUD` | Audience tag of the Access application for `/auth/*` |
-| `DEV_LOGIN` | `true` = login without Access (local development only!) |
+| `AUTH_MODE` | `local` = passkeys on the server's own login page (default), `access` = Cloudflare Access in front of `/auth/*` (default when `ACCESS_TEAM_DOMAIN` is set) |
+| `ACCESS_TEAM_DOMAIN` | Cloudflare Access team domain, e.g. `example.cloudflareaccess.com` (`AUTH_MODE=access`) |
+| `ACCESS_AUD` | Audience tag of the Access application for `/auth/*` (`AUTH_MODE=access`) |
+| `DEV_LOGIN` | `true` = login with just an e-mail (local development only!) |
 | `COOKIE_SECURE` | `false` for plain HTTP locally |
 | `CORS_ORIGINS` | Allowed foreign origins (default: none; the native app sends no origin) |
 | `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web push reminders |
@@ -81,11 +82,27 @@ npm test -w web
 
 ## Login
 
-Today the login runs through Cloudflare Access (with Auth0 as identity provider), which only
-protects `/auth/*`. The server then issues its own sessions: an HttpOnly cookie (90 days,
-sliding) for browser/PWA and a bearer token in the keychain for the native app
-(`/auth/mobile` → `finanzbear://auth`). State-changing API calls need the `x-finanzbear`
-header (CSRF protection). A login for self-hosters without Cloudflare is planned.
+**Passkeys (`AUTH_MODE=local`, default).** The server has its own login page (`/auth/login`,
+for the app `/auth/mobile`) – no passwords and no open sign-up:
+
+- A fresh server prints a **setup link** to its log (valid 24 h, again after every restart
+  while there is no account). It creates the first account and its passkey.
+- Further people get an **invite link**: inviting an e-mail into a plan returns one (the
+  owner passes it on); it is valid for 7 days and creates that person's account.
+- Emergency access (e.g. all passkeys lost): `node dist/main.js invite <e-mail>` in the
+  container prints an invite link for that address – an existing account gets a new passkey.
+- Under *Einstellungen* everyone can add, rename and delete own passkeys (the last one stays).
+
+Passkeys are bound to the server's domain and need HTTPS (`PUBLIC_URL` must start with
+`https://`, except `http://localhost`).
+
+**Cloudflare Access (`AUTH_MODE=access`).** Access (with e.g. Auth0 as identity provider)
+protects only `/auth/*`; the server reads the verified e-mail from the Access token.
+
+Either way the server then issues its own sessions: an HttpOnly cookie (90 days, sliding)
+for browser/PWA and a bearer token in the keychain for the native app (`/auth/mobile` →
+`finanzbear://auth`). State-changing API calls need the `x-finanzbear` header (CSRF
+protection).
 
 ## Release
 

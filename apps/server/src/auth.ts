@@ -1,4 +1,4 @@
-// Login via Cloudflare Access, then app sessions.
+// Login via Cloudflare Access (AUTH_MODE=access) or passkeys (local, see passkey.ts), then app sessions.
 //
 // Cloudflare Access only protects /auth/*. Those endpoints read the verified Access
 // identity and hand out an app session: an HttpOnly cookie for browser/PWA, or (via a
@@ -12,11 +12,12 @@ import { z } from "zod";
 import { now } from "./db";
 import { badRequest, unauthorized } from "./error";
 import { body, query, route } from "./http";
+import { passkeyLoginPage } from "./passkey";
 import type { State } from "./state";
 
 export const SESSION_COOKIE = "fb_session";
 const DAY = 86_400;
-const WEB_SESSION_DAYS = 90;
+export const WEB_SESSION_DAYS = 90;
 const DESKTOP_SESSION_DAYS = 365;
 const LOGIN_CODE_SECS = 300;
 
@@ -159,6 +160,7 @@ export const safeNext = (next: string | undefined) => (next && next.startsWith("
 /** GET /auth/login and /auth/mobile (behind Cloudflare Access). */
 export function registerLogin(app: Hono, s: State) {
   app.get("/auth/login", async (c) => {
+    if (s.config.authMode === "local" && !s.config.devLogin) return passkeyLoginPage(c, false);
     const next = c.req.query("next");
     const email = c.req.query("email");
     const form = devLoginForm(s, c, email, [["next", next ?? "/"]]);
@@ -173,6 +175,7 @@ export function registerLogin(app: Hono, s: State) {
   // GET /auth/mobile?state= (behind Cloudflare Access): hands a one-time code to the
   // iOS/macOS app through its own URL scheme; /api/auth/token exchanges it for a token.
   app.get("/auth/mobile", async (c) => {
+    if (s.config.authMode === "local" && !s.config.devLogin) return passkeyLoginPage(c, true);
     const state = c.req.query("state") ?? "";
     const email = c.req.query("email");
     if (state.length < 8 || state.length > 128 || !/^[A-Za-z0-9_-]+$/.test(state)) throw badRequest("Ungültige App-Anmeldung");

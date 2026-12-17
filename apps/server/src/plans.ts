@@ -6,6 +6,7 @@ import { authUser, uuidv7 } from "./auth";
 import { now } from "./db";
 import { badRequest, forbidden, notFound } from "./error";
 import { body, route } from "./http";
+import { createInviteLink } from "./passkey";
 import type { State } from "./state";
 import { applyOps, type Op } from "./sync";
 
@@ -113,7 +114,9 @@ export function registerPlans(api: Hono, s: State) {
     const existing = s.db.get<{ id: string }>("SELECT id FROM users WHERE email = ?", email);
     if (existing) s.db.run("INSERT OR IGNORE INTO plan_members (plan_id, user_id, role) VALUES (?, ?, 'member')", planId, existing.id);
     else s.db.run("INSERT OR IGNORE INTO invites (plan_id, email, invited_by, created_at) VALUES (?, ?, ?, ?)", planId, email, a.user.id, now());
-    return c.json(membersOf(s, planId));
+    // Passkey login: a new person needs a link to create their account (the owner passes it on).
+    const link = !existing && s.config.authMode === "local" ? createInviteLink(s, email, a.user.id) : undefined;
+    return c.json({ ...membersOf(s, planId), link });
   });
 
   route(api, "delete", "/plans/:id/invites/:email", { summary: "Einladung zurückziehen (Besitzer)" }, (c) => {

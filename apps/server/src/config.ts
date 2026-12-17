@@ -10,6 +10,9 @@ export interface Config {
   accessTeamDomain: string;
   accessAud: string;
   accessCertsUrl: string;
+  /** How people sign in: 'access' = Cloudflare Access in front of /auth/* (the hosted
+   *  instance until it moves), 'local' = passkeys on the server's own login page. */
+  authMode: "access" | "local";
   devLogin: boolean;
   cookieSecure: boolean;
   corsOrigins: string[];
@@ -82,6 +85,7 @@ export function fromEnv(env: Env = process.env): Config {
     accessCertsUrl: v("ACCESS_CERTS_URL", `https://${team}/cdn-cgi/access/certs`),
     accessTeamDomain: team,
     accessAud: v("ACCESS_AUD", ""),
+    authMode: "local",
     devLogin: flag("DEV_LOGIN", false),
     cookieSecure: flag("COOKIE_SECURE", true),
     corsOrigins: v("CORS_ORIGINS", "")
@@ -120,8 +124,13 @@ export function fromEnv(env: Env = process.env): Config {
     operatorName: v("OPERATOR_NAME", "Betreiber dieser finanzbear-Instanz"),
     contactEmail: v("CONTACT_EMAIL", ""),
   };
-  if (!c.devLogin && (!c.accessTeamDomain || !c.accessAud))
-    throw new Error("ACCESS_TEAM_DOMAIN und ACCESS_AUD müssen gesetzt sein (oder DEV_LOGIN=true für lokale Entwicklung)");
+  const mode = v("AUTH_MODE", c.accessTeamDomain ? "access" : "local");
+  if (mode !== "access" && mode !== "local") throw new Error("AUTH_MODE: 'local' oder 'access'");
+  c.authMode = mode;
+  if (mode === "access" && !c.devLogin && (!c.accessTeamDomain || !c.accessAud))
+    throw new Error("AUTH_MODE=access: ACCESS_TEAM_DOMAIN und ACCESS_AUD müssen gesetzt sein");
+  if (mode === "local" && !c.devLogin && !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(c.publicUrl))
+    throw new Error("PUBLIC_URL muss mit https:// beginnen – Passkeys funktionieren nur über HTTPS (Ausnahme: localhost)");
   return c;
 }
 
