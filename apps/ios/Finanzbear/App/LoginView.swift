@@ -36,7 +36,7 @@ struct LoginView: View {
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 if editingServer {
                     HStack {
-                        TextField("https://finanzbear.de", text: $serverText)
+                        TextField("https://app.finanzbear.de", text: $serverText)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                             .padding(12).background(Theme.surface, in: .rect(cornerRadius: 12))
                         Button("OK") {

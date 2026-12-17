@@ -78,7 +78,7 @@ private final class ShareModel {
         }
         self.token = token
         self.planId = planId
-        server = (AppGroup.server ?? "https://finanzbear.de").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        server = (AppGroup.server ?? AppGroup.defaultServer).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         do {
             async let loaded = loadAttachments()
             try await checkPaperless()

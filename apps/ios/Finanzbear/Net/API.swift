@@ -13,7 +13,7 @@ struct API: Sendable {
         var status: Int? { if case .http(let s, _) = self { s } else { nil } }
     }
 
-    static let defaultServer = "https://finanzbear.de"
+    static let defaultServer = AppGroup.defaultServer
 
     var server: String
     var token: String?

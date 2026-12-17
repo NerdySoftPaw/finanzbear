@@ -9,8 +9,17 @@ enum AppGroup {
     /// The group's UserDefaults suite (standard defaults if the group is missing, e.g. unsigned builds).
     nonisolated(unsafe) static let defaults: UserDefaults = UserDefaults(suiteName: id) ?? .standard
 
+    /// The hosted server; it moved from the apex domain to app.finanzbear.de.
+    static let defaultServer = "https://app.finanzbear.de"
+
+    /// A stored server address with the old apex domain becomes the new app address.
+    static func migrated(_ server: String) -> String {
+        let s = server.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return ["https://finanzbear.de", "https://www.finanzbear.de"].contains(s.lowercased()) ? defaultServer : server
+    }
+
     static var server: String? {
-        get { defaults.string(forKey: "finanzbear.server") }
+        get { defaults.string(forKey: "finanzbear.server").map(migrated) }
         set { defaults.set(newValue, forKey: "finanzbear.server") }
     }
 

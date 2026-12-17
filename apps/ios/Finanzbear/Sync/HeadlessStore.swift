@@ -16,7 +16,7 @@ enum HeadlessStore {
         let local = UserDefaults.standard.bool(forKey: AppModel.localKey)
         let token = Keychain.get()
         guard local || token != nil else { throw Failure(message: "Nicht angemeldet – bitte finanzbear öffnen und anmelden.") }
-        let server = UserDefaults.standard.string(forKey: "finanzbear.server") ?? AppGroup.server ?? API.defaultServer
+        let server = (UserDefaults.standard.string(forKey: "finanzbear.server") ?? AppGroup.server).map(AppGroup.migrated) ?? API.defaultServer
         guard let planId = UserDefaults.standard.string(forKey: "finanzbear.plan") ?? AppGroup.planId else {
             throw Failure(message: "Kein Plan ausgewählt – bitte finanzbear einmal öffnen.")
         }

@@ -44,9 +44,10 @@ final class AppModel {
     }
 
     init() {
-        server = UserDefaults.standard.string(forKey: "finanzbear.server") ?? API.defaultServer
+        server = UserDefaults.standard.string(forKey: "finanzbear.server").map(AppGroup.migrated) ?? API.defaultServer
         selectedPlanId = UserDefaults.standard.string(forKey: "finanzbear.plan")
         // Share extension and App Intents read server and plan from the App Group.
+        UserDefaults.standard.set(server, forKey: "finanzbear.server")
         AppGroup.server = server
         AppGroup.planId = selectedPlanId
         AppGroup.local = local
