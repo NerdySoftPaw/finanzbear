@@ -52,11 +52,25 @@ export function parseRange(value: string, len: number): [number, number] | null 
   return start != null && end != null && start <= end && start < len ? [start, end] : null;
 }
 
+/** Served as /sw.js on any host other than the public one (e.g. the old finanzbear.de):
+ *  an installed PWA there updates to this worker, which drops its caches, unregisters
+ *  and reloads its pages, so they reach the server (and its redirect) again. */
+export const RETIRE_SW = `self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) await caches.delete(key);
+    await self.registration.unregister();
+    for (const client of await self.clients.matchAll({ type: "window" })) client.navigate(client.url);
+  })());
+});
+`;
+
 const esc = (v: string) => v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 /** Serves the built web client. `vars` fill `{{NAME}}` placeholders in static HTML pages
  *  (operator, contact) – the app's own index.html has none. */
-export function webHandler(webDir: string, vars: Record<string, string> = {}) {
+export function webHandler(webDir: string, vars: Record<string, string> = {}, publicUrl = "") {
+  const publicHost = publicUrl ? new URL(publicUrl).host : "";
   const root = normalize(webDir);
   const cache = new Map<string, Uint8Array | null>();
   const load = async (path: string): Promise<Uint8Array | null> => {
@@ -94,6 +108,10 @@ export function webHandler(webDir: string, vars: Record<string, string> = {}) {
 
   return async (c: Context): Promise<Response> => {
     const path = decodeURIComponent(c.req.path).replace(/^\/+/, "");
+    const host = c.req.header("host");
+    if (path === "sw.js" && publicHost && host && host !== publicHost) {
+      return c.body(RETIRE_SW, 200, { "content-type": "text/javascript", "cache-control": "no-cache" });
+    }
     const hit = await file(c, path || "index.html", c.req.header("range"));
     if (hit) return hit;
     // Unknown asset → 404; anything else is a client-side route → index.html.

@@ -113,6 +113,6 @@ export function createApp(s: State, upgradeWebSocket: UpgradeWebSocket): Hono {
   });
   app.route("/api", api);
 
-  app.all("*", webHandler(s.config.webDir, { OPERATOR_NAME: s.config.operatorName, CONTACT_EMAIL: s.config.contactEmail }));
+  app.all("*", webHandler(s.config.webDir, { OPERATOR_NAME: s.config.operatorName, CONTACT_EMAIL: s.config.contactEmail }, s.config.publicUrl));
   return app;
 }
