@@ -213,6 +213,9 @@ table.grid { width: 100%; border-collapse: collapse; }
 .panel > table.grid { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .add-row { display: flex; gap: 8px; margin-top: 12px; }
 .add-row input { flex: 1; }
+.invite-link { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--field); border: 1px solid var(--border-strong); }
+.invite-link p { margin: 0; }
+.invite-link .add-row { margin-top: 8px; }
 
 /* ---------- debts ---------- */
 .debt-group { margin-bottom: 22px; }

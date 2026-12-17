@@ -173,7 +173,7 @@ const SCRIPT = `(() => {
       }
       location.href = done.redirect;
     } catch (e) {
-      err.textContent = e && e.name === "NotAllowedError" ? "Abgebrochen – bitte erneut versuchen." : (e && e.message) || "Fehler";
+      err.textContent = e && e.name === "NotAllowedError" ? "Abgebrochen – bitte erneut versuchen." : e && e.name === "InvalidStateError" ? "Für dieses Konto gibt es auf diesem Gerät schon einen Passkey – melde dich damit an." : (e && e.message) || "Fehler";
       go.disabled = false;
     }
   });
@@ -385,7 +385,7 @@ export function registerPasskeyApi(api: Hono, s: State) {
         u = upsertUser(s, data.email!);
       }
       s.db.run(
-        "INSERT INTO passkeys (id, user_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO passkeys (id, user_id, public_key, counter, transports, name, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         cred.id,
         u.id,
         cred.publicKey,
@@ -393,6 +393,7 @@ export function registerPasskeyApi(api: Hono, s: State) {
         JSON.stringify(cred.transports ?? []),
         passkeyName(c),
         now(),
+        data.add ? null : now(),
       );
       return u;
     });

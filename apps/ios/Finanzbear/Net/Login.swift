@@ -4,7 +4,7 @@ import Foundation
 import AppKit
 #endif
 
-/// Login through Cloudflare Access in a system web sheet; the server sends the one-time
+/// Login on the server's page (passkey / OIDC, or Cloudflare Access) in a system web sheet; the server sends the one-time
 /// code back to `finanzbear://auth`, which is exchanged for a session token.
 @MainActor
 final class Login: NSObject, ASWebAuthenticationPresentationContextProviding {
