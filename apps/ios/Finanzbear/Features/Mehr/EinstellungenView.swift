@@ -1,5 +1,6 @@
 import AuthenticationServices
 import SwiftUI
+import UniformTypeIdentifiers
 import UserNotifications
 
 /// Einstellungen: "Ich bin", persons of the household, reminders (local notifications), access
@@ -58,6 +59,7 @@ private struct SettingsList: View {
                     ConnectionsSection(plan: plan)
                     LoginMethodsSection()
                 }
+                StatementFolderSection()
                 ApplePaySection()
             }
             if model.local { localSection } else { sessionSection }
@@ -237,6 +239,60 @@ private struct WhoAmISection: View {
             let _: JSON? = try? await model.api.send("/api/plans/\(plan.id)/me", method: "PATCH", body: MeBody(personId: v))
             store.setMyPersonId(v)
             await LocalReminders.reschedule(project: project, planId: plan.id, planName: plan.name, myPersonId: v)
+        }
+    }
+}
+
+// ---------- statements folder ----------
+
+/// A folder whose new account statements (CAMT, MT940, CSV) are imported automatically.
+private struct StatementFolderSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var name = StatementFolder.name
+    @State private var picking = false
+    @State private var busy = false
+    @State private var message: String?
+
+    var body: some View {
+        Section {
+            if let name {
+                LabeledContent("Ordner", value: name)
+                Button {
+                    busy = true
+                    Task {
+                        if let s = model.store { message = await StatementFolder.scan(store: s) ?? "Keine neuen Auszüge." }
+                        busy = false
+                    }
+                } label: {
+                    HStack { Label("Jetzt prüfen", systemImage: "arrow.clockwise"); if busy { Spacer(); ProgressView() } }
+                }
+                .disabled(busy)
+                Button("Ordner entfernen", role: .destructive) {
+                    StatementFolder.clear()
+                    self.name = nil
+                    message = nil
+                }
+            } else {
+                Button { picking = true } label: { Label("Ordner wählen …", systemImage: "folder.badge.plus") }
+            }
+        } header: {
+            Text("Kontoauszüge automatisch")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Neue Auszüge (CAMT, MT940 oder CSV) in diesem Ordner liest finanzbear beim Öffnen selbst ein – zugeordnet über die IBAN des Kontos, ohne doppelte Buchungen. Auch: Datei mit „Öffnen in finanzbear“ teilen oder der Kurzbefehl „Kontoauszug importieren“.")
+                if let message { Text(message).foregroundStyle(Theme.pos) }
+            }
+        }
+        .listRowBackground(Theme.surface)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+            guard case .success(let url) = result else { return }
+            do {
+                try StatementFolder.set(url)
+                name = StatementFolder.name
+                message = "Ab jetzt werden neue Auszüge aus „\(url.lastPathComponent)“ importiert."
+            } catch {
+                message = error.localizedDescription
+            }
         }
     }
 }

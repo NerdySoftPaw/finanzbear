@@ -2501,7 +2501,7 @@ struct KontenImportSheet: View {
                         .disabled(result == nil || busy || (chosen.isEmpty && markOpen.isEmpty && !keep))
                 }
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.commaSeparatedText, .plainText, .text, .data]) { r in
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.commaSeparatedText, .xml, UTType("de.finanzbear.mt940") ?? .plainText, .plainText, .text, .data]) { r in
                 if case .success(let url) = r { Task { await load(url) } }
             }
             .onAppear {
@@ -2604,6 +2604,15 @@ struct KontenImportSheet: View {
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         let e = Engine.shared
         do {
+            // CAMT and MT940 carry IBAN and balance: imported right away, without the CSV review.
+            struct Probe: Decodable { let format: String }
+            let probe: [Probe] = try await e.call("statement.parseStatementFile", [text])
+            if let f = probe.first, f.format != "csv", let store = model.store {
+                let results = try await StatementImport.run([(name: url.lastPathComponent, data: data)], store: store)
+                toast = StatementImport.summary(results)
+                dismiss()
+                return
+            }
             let parsed = try await e.call("csv.analyze", [text], as: JSON?.self)
             if let byIban = try await e.call("bookings.accountByIban", [p, text], as: String?.self) { account = byIban }
             guard let parsed else {

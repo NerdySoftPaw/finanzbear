@@ -54,6 +54,12 @@ struct FinanzbearShortcuts: AppShortcutsProvider {
             shortTitle: "Apple-Pay-Zahlung erfassen",
             systemImageName: "creditcard"
         )
+        AppShortcut(
+            intent: ImportStatementIntent(),
+            phrases: ["Kontoauszug in \(.applicationName) importieren"],
+            shortTitle: "Kontoauszug importieren",
+            systemImageName: "doc.text"
+        )
     }
 }
 
@@ -66,7 +72,7 @@ enum ApplePayCapture {
         let amount: Double
         let category: String
         /// Not yet on the server (offline): sent on the next app start.
-        let queued: Bool
+        var queued: Bool
         var message: String { "\(name): \(Fmt.money(amount)) erfasst" }
     }
 
@@ -86,75 +92,26 @@ enum ApplePayCapture {
     static func capture(amount raw: Double, merchant: String, card: String?) async throws -> Captured {
         let amount = (abs(raw) * 100).rounded() / 100
         guard amount > 0 else { throw Failure(message: "Kein Betrag übergeben.") }
-        let local = UserDefaults.standard.bool(forKey: AppModel.localKey)
-        let token = Keychain.get()
-        guard local || token != nil else { throw Failure(message: "Nicht angemeldet – bitte finanzbear öffnen und anmelden.") }
-        let server = UserDefaults.standard.string(forKey: "finanzbear.server") ?? AppGroup.server ?? API.defaultServer
-        guard let planId = UserDefaults.standard.string(forKey: "finanzbear.plan") ?? AppGroup.planId else {
-            throw Failure(message: "Kein Plan ausgewählt – bitte finanzbear einmal öffnen.")
+        var (captured, pending) = try await HeadlessStore.with { store, project in
+            let name = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+            let guess: Guess = try await Engine.shared.call("native.learnFromMerchant", [project, name.isEmpty ? "Apple Pay" : name, store.myPersonId])
+            let cardNote = card?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let cost = Entry(
+                account: nil, amount: amount, category: guess.category, contract: nil, documents: nil,
+                endDate: nil, id: UUID().uuidString.lowercased(), interval: .once,
+                name: guess.name.isEmpty ? "Apple Pay" : guess.name,
+                note: cardNote.isEmpty ? "Apple Pay" : "Apple Pay · \(cardNote)",
+                owner: guess.owner, startDate: todayISO()
+            )
+            var next = project
+            next.costs.append(cost)
+            await store.update(next)
+            return Captured(costId: cost.id, name: cost.name, amount: amount, category: cost.category, queued: false)
         }
-        let api = API(server: server, token: token, local: local)
-
-        // App already running with this plan: use its store (the engine keeps one state per plan).
-        let live = AppModel.live?.store
-        let own: PlanStore?
-        let store: PlanStore
-        if let live, live.planId == planId, live.project != nil {
-            store = live
-            own = nil
-        } else {
-            let me: User
-            if local {
-                me = AppModel.localUser
-            } else if let cached: User = Cache.load("me") {
-                me = cached
-            } else {
-                do { me = try await api.get("/api/me") } catch { throw Failure(message: "Server nicht erreichbar und noch keine Daten auf diesem Gerät.") }
-            }
-            store = PlanStore(planId: planId, api: api, myUserId: me.id, local: local)
-            own = store
-            await store.start()
-            // Wait for the server (hello → catch-up), so the entry goes out right away and
-            // "Ich bin" is current. Offline: continue with the local copy.
-            await wait(seconds: 8) { store.status != .connecting }
-        }
-
-        if store.status == .unauthorized {
-            await own?.shutdown()
-            throw Failure(message: "Sitzung abgelaufen – bitte finanzbear öffnen und neu anmelden.")
-        }
-        guard let project = store.project else {
-            await own?.shutdown()
-            throw Failure(message: "Plan noch nicht auf diesem Gerät – bitte finanzbear einmal öffnen.")
-        }
-
-        let name = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
-        let guess: Guess = try await Engine.shared.call("native.learnFromMerchant", [project, name.isEmpty ? "Apple Pay" : name, store.myPersonId])
-        let cardNote = card?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let cost = Entry(
-            account: nil, amount: amount, category: guess.category, contract: nil, documents: nil,
-            endDate: nil, id: UUID().uuidString.lowercased(), interval: .once,
-            name: guess.name.isEmpty ? "Apple Pay" : guess.name,
-            note: cardNote.isEmpty ? "Apple Pay" : "Apple Pay · \(cardNote)",
-            owner: guess.owner, startDate: todayISO()
-        )
-        var next = project
-        next.costs.append(cost)
-        await store.update(next)
-
-        if let own {
-            await own.flush()
-            await wait(seconds: 6) { own.pending == 0 || own.status != .online }
-            await own.shutdown()
-        }
-        return Captured(costId: cost.id, name: cost.name, amount: amount, category: cost.category, queued: store.pending > 0)
+        captured.queued = pending > 0
+        return captured
     }
 
-    @MainActor
-    private static func wait(seconds: Double, until done: @MainActor () -> Bool) async {
-        let end = Date().addingTimeInterval(seconds)
-        while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(100)) }
-    }
 }
 
 // ---------- notification ----------

@@ -13,7 +13,9 @@
     "engine": "node build-engine.mjs"
   },
   "dependencies": {
-    "@finanzbear/core": "*"
+    "@finanzbear/core": "*",
+    "fast-xml-parser": "^5.12.1",
+    "lib-fints": "^1.7.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

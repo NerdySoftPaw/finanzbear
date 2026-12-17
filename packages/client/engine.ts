@@ -16,6 +16,7 @@ import * as hints from "./src/import/hints";
 import * as reconcile from "./src/import/reconcile";
 import * as recurring from "./src/import/recurring";
 import * as rules from "./src/import/rules";
+import * as statement from "./src/import/statement";
 import * as transfers from "./src/import/transfers";
 import * as debt from "./src/debt";
 import * as native from "./src/native";
@@ -36,6 +37,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   reconcile,
   recurring,
   rules,
+  statement,
   transfers,
   debt,
   native,

@@ -146,6 +146,9 @@ final class PlanStore {
 
     func dismissNotice() { if !notices.isEmpty { notices.removeFirst() } }
 
+    /// A message for the user (shown like the other notices), e.g. the result of an import.
+    func notice(_ text: String) { notices.append(text) }
+
     private func changed() async {
         await refresh()
         if local {

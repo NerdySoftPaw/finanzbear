@@ -50,6 +50,7 @@ struct FinanzbearApp: App {
                 if phase == .active {
                     model.store?.reconnect()
                     Inbox.shared.reload()
+                    Task { await model.checkStatementFolder() }
                 }
             }
             // finanzbear://cost/<id> (Apple-Pay notification "Ändern") → model.pendingOpenCostId.

@@ -1,3 +1,4 @@
+import { importStatementFile, parseStatementFile, statementSummary } from "@finanzbear/client/import/statement";
 import { useMemo, useState } from "react";
 import {
   analyze,
@@ -73,6 +74,13 @@ export function ImportDialog({
   const load = async (file: File) => {
     setError(null);
     const text = decode(await file.arrayBuffer());
+    // CAMT and MT940 carry IBAN and balance: imported right away (bookings, balance, rules).
+    const statements = parseStatementFile(text);
+    if (statements.length > 0 && statements[0].format !== "csv") {
+      const r = importStatementFile(project, text, todayIso());
+      onReconcile(r.project, statementSummary(r.results));
+      return;
+    }
     const p = analyze(text);
     const byIban = accountByIban(project, text);
     if (byIban) setAccount(byIban);
@@ -212,7 +220,7 @@ export function ImportDialog({
         </p>
         <input
           type="file"
-          accept=".csv,.txt,text/csv"
+          accept=".csv,.txt,.xml,.sta,.mt940,text/csv,text/xml,application/xml"
           onChange={(e) => e.target.files?.[0] && load(e.target.files[0])}
         />
         {error && <p className="error">{error}</p>}

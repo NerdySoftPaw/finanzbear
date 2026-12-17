@@ -76,9 +76,19 @@ final class AppModel {
     /// `finanzbear://cost/<id>` (Apple-Pay notification "Ändern"): the cost the UI should open.
     var pendingOpenCostId: String?
 
-    /// Handles finanzbear:// links; false for links that are not for us (e.g. the login callback).
+    /// Handles finanzbear:// links and opened statement files ("Öffnen in finanzbear");
+    /// false for links that are not for us (e.g. the login callback).
     @discardableResult
     func open(_ url: URL) -> Bool {
+        if url.isFileURL {
+            guard StatementImport.extensions.contains(url.pathExtension.lowercased()) else { return false }
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { return false }
+            pendingStatements.append((name: url.lastPathComponent, data: data))
+            Task { await importPendingStatements() }
+            return true
+        }
         guard url.scheme == "finanzbear", url.host() == "cost" else { return false }
         let id = url.pathComponents.dropFirst().first ?? ""
         guard !id.isEmpty else { return false }
@@ -89,6 +99,37 @@ final class AppModel {
     /// Routes a cost link to the live model, or keeps it for the model still to come.
     static func openCost(_ id: String) {
         if let live { live.pendingOpenCostId = id } else { launchCostId = id }
+    }
+
+    // ---------- statements (automatic import) ----------
+
+    /// Opened files waiting for the plan to be loaded.
+    private var pendingStatements: [(name: String, data: Data)] = []
+
+    /// The current plan once it is loaded (a few seconds at most), else nil.
+    private func loadedStore() async -> PlanStore? {
+        for _ in 0..<100 {
+            if let s = store, s.project != nil { return s }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return nil
+    }
+
+    private func importPendingStatements() async {
+        guard let s = await loadedStore(), !pendingStatements.isEmpty else { return }
+        let files = pendingStatements
+        pendingStatements = []
+        do {
+            s.notice(StatementImport.summary(try await StatementImport.run(files, store: s)))
+        } catch {
+            s.notice("Kontoauszug: \(error.localizedDescription)")
+        }
+    }
+
+    /// New files in the statements folder (on start and whenever the app becomes active).
+    func checkStatementFolder() async {
+        guard phase == .ready, StatementFolder.url != nil, let s = await loadedStore() else { return }
+        if let message = await StatementFolder.scan(store: s) { s.notice(message) }
     }
 
     // ---------- session ----------
@@ -135,6 +176,7 @@ final class AppModel {
         if selectedPlanId == nil || !plans.contains(where: { $0.id == selectedPlanId }) { selectedPlanId = plans.first?.id }
         openStore()
         phase = .ready
+        Task { await checkStatementFolder() }
         // New login or app start: tell the server this device's push token again.
         if !local { Task { await Push.shared.sync() } }
     }
