@@ -50,4 +50,58 @@
       return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
     };
   }
+
+  // ---------- for lib-fints (FinTS) ----------
+  if (typeof g.console === "undefined") g.console = { log: function () {}, warn: function () {}, error: function () {}, info: function () {}, debug: function () {} };
+  if (typeof g.AbortSignal === "undefined") g.AbortSignal = { timeout: function () { return undefined; } };
+  // Minimal Buffer: latin1 / binary / base64 / utf8 – all lib-fints needs.
+  if (typeof g.Buffer === "undefined") {
+    var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    var b64index = {};
+    for (var k = 0; k < 64; k++) b64index[B64.charAt(k)] = k;
+    var Buf = function (arr) { var u = new Uint8Array(arr); Object.setPrototypeOf(u, Buf.prototype); return u; };
+    Buf.prototype = Object.create(Uint8Array.prototype);
+    Buf.prototype.constructor = Buf;
+    Buf.from = function (v, enc) {
+      enc = (enc || "utf8").toLowerCase();
+      if (typeof v !== "string") return Buf(v);
+      var out = [], i;
+      if (enc === "latin1" || enc === "binary") { for (i = 0; i < v.length; i++) out.push(v.charCodeAt(i) & 255); return Buf(out); }
+      if (enc === "base64") {
+        var clean = v.replace(/[^A-Za-z0-9+/]/g, ""), bits = 0, val = 0;
+        for (i = 0; i < clean.length; i++) { val = (val << 6) | b64index[clean.charAt(i)]; bits += 6; if (bits >= 8) { bits -= 8; out.push((val >> bits) & 255); } }
+        return Buf(out);
+      }
+      return Buf(new g.TextEncoder().encode(v));
+    };
+    Buf.isBuffer = function (x) { return x instanceof Buf; };
+    Buf.prototype.toString = function (enc) {
+      enc = (enc || "utf8").toLowerCase();
+      var i, s = "";
+      if (enc === "latin1" || enc === "binary") { for (i = 0; i < this.length; i++) s += String.fromCharCode(this[i]); return s; }
+      if (enc === "base64") {
+        for (i = 0; i < this.length; i += 3) {
+          var n = (this[i] << 16) | ((this[i + 1] || 0) << 8) | (this[i + 2] || 0);
+          s += B64.charAt((n >> 18) & 63) + B64.charAt((n >> 12) & 63) + (i + 1 < this.length ? B64.charAt((n >> 6) & 63) : "=") + (i + 2 < this.length ? B64.charAt(n & 63) : "=");
+        }
+        return s;
+      }
+      return new g.TextDecoder("utf-8").decode(this);
+    };
+    g.Buffer = Buf;
+  }
+  // fetch over the native bridge (Swift URLSession): __fbHttp(id, url, method, headersJson, body)
+  // answers later with FB.httpDone(id, status, text, error).
+  if (typeof g.fetch === "undefined" && typeof g.__fbHttp === "function") {
+    g.__fbPendingHttp = {};
+    var nextHttp = 1;
+    g.fetch = function (url, init) {
+      init = init || {};
+      return new Promise(function (resolve, reject) {
+        var id = nextHttp++;
+        g.__fbPendingHttp[id] = { resolve: resolve, reject: reject };
+        g.__fbHttp(id, String(url), init.method || "GET", JSON.stringify(init.headers || {}), init.body == null ? "" : String(init.body));
+      });
+    };
+  }
 })(globalThis);

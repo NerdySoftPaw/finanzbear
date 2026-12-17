@@ -15,6 +15,7 @@ import * as csv from "./src/import/csv";
 import * as hints from "./src/import/hints";
 import * as reconcile from "./src/import/reconcile";
 import * as recurring from "./src/import/recurring";
+import * as fints from "./src/bank/fints";
 import * as rules from "./src/import/rules";
 import * as statement from "./src/import/statement";
 import * as transfers from "./src/import/transfers";
@@ -36,6 +37,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   hints,
   reconcile,
   recurring,
+  fints,
   rules,
   statement,
   transfers,
@@ -125,4 +127,34 @@ function call(name: string, argsJson: string): string {
   }
 }
 
-(globalThis as unknown as { FB: unknown }).FB = { call };
+type Native = {
+  __fbAsyncDone?: (id: number, json: string) => void;
+  __fbPendingHttp?: Record<number, { resolve: (r: unknown) => void; reject: (e: unknown) => void }>;
+};
+const host = globalThis as unknown as Native;
+
+/** Async functions (FinTS): the answer goes to the native `__fbAsyncDone(id, json)`. */
+function callAsync(name: string, argsJson: string, id: number): void {
+  let result: Promise<unknown>;
+  try {
+    const args = argsJson ? (JSON.parse(argsJson) as unknown[]) : [];
+    result = Promise.resolve(resolve(name)(...args));
+  } catch (e) {
+    result = Promise.reject(e);
+  }
+  result.then(
+    (v) => host.__fbAsyncDone?.(id, JSON.stringify({ ok: true, value: plain(v) ?? null })),
+    (e) => host.__fbAsyncDone?.(id, JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e) })),
+  );
+}
+
+/** Answer of the native HTTP bridge to the fetch polyfill. */
+function httpDone(id: number, status: number, text: string, error: string | null): void {
+  const p = host.__fbPendingHttp?.[id];
+  if (!p) return;
+  delete host.__fbPendingHttp![id];
+  if (error) return p.reject(new Error(error));
+  p.resolve({ ok: status >= 200 && status < 300, status, statusText: String(status), headers: { get: () => null }, text: async () => text });
+}
+
+(globalThis as unknown as { FB: unknown }).FB = { call, callAsync, httpDone };

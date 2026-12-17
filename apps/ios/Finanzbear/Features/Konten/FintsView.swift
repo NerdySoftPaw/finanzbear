@@ -1,0 +1,470 @@
+import SwiftUI
+
+// Bank access via FinTS (PIN/TAN) straight from the device – TS: packages/client/src/bank/fints.ts
+// in the engine, HTTP through Engine's bridge. Fetched bookings go through the same import as
+// statement files (statement.applyStatement: no duplicates, balance, rules).
+// Only offered when the build carries a FinTS product id (Config/Local.xcconfig).
+
+enum Fints {
+    static var productId: String {
+        (Bundle.main.object(forInfoDictionaryKey: "FinTSProductID") as? String ?? "").trimmingCharacters(in: .whitespaces)
+    }
+    static var available: Bool { !productId.isEmpty }
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1" }
+}
+
+// ---------- engine types ----------
+
+struct FintsMethod: Decodable, Hashable, Sendable, Identifiable {
+    let id: Int
+    let name: String
+    let decoupled: Bool
+}
+
+struct FintsAccountInfo: Codable, Hashable, Sendable {
+    let iban: String?
+    let accountNumber: String
+    let subAccountId: String?
+    let name: String
+    let type: String
+    let holder: String
+    let canFetch: Bool
+}
+
+struct FintsStep: Decodable, Sendable {
+    let state: String
+    let methods: [FintsMethod]?
+    let reference: String?
+    let challenge: String?
+    let decoupled: Bool?
+    let media: String?
+    let photo: String?
+    let bankName: String?
+    let accounts: [FintsAccountInfo]?
+    let saved: JSON?
+    let account: String?
+    let statements: [JSON]?
+    let message: String?
+
+    static func failure(_ message: String) -> FintsStep {
+        FintsStep(state: "error", methods: nil, reference: nil, challenge: nil, decoupled: nil, media: nil, photo: nil, bankName: nil, accounts: nil, saved: nil, account: nil, statements: nil, message: message)
+    }
+}
+
+// ---------- stored connections (no PIN; the PIN only in the keychain, if wanted) ----------
+
+struct FintsConnection: Codable, Identifiable, Hashable, Sendable {
+    struct Link: Codable, Hashable, Sendable {
+        var iban: String?
+        var accountNumber: String
+        var name: String
+        /// Account of the plan the bookings go to; nil = not fetched.
+        var planAccount: String?
+    }
+
+    var id: String
+    var planId: String
+    var bankName: String
+    var blz: String
+    var url: String
+    var userId: String
+    var customerId: String?
+    var saved: JSON
+    var links: [Link]
+    var lastSync: String?
+    var savePin: Bool
+
+    var pinKey: String { "fints.\(id)" }
+}
+
+@MainActor
+enum FintsConnections {
+    private static var file: URL { URL.applicationSupportDirectory.appending(path: "fints.json") }
+
+    static func load() -> [FintsConnection] {
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        return (try? JSONDecoder().decode([FintsConnection].self, from: data)) ?? []
+    }
+
+    static func save(_ list: [FintsConnection]) {
+        try? FileManager.default.createDirectory(at: URL.applicationSupportDirectory, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(list) { try? data.write(to: file, options: [.atomic, .completeFileProtection]) }
+    }
+
+    static func upsert(_ c: FintsConnection) {
+        var list = load()
+        list.removeAll { $0.id == c.id }
+        list.append(c)
+        save(list)
+    }
+
+    static func remove(_ c: FintsConnection) {
+        save(load().filter { $0.id != c.id })
+        Keychain.delete(c.pinKey)
+    }
+}
+
+// ---------- the interactive part of a FinTS dialog ----------
+
+/// Drives a FinTS step until it needs nobody anymore: asks for the TAN method, shows the TAN
+/// challenge (or waits for the approval in the banking app, polling), cancels on request.
+@MainActor
+@Observable
+final class FintsRunner {
+    enum Phase {
+        case idle
+        case working(String)
+        case chooseTan([FintsMethod])
+        case tan(challenge: String, decoupled: Bool, photo: String?)
+    }
+
+    var phase: Phase = .idle
+    private var methodWait: CheckedContinuation<Int?, Never>?
+    private var tanWait: CheckedContinuation<String?, Never>?
+    private var cancelled = false
+
+    func choose(_ id: Int?) { methodWait?.resume(returning: id); methodWait = nil }
+    func submit(_ tan: String?) { tanWait?.resume(returning: tan); tanWait = nil }
+    func cancel() {
+        cancelled = true
+        choose(nil)
+        submit(nil)
+    }
+
+    func drive(_ session: String, _ first: FintsStep) async -> FintsStep {
+        var step = first
+        let e = Engine.shared
+        while !cancelled {
+            switch step.state {
+            case "chooseTan":
+                let id: Int? = await withCheckedContinuation { cont in
+                    methodWait = cont
+                    phase = .chooseTan(step.methods ?? [])
+                }
+                guard let id else { return .failure("Abgebrochen.") }
+                phase = .working("Verbinde mit der Bank …")
+                step = (try? await e.callAsync("fints.selectTanMethod", [session, id])) ?? .failure("Keine Antwort vom Rechenkern.")
+            case "tan":
+                let ref = step.reference ?? ""
+                if step.decoupled == true {
+                    // Approve in the banking app; ask the bank every few seconds (at most ~5 minutes).
+                    phase = .tan(challenge: step.challenge ?? "Bitte in deiner Banking-App freigeben.", decoupled: true, photo: nil)
+                    for _ in 0..<100 where !cancelled {
+                        try? await Task.sleep(for: .seconds(3))
+                        if cancelled { break }
+                        let next: FintsStep = (try? await e.callAsync("fints.sendTan", [session, ref, JSON.null])) ?? .failure("Keine Antwort vom Rechenkern.")
+                        if next.state != "tan" { step = next; break }
+                    }
+                    if step.state == "tan" { return .failure(cancelled ? "Abgebrochen." : "Die Freigabe kam nicht rechtzeitig.") }
+                } else {
+                    let tan: String? = await withCheckedContinuation { cont in
+                        tanWait = cont
+                        phase = .tan(challenge: step.challenge ?? "Bitte TAN eingeben.", decoupled: false, photo: step.photo)
+                    }
+                    guard let tan, !tan.isEmpty else { return .failure("Abgebrochen.") }
+                    phase = .working("Sende TAN …")
+                    step = (try? await e.callAsync("fints.sendTan", [session, ref, tan])) ?? .failure("Keine Antwort vom Rechenkern.")
+                }
+            default:
+                phase = .idle
+                return step
+            }
+        }
+        return .failure("Abgebrochen.")
+    }
+}
+
+/// Renders the runner's questions (TAN method, TAN, waiting for the approval).
+struct FintsRunnerView: View {
+    @Bindable var runner: FintsRunner
+    @State private var tan = ""
+
+    var body: some View {
+        switch runner.phase {
+        case .idle:
+            EmptyView()
+        case .working(let text):
+            HStack { ProgressView(); Text(text).foregroundStyle(Theme.muted) }
+        case .chooseTan(let methods):
+            VStack(alignment: .leading, spacing: 8) {
+                Text("TAN-Verfahren wählen").font(.headline)
+                ForEach(methods) { m in
+                    Button { runner.choose(m.id) } label: {
+                        HStack {
+                            Text(m.name)
+                            Spacer()
+                            if m.decoupled { Text("Freigabe in der App").font(.caption).foregroundStyle(Theme.muted) }
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        case .tan(let challenge, let decoupled, let photo):
+            VStack(alignment: .leading, spacing: 10) {
+                Text(challenge)
+                if let photo, let data = Data(base64Encoded: String(photo.split(separator: ",").last ?? "")), let img = PlatformImage(data: data) {
+                    Image(platformImage: img).resizable().scaledToFit().frame(maxHeight: 200)
+                }
+                if decoupled {
+                    HStack { ProgressView(); Text("Warte auf die Freigabe …").foregroundStyle(Theme.muted) }
+                } else {
+                    TextField("TAN", text: $tan).textContentType(.oneTimeCode).monospacedDigit()
+                    Button("TAN senden") { runner.submit(tan.trimmingCharacters(in: .whitespaces)); tan = "" }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(tan.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                Button("Abbrechen", role: .cancel) { runner.cancel() }
+            }
+        }
+    }
+}
+
+// ---------- fetching ----------
+
+@MainActor
+enum FintsSync {
+    private struct Applied: Decodable { let project: Project; let added: Int; let skipped: Int; let balanceSet: Bool }
+
+    static func login(_ c: FintsConnection, pin: String) -> JSON {
+        .object([
+            "productId": .string(Fints.productId), "productVersion": .string(Fints.version),
+            "url": .string(c.url), "blz": .string(c.blz), "userId": .string(c.userId),
+            "customerId": c.customerId.map { .string($0) } ?? .null, "pin": .string(pin), "saved": c.saved,
+        ])
+    }
+
+    /// Fetches the linked accounts and stores their bookings; returns a summary.
+    static func fetch(_ connection: FintsConnection, pin: String, store: PlanStore, runner: FintsRunner) async -> String {
+        var c = connection
+        let session = UUID().uuidString
+        let e = Engine.shared
+        defer { Task { _ = try? await e.call("fints.close", [session], as: Bool.self) } }
+        runner.phase = .working("Verbinde mit \(c.bankName) …")
+        let first: FintsStep = (try? await e.callAsync("fints.connect", [session, login(c, pin: pin)])) ?? .failure("Keine Antwort vom Rechenkern.")
+        let ready = await runner.drive(session, first)
+        guard ready.state == "ready" else { runner.phase = .idle; return ready.message ?? "Verbindung fehlgeschlagen." }
+        if let saved = ready.saved { c.saved = saved }
+
+        let today = todayISO()
+        let since = c.lastSync.map { KT.addDays($0, -10) } ?? KT.addDays(today, -90)
+        var parts: [String] = []
+        for link in c.links {
+            guard let target = link.planAccount, var project = store.project else { continue }
+            runner.phase = .working("Rufe \(link.name) ab …")
+            let s0: FintsStep = (try? await e.callAsync("fints.fetchStatements", [session, link.iban ?? link.accountNumber, since])) ?? .failure("Keine Antwort vom Rechenkern.")
+            let s = await runner.drive(session, s0)
+            guard s.state == "statements" else { parts.append("\(link.name): \(s.message ?? "Abruf fehlgeschlagen")"); continue }
+            var added = 0
+            var balance = false
+            for st in s.statements ?? [] {
+                if let r: Applied = try? await e.call("statement.applyStatement", [project, target, st, today]) {
+                    project = r.project
+                    added += r.added
+                    balance = balance || r.balanceSet
+                }
+            }
+            if added > 0 || balance { await store.update(project) }
+            parts.append("\(link.name): \(added == 1 ? "1 neue Buchung" : "\(added) neue Buchungen")\(balance ? ", Kontostand aktualisiert" : "")")
+        }
+        c.lastSync = today
+        FintsConnections.upsert(c)
+        runner.phase = .idle
+        return parts.isEmpty ? "Keine Konten zum Abrufen verknüpft." : parts.joined(separator: " · ")
+    }
+}
+
+// ---------- screens ----------
+
+struct FintsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var connections: [FintsConnection] = []
+    @State private var adding = false
+    @State private var runner = FintsRunner()
+    @State private var busy: String?
+    @State private var message: String?
+    @State private var askPin: FintsConnection?
+    @State private var pin = ""
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(connections) { c in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(c.bankName).font(.headline)
+                        Text(c.links.filter { $0.planAccount != nil }.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted)
+                        Text(c.lastSync.map { "zuletzt abgerufen \(Fmt.date($0))" } ?? "noch nie abgerufen").font(.caption).foregroundStyle(Theme.muted)
+                        Button {
+                            if c.savePin, let saved = Keychain.get(c.pinKey) { run(c, pin: saved) } else { askPin = c }
+                        } label: {
+                            HStack { Label("Jetzt abrufen", systemImage: "arrow.clockwise"); if busy == c.id { Spacer(); ProgressView() } }
+                        }
+                        .disabled(busy != nil)
+                    }
+                    .swipeActions {
+                        Button("Entfernen", systemImage: "trash", role: .destructive) {
+                            FintsConnections.remove(c)
+                            reload()
+                        }
+                    }
+                }
+                Button { adding = true } label: { Label("Bank hinzufügen …", systemImage: "plus") }
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("finanzbear spricht per FinTS direkt mit deiner Bank – ohne Umweg über einen Dienstleister. Die PIN bleibt auf diesem Gerät (auf Wunsch im Schlüsselbund).")
+                    if let message { Text(message).foregroundStyle(Theme.pos) }
+                }
+            }
+            .listRowBackground(Theme.surface)
+            if case .idle = runner.phase {} else {
+                Section { FintsRunnerView(runner: runner) }.listRowBackground(Theme.surface)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .pageBackground()
+        .navigationTitle("Bankzugang (FinTS)")
+        .onAppear(perform: reload)
+        .sheet(isPresented: $adding, onDismiss: reload) { FintsConnectSheet().formSheet() }
+        .alert("PIN für \(askPin?.bankName ?? "die Bank")", isPresented: Binding(get: { askPin != nil }, set: { if !$0 { askPin = nil } })) {
+            SecureField("PIN", text: $pin)
+            Button("Abrufen") {
+                if let c = askPin { run(c, pin: pin) }
+                pin = ""
+            }
+            Button("Abbrechen", role: .cancel) { pin = "" }
+        }
+    }
+
+    private func reload() {
+        connections = FintsConnections.load().filter { $0.planId == model.selectedPlanId }
+    }
+
+    private func run(_ c: FintsConnection, pin: String) {
+        guard let store = model.store else { return }
+        busy = c.id
+        message = nil
+        Task {
+            message = await FintsSync.fetch(c, pin: pin, store: store, runner: runner)
+            busy = nil
+            reload()
+        }
+    }
+}
+
+/// New connection: bank data, TAN method / approval, then which bank account goes to which
+/// account of the plan; afterwards the first fetch.
+struct FintsConnectSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var blz = ""
+    @State private var url = ""
+    @State private var userId = ""
+    @State private var customerId = ""
+    @State private var pin = ""
+    @State private var savePin = true
+    @State private var runner = FintsRunner()
+    @State private var busy = false
+    @State private var error: String?
+    @State private var ready: FintsStep?
+    @State private var links: [FintsConnection.Link] = []
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let ready {
+                    Section {
+                        ForEach($links, id: \.accountNumber) { $l in
+                            Picker(selection: $l.planAccount) {
+                                Text("nicht abrufen").tag(String?.none)
+                                ForEach(KT.accountOptions(model.store?.project ?? emptyProject), id: \.id) { o in Text(o.name).tag(Optional(o.id)) }
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(l.name)
+                                    Text(l.iban ?? l.accountNumber).font(.caption).foregroundStyle(Theme.muted)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Konten bei \(ready.bankName ?? "der Bank")")
+                    } footer: {
+                        Text("Konten mit passender IBAN sind schon zugeordnet. Trag die IBAN beim Konto ein, damit es auch beim Auszugs-Import erkannt wird.")
+                    }
+                    .listRowBackground(Theme.surface)
+                } else {
+                    Section {
+                        TextField("Bankleitzahl", text: $blz).keyboardType(.numberPad)
+                        TextField("FinTS-Adresse (https://…)", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                        TextField("Anmeldename / Legitimations-ID", text: $userId).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Kundennummer (falls abweichend)", text: $customerId).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField("PIN", text: $pin)
+                        Toggle("PIN im Schlüsselbund speichern", isOn: $savePin)
+                    } footer: {
+                        Text("Die FinTS-Adresse nennt dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“).")
+                    }
+                    .listRowBackground(Theme.surface)
+                }
+                if case .idle = runner.phase {} else {
+                    Section { FintsRunnerView(runner: runner) }.listRowBackground(Theme.surface)
+                }
+                if let error { Section { Text(error).foregroundStyle(Theme.neg) }.listRowBackground(Theme.surface) }
+            }
+            .scrollContentBackground(.hidden)
+            .pageBackground()
+            .navigationTitle("Bank hinzufügen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { runner.cancel(); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if ready == nil {
+                        Button("Verbinden") { Task { await connect() } }.disabled(busy || blz.count != 8 || !url.hasPrefix("https://") || userId.isEmpty || pin.isEmpty)
+                    } else {
+                        Button("Speichern") { Task { await save() } }.disabled(busy)
+                    }
+                }
+            }
+        }
+    }
+
+    private var emptyProject: Project {
+        // Only needed when no plan is loaded (the picker then offers nothing).
+        try! JSONDecoder().decode(Project.self, from: Data(#"{"version":1,"year":2026,"referenceMonth":"2026-01","persons":[],"incomes":[],"costs":[],"debts":[],"savings":[],"transfers":[],"budgets":[],"expenses":[],"matches":[],"fuelCards":[],"vehicles":[],"fuelUps":[],"accounts":[],"bookings":[],"rules":[]}"#.utf8))
+    }
+
+    @State private var session = UUID().uuidString
+
+    private func connect() async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        let login: JSON = .object([
+            "productId": .string(Fints.productId), "productVersion": .string(Fints.version), "url": .string(url.trimmingCharacters(in: .whitespaces)),
+            "blz": .string(blz), "userId": .string(userId.trimmingCharacters(in: .whitespaces)),
+            "customerId": customerId.isEmpty ? .null : .string(customerId), "pin": .string(pin), "saved": .null,
+        ])
+        runner.phase = .working("Verbinde mit der Bank …")
+        let first: FintsStep = (try? await Engine.shared.callAsync("fints.connect", [session, login])) ?? .failure("Keine Antwort vom Rechenkern.")
+        let step = await runner.drive(session, first)
+        guard step.state == "ready" else { error = step.message; return }
+        let project = model.store?.project
+        links = (step.accounts ?? []).filter(\.canFetch).map { a in
+            let byIban = project?.accounts.first { acc in a.iban.map { acc.iban.replacingOccurrences(of: " ", with: "").uppercased() == $0 } ?? false }?.id
+            return .init(iban: a.iban, accountNumber: a.accountNumber, name: a.name, planAccount: byIban)
+        }
+        ready = step
+    }
+
+    private func save() async {
+        guard let ready, let planId = model.selectedPlanId, let store = model.store else { return }
+        busy = true
+        defer { busy = false }
+        let c = FintsConnection(id: UUID().uuidString.lowercased(), planId: planId, bankName: ready.bankName ?? "Bank", blz: blz, url: url, userId: userId,
+                                customerId: customerId.isEmpty ? nil : customerId, saved: ready.saved ?? .null, links: links, lastSync: nil, savePin: savePin)
+        FintsConnections.upsert(c)
+        if savePin { Keychain.set(pin, c.pinKey) }
+        _ = try? await Engine.shared.call("fints.close", [session], as: Bool.self)
+        // First fetch right away (a new dialog: the bank may want another approval).
+        let summary = await FintsSync.fetch(c, pin: pin, store: store, runner: runner)
+        store.notice(summary)
+        dismiss()
+    }
+}

@@ -50,6 +50,7 @@ struct KontenView: View {
             case .rules: KontenRulesView()
             case .receipts: KontenReceiptsView()
             case .bank: KontenBankView(bank: bank)
+            case .fints: FintsView()
             }
         }
         .kontenSheets($sheet, bank: bank, toast: $toast)
@@ -99,6 +100,11 @@ struct KontenView: View {
                     }
                     NavigationLink(value: KontenRoute.rules) {
                         KontenNavRow(symbol: "arrow.triangle.branch", tone: .accent, title: "Zuordnungsregeln", sub: p.rules.isEmpty ? "noch keine" : "\(p.rules.count) aktiv")
+                    }
+                    if Fints.available {
+                        NavigationLink(value: KontenRoute.fints) {
+                            KontenNavRow(symbol: "building.columns.circle", tone: .accent, title: "Bankzugang (FinTS)", sub: "Umsätze und Kontostand direkt von deiner Bank")
+                        }
                     }
                     if bank.enabled {
                         NavigationLink(value: KontenRoute.bank) {
@@ -197,7 +203,7 @@ struct KontenView: View {
 
 enum KontenRoute: Hashable {
     case ledger(String?)
-    case open, rules, receipts, bank
+    case open, rules, receipts, bank, fints
 }
 
 enum KontenSheet: Identifiable {

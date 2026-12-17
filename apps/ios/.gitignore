@@ -1,3 +1,6 @@
 Finanzbear/Resources/fbengine.js
 *.xcodeproj/
 build/
+
+# Local build settings (FinTS product id)
+Config/Local.xcconfig

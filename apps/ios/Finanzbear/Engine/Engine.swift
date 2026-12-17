@@ -19,7 +19,12 @@ final class Engine: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "de.finanzbear.engine")
     private let context: JSContext
-    private let fb: JSValue
+    private var fb: JSValue!
+    /// Open async calls (FinTS), resumed by `__fbAsyncDone` – only touched on `queue`.
+    private var waiting: [Int: CheckedContinuation<Data, Error>] = [:]
+    private var nextId = 1
+    /// HTTP for the engine's fetch (FinTS): no redirects – they would send the PIN elsewhere.
+    private let http = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
 
     private init() {
         context = JSContext()!
@@ -31,6 +36,17 @@ final class Engine: @unchecked Sendable {
             return bytes
         }
         context.setObject(random, forKeyedSubscript: "__fbRandomBytes" as NSString)
+        // Answers of async calls; called from JS on `queue`.
+        let done: @convention(block) (Int, String) -> Void = { [unowned self] id, json in
+            let cont = waiting.removeValue(forKey: id)
+            cont?.resume(with: Self.unwrap(json))
+        }
+        context.setObject(done, forKeyedSubscript: "__fbAsyncDone" as NSString)
+        // fetch polyfill → URLSession; the answer goes back on `queue` via FB.httpDone.
+        let httpBlock: @convention(block) (Int, String, String, String, String) -> Void = { [unowned self] id, url, method, headersJson, body in
+            self.send(id: id, url: url, method: method, headersJson: headersJson, body: body)
+        }
+        context.setObject(httpBlock, forKeyedSubscript: "__fbHttp" as NSString)
         context.exceptionHandler = { _, e in print("Engine JS-Fehler:", e?.toString() ?? "?") }
         if let url = Bundle.main.url(forResource: "fbengine", withExtension: "js"), let code = try? String(contentsOf: url, encoding: .utf8) {
             context.evaluateScript(code, withSourceURL: url)
@@ -59,6 +75,41 @@ final class Engine: @unchecked Sendable {
                 cont.resume(with: Self.unwrap(out))
             }
         }
+    }
+
+    /// Calls an async function (FinTS) and waits for its result.
+    func callAsync<T: Decodable & Sendable>(_ name: String, _ args: [any Encodable & Sendable] = [], as: T.Type = T.self) async throws -> T {
+        let argsJson = try Self.encode(args)
+        let data: Data = try await withCheckedThrowingContinuation { cont in
+            queue.async { [self] in
+                guard fb.isObject else { return cont.resume(throwing: Failure.notLoaded("Rechenkern nicht geladen")) }
+                let id = nextId
+                nextId += 1
+                waiting[id] = cont
+                fb.invokeMethod("callAsync", withArguments: [name, argsJson, id])
+            }
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func send(id: Int, url: String, method: String, headersJson: String, body: String) {
+        @Sendable func answer(_ status: Int, _ text: String, _ error: String?) {
+            queue.async { [self] in
+                fb.invokeMethod("httpDone", withArguments: [id, status, text, error ?? NSNull()])
+            }
+        }
+        guard let u = URL(string: url), u.scheme == "https" else { return answer(0, "", "Ungültige Bank-Adresse (nur https).") }
+        var req = URLRequest(url: u, timeoutInterval: 60)
+        req.httpMethod = method
+        if let h = try? JSONSerialization.jsonObject(with: Data(headersJson.utf8)) as? [String: String] {
+            for (k, v) in h { req.setValue(v, forHTTPHeaderField: k) }
+        }
+        if !body.isEmpty { req.httpBody = Data(body.utf8) }
+        http.dataTask(with: req) { data, res, error in
+            if let error { return answer(0, "", error.localizedDescription) }
+            let status = (res as? HTTPURLResponse)?.statusCode ?? 0
+            answer(status, String(data: data ?? Data(), encoding: .isoLatin1) ?? "", nil)
+        }.resume()
     }
 
     /// Blocking call for small constant data (labels) that views need synchronously.
@@ -125,4 +176,11 @@ enum EngineLabels {
     static func interval(_ i: Interval) -> String { intervals.first { $0.value == i }?.label ?? i.rawValue }
     static func debtKind(_ k: DebtKind) -> String { debtKinds.first { $0.value == k }?.label ?? k.rawValue }
     static func accountKind(_ k: AccountKind) -> String { accountKinds.first { $0.value == k }?.label ?? "Konto" }
+}
+
+/// Refuses HTTP redirects (FinTS: a redirect would send the message with the PIN again).
+private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
 }

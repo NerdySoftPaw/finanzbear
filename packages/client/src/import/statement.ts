@@ -5,7 +5,7 @@
 // (statements folder, "open in", Shortcuts) and later by FinTS.
 import { accounts as accountList, displayName } from "@finanzbear/core";
 import { XMLParser } from "fast-xml-parser";
-import { Mt940Parser } from "lib-fints";
+import { Mt940Parser, type Statement as LibStatement } from "lib-fints";
 import { emptyAccount, normIban } from "./bookings";
 import { autoAssignChain } from "./chain";
 import { analyze, transactions, type Transaction } from "./csv";
@@ -90,24 +90,27 @@ function parseCamt(xml: string): ParsedStatement[] {
   });
 }
 
+/** A statement as lib-fints parses it (MT940, or CAMT fetched via FinTS) → ours. */
+export function fromLibStatement(st: LibStatement, format: StatementFormat = "mt940", iban: string | null = null): ParsedStatement {
+  const ref = (st.account ?? "").trim();
+  const [blz, nr] = ref.split("/");
+  const own = /^[A-Z]{2}\d{2}/.test(ref.replace(/\s/g, "")) ? normIban(ref) : blz && nr ? germanIban(blz.trim(), nr.trim()) : null;
+  return {
+    format,
+    iban: iban ? normIban(iban) : own,
+    accountRef: ref || null,
+    txs: st.transactions.map((t) => ({
+      date: day(t.entryDate ?? t.valueDate),
+      amount: Math.round(t.amount * 100) / 100,
+      payee: clean(t.remoteName ?? ""),
+      purpose: clean(t.purpose ?? t.bookingText ?? ""),
+    })),
+    balance: st.closingBalance ? { amount: Math.round(st.closingBalance.value * 100) / 100, date: day(st.closingBalance.date) } : null,
+  };
+}
+
 function parseMt940(input: string): ParsedStatement[] {
-  return new Mt940Parser(input).parse().map((st) => {
-    const ref = (st.account ?? "").trim();
-    const [blz, nr] = ref.split("/");
-    const iban = /^[A-Z]{2}\d{2}/.test(ref.replace(/\s/g, "")) ? normIban(ref) : blz && nr ? germanIban(blz.trim(), nr.trim()) : null;
-    return {
-      format: "mt940" as const,
-      iban,
-      accountRef: ref || null,
-      txs: st.transactions.map((t) => ({
-        date: day(t.entryDate ?? t.valueDate),
-        amount: Math.round(t.amount * 100) / 100,
-        payee: clean(t.remoteName ?? ""),
-        purpose: clean(t.purpose ?? t.bookingText ?? ""),
-      })),
-      balance: st.closingBalance ? { amount: Math.round(st.closingBalance.value * 100) / 100, date: day(st.closingBalance.date) } : null,
-    };
-  });
+  return new Mt940Parser(input).parse().map((st) => fromLibStatement(st));
 }
 
 /** Recognises the format of a statement file and reads it; [] if it's none of them. */

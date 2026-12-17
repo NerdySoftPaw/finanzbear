@@ -102,5 +102,7 @@
 			</dict>
 		</dict>
 	</array>
+	<key>FinTSProductID</key>
+	<string>$(FINTS_PRODUCT_ID)</string>
 </dict>
 </plist>

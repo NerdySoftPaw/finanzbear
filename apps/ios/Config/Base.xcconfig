@@ -1,0 +1,6 @@
+// Build settings shared by all configurations.
+// FinTS product id from the registration with the Deutsche Kreditwirtschaft
+// (https://www.fints.org/de/hersteller/produktregistrierung). Not in git: put it into
+// Config/Local.xcconfig as `FINTS_PRODUCT_ID = …`. Empty = FinTS is not offered in the app.
+FINTS_PRODUCT_ID =
+#include? "Local.xcconfig"
