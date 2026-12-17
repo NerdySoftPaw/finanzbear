@@ -57,7 +57,7 @@ final class Push {
 
     /// Registers the device (again), e.g. after a lead-days change or a new login.
     func sync() async {
-        guard let token, let model, model.phase == .ready, LocalReminders.enabled else { return }
+        guard let token, let model, model.phase == .ready, !model.local, LocalReminders.enabled else { return }
         do {
             let r: Registered = try await model.api.send("/api/push/apns", body: Device(token: token, env: Self.env, leadDays: LocalReminders.leadDays))
             active = r.apns

@@ -86,12 +86,14 @@ enum ApplePayCapture {
     static func capture(amount raw: Double, merchant: String, card: String?) async throws -> Captured {
         let amount = (abs(raw) * 100).rounded() / 100
         guard amount > 0 else { throw Failure(message: "Kein Betrag übergeben.") }
-        guard let token = Keychain.get() else { throw Failure(message: "Nicht angemeldet – bitte finanzbear öffnen und anmelden.") }
+        let local = UserDefaults.standard.bool(forKey: AppModel.localKey)
+        let token = Keychain.get()
+        guard local || token != nil else { throw Failure(message: "Nicht angemeldet – bitte finanzbear öffnen und anmelden.") }
         let server = UserDefaults.standard.string(forKey: "finanzbear.server") ?? AppGroup.server ?? API.defaultServer
         guard let planId = UserDefaults.standard.string(forKey: "finanzbear.plan") ?? AppGroup.planId else {
             throw Failure(message: "Kein Plan ausgewählt – bitte finanzbear einmal öffnen.")
         }
-        let api = API(server: server, token: token)
+        let api = API(server: server, token: token, local: local)
 
         // App already running with this plan: use its store (the engine keeps one state per plan).
         let live = AppModel.live?.store
@@ -102,12 +104,14 @@ enum ApplePayCapture {
             own = nil
         } else {
             let me: User
-            if let cached: User = Cache.load("me") {
+            if local {
+                me = AppModel.localUser
+            } else if let cached: User = Cache.load("me") {
                 me = cached
             } else {
                 do { me = try await api.get("/api/me") } catch { throw Failure(message: "Server nicht erreichbar und noch keine Daten auf diesem Gerät.") }
             }
-            store = PlanStore(planId: planId, api: api, myUserId: me.id)
+            store = PlanStore(planId: planId, api: api, myUserId: me.id, local: local)
             own = store
             await store.start()
             // Wait for the server (hello → catch-up), so the entry goes out right away and

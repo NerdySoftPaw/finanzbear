@@ -313,7 +313,7 @@ struct SyncDot: View {
         let pending = model.store?.pending ?? 0
         HStack(spacing: 6) {
             Circle().fill(color(status)).frame(width: 9, height: 9)
-            if status != .online || pending > 0 {
+            if status != .online && status != .local || pending > 0 {
                 Text(status == .online ? "\(pending) offen" : label(status)).font(.caption).foregroundStyle(Theme.muted)
             }
         }
@@ -323,6 +323,7 @@ struct SyncDot: View {
     private func color(_ s: PlanStore.Status) -> Color {
         switch s {
         case .online: Theme.pos
+        case .local: Theme.accent
         case .connecting: Theme.warn
         default: Theme.neg
         }
@@ -334,6 +335,7 @@ struct SyncDot: View {
         case .offline: "Offline"
         case .unauthorized: "Abgemeldet"
         case .gone: "Plan gelöscht"
+        case .local: "Auf diesem Gerät"
         }
     }
 }

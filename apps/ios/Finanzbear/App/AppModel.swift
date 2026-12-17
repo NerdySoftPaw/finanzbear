@@ -2,6 +2,7 @@ import Foundation
 import Observation
 
 /// Session and plan selection: server, token (Keychain), user, plans – cached for offline starts.
+/// Local mode (no account): user and plans live only on this device, no server at all.
 @MainActor
 @Observable
 final class AppModel {
@@ -13,6 +14,14 @@ final class AppModel {
     private(set) var offline = false
     private(set) var store: PlanStore?
 
+    /// Local mode: no account, no server – everything stays on this device.
+    private(set) var local: Bool = UserDefaults.standard.bool(forKey: AppModel.localKey) {
+        didSet { UserDefaults.standard.set(local, forKey: Self.localKey) }
+    }
+    static let localKey = "finanzbear.local"
+    /// The user in local mode (plans are not shared, so it never leaves the device).
+    static let localUser = User(email: "", id: "local", name: "Ich")
+
     var server: String {
         didSet {
             UserDefaults.standard.set(server, forKey: "finanzbear.server")
@@ -21,7 +30,7 @@ final class AppModel {
     }
     private var token: String? = Keychain.get()
 
-    var api: API { API(server: server, token: token) }
+    var api: API { API(server: server, token: token, local: local) }
 
     var selectedPlanId: String? {
         didSet {
@@ -87,6 +96,12 @@ final class AppModel {
     }
 
     func boot() async {
+        if local {
+            me = Self.localUser
+            plans = Cache.load("local-plans") ?? []
+            offline = false
+            return ready()
+        }
         guard token != nil else { return phase = .login(nil) }
         do {
             async let me: User = api.get("/api/me")
@@ -117,7 +132,26 @@ final class AppModel {
         openStore()
         phase = .ready
         // New login or app start: tell the server this device's push token again.
-        Task { await Push.shared.sync() }
+        if !local { Task { await Push.shared.sync() } }
+    }
+
+    /// "Ohne Konto starten": the app works on its own, data only on this device.
+    func startLocal() async {
+        local = true
+        phase = .loading
+        await boot()
+    }
+
+    /// Local mode: deletes every plan on this device and goes back to the start screen.
+    func resetLocal() {
+        store?.dispose()
+        store = nil
+        plans = []
+        selectedPlanId = nil
+        Cache.wipe()
+        WidgetSnapshot.clear()
+        local = false
+        phase = .login(nil)
     }
 
     func login() async {
@@ -150,6 +184,15 @@ final class AppModel {
     }
 
     func logout() async {
+        if local {
+            // Back to the start screen; the plans stay on the device for the next local start.
+            store?.dispose()
+            store = nil
+            WidgetSnapshot.clear()
+            local = false
+            phase = .login(nil)
+            return
+        }
         await Push.shared.unregister()
         _ = try? await api.data("/api/auth/logout", method: "POST", body: EmptyBody())
         Keychain.delete()
@@ -166,12 +209,24 @@ final class AppModel {
         AppGroup.planName = currentPlan?.name
         guard let id = selectedPlanId, let me, store?.planId != id else { return }
         store?.dispose()
-        let s = PlanStore(planId: id, api: api, myUserId: me.id)
+        let s = PlanStore(planId: id, api: api, myUserId: me.id, local: local)
         store = s
-        Task { await s.start() }
+        let seed = pendingSeed
+        pendingSeed = nil
+        Task {
+            await s.start()
+            if let seed { await s.seed(seed) }
+        }
     }
 
+    /// Local mode: project for a plan that is about to be opened for the first time.
+    private var pendingSeed: Project?
+
     func reloadPlans() async {
+        if local {
+            plans = Cache.load("local-plans") ?? plans
+            return
+        }
         if let p: [PlanInfo] = try? await api.get("/api/plans") {
             plans = p
             Cache.save(p, "plans")
@@ -207,11 +262,46 @@ final class AppModel {
 
     /// Creates a plan from a complete project (wizard or .kostenplan file) and switches to it.
     func createPlan(name: String, project: JSON) async throws {
+        if local {
+            let parsed: Project = try await Engine.shared.call("core.parseProject", [project])
+            let plan = PlanInfo(id: UUID().uuidString.lowercased(), name: name, role: .owner, seq: 0)
+            plans.append(plan)
+            Cache.save(plans, "local-plans")
+            pendingSeed = parsed
+            selectedPlanId = plan.id
+            if phase != .ready { ready() }
+            return
+        }
         let plan: PlanInfo = try await api.send("/api/plans/import", body: ImportBody(name: name, project: project))
         await reloadPlans()
         if !plans.contains(where: { $0.id == plan.id }) { plans.append(plan) }
         selectedPlanId = plan.id
         if phase != .ready { ready() }
+    }
+
+    func renamePlan(_ id: String, name: String) async throws {
+        if local {
+            if let i = plans.firstIndex(where: { $0.id == id }) { plans[i].name = name }
+            Cache.save(plans, "local-plans")
+            AppGroup.planName = currentPlan?.name
+            return
+        }
+        struct NameBody: Encodable, Sendable { let name: String }
+        let _: JSON = try await api.send("/api/plans/\(id)", method: "PATCH", body: NameBody(name: name))
+        await reloadPlans()
+    }
+
+    func deletePlan(_ id: String) async throws {
+        if local {
+            if store?.planId == id { store?.dispose(); store = nil }
+            plans.removeAll { $0.id == id }
+            Cache.save(plans, "local-plans")
+            try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "plans/\(id).json"))
+        } else {
+            let _: JSON = try await api.send("/api/plans/\(id)", method: "DELETE")
+            await reloadPlans()
+        }
+        if selectedPlanId == id || !plans.contains(where: { $0.id == selectedPlanId }) { selectedPlanId = plans.first?.id }
     }
 
     /// A .kostenplan file: checked with the shared parser (same as the server), then created.
@@ -244,7 +334,7 @@ enum Cache {
     /// Cached user/plans and the plan files (account deleted).
     static func wipe() {
         let dir = URL.applicationSupportDirectory
-        for name in ["me.json", "plans.json", "plans"] { try? FileManager.default.removeItem(at: dir.appending(path: name)) }
+        for name in ["me.json", "plans.json", "local-plans.json", "plans"] { try? FileManager.default.removeItem(at: dir.appending(path: name)) }
     }
     static func load<T: Decodable>(_ name: String) -> T? {
         guard let data = try? Data(contentsOf: url(name)) else { return nil }

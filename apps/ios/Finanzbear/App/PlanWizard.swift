@@ -63,7 +63,7 @@ struct PlanWizard: View {
                 } else {
                     ToolbarItem(placement: .barTrailing) {
                         Menu {
-                            Button("Abmelden", role: .destructive) { Task { await model.logout() } }
+                            Button(model.local ? "Zum Startbildschirm" : "Abmelden", role: .destructive) { Task { await model.logout() } }
                         } label: {
                             Image(systemName: "person.crop.circle")
                         }

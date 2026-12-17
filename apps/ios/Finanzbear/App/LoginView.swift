@@ -14,12 +14,26 @@ struct LoginView: View {
                 Spacer()
                 Taler(pose: .wave, size: 170)
                 Text("finanzbear").font(.system(size: 40, weight: .heavy))
-                Text("Kosten, Einkommen, Kredite & Raten gemeinsam planen – in Echtzeit auf allen Geräten.")
+                Text("Kosten, Einkommen, Kredite & Raten planen – für dich allein oder als Haushalt.")
                     .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.horizontal, 32)
                 if let message {
                     Text(message).font(.footnote).foregroundStyle(Theme.neg).multilineTextAlignment(.center).padding(.horizontal, 32)
                 }
                 Spacer()
+                Button {
+                    Task { await model.startLocal() }
+                } label: {
+                    Text("Ohne Konto starten").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(busy)
+                .macMaxWidth(420)
+                .padding(.horizontal, 24)
+                Text("Deine Daten bleiben nur auf diesem Gerät.")
+                    .font(.footnote).foregroundStyle(Theme.muted)
+                Divider().overlay(.white.opacity(0.08)).macMaxWidth(420).padding(.horizontal, 24).padding(.vertical, 6)
+                Text("Eigener Sync-Server (z. B. für den ganzen Haushalt)")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 if editingServer {
                     HStack {
                         TextField("https://finanzbear.de", text: $serverText)
@@ -47,9 +61,9 @@ struct LoginView: View {
                         busy = false
                     }
                 } label: {
-                    Text(busy ? "Anmelden …" : "Anmelden").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text(busy ? "Anmelden …" : "Am Server anmelden").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.bordered)
                 .disabled(busy)
                 .macMaxWidth(420)
                 .padding(.horizontal, 24)

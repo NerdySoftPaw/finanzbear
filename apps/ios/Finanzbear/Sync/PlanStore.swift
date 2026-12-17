@@ -3,13 +3,16 @@ import Observation
 
 /// Live state of one plan: the engine's PlanState (server state, outbox, what-if overlay)
 /// plus network – REST change feed, ops, WebSocket push – and the local file cache.
+/// Local mode (no account): no network at all, every change is committed on the device.
 /// Counterpart of web/src/sync/store.ts.
 @MainActor
 @Observable
 final class PlanStore {
-    enum Status: String { case connecting, online, offline, unauthorized, gone }
+    enum Status: String { case connecting, online, offline, unauthorized, gone, local }
 
     let planId: String
+    /// Local mode: the plan lives only on this device.
+    let local: Bool
     private(set) var project: Project?
     private(set) var summary: Summary?
     private(set) var status: Status = .connecting
@@ -41,8 +44,9 @@ final class PlanStore {
         return dir.appending(path: "\(planId).json")
     }
 
-    init(planId: String, api: API, myUserId: String) {
+    init(planId: String, api: API, myUserId: String, local: Bool = false) {
         self.planId = planId
+        self.local = local
         self.api = api
         self.myUserId = myUserId
         scenarioId = UserDefaults.standard.string(forKey: "finanzbear.scenario.\(planId)")
@@ -51,6 +55,7 @@ final class PlanStore {
     // ---------- lifecycle ----------
 
     func start() async {
+        if local { status = .local }
         let today = todayISO()
         do {
             try await engine.run("plan.new", [key, Int(today.prefix(4))!, String(today.prefix(7))])
@@ -59,11 +64,21 @@ final class PlanStore {
             }
             try await engine.run("plan.setScenario", [key, scenarioId])
             myPersonId = UserDefaults.standard.string(forKey: "finanzbear.me.\(planId)")
+            if local {
+                // Left over from before (e.g. a plan that once synced): it's ours now.
+                try await engine.run("plan.commitLocal", [key])
+            }
             await refresh()
         } catch {
             notices.append(error.localizedDescription)
         }
         connect()
+    }
+
+    /// Local mode: a new plan starts with the project of the wizard / an imported file.
+    func seed(_ project: Project) async {
+        await update(project)
+        await persistNow()
     }
 
     func dispose() {
@@ -133,6 +148,13 @@ final class PlanStore {
 
     private func changed() async {
         await refresh()
+        if local {
+            // Nobody acknowledges the ops: commit them on the device and save.
+            try? await engine.run("plan.commitLocal", [key])
+            pending = 0
+            schedulePersist()
+            return
+        }
         schedulePersist()
         flushTask?.cancel()
         flushTask = Task { [weak self] in
@@ -171,7 +193,7 @@ final class PlanStore {
     }
 
     func flush() async {
-        guard !flushing, !disposed, status == .online else { return }
+        guard !local, !flushing, !disposed, status == .online else { return }
         flushing = true
         defer { flushing = false }
         while status == .online {
@@ -202,7 +224,7 @@ final class PlanStore {
     }
 
     func connect() {
-        guard !disposed else { return }
+        guard !local, !disposed else { return }
         if status != .online { status = .connecting }
         let task = URLSession.shared.webSocketTask(with: api.wsURL("/api/plans/\(planId)/ws"))
         ws = task
@@ -220,6 +242,7 @@ final class PlanStore {
     }
 
     func reconnect() {
+        guard !local else { return }
         retry = 0
         ws?.cancel(with: .goingAway, reason: nil)
         ws = nil

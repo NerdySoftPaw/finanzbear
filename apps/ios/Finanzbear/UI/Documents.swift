@@ -58,6 +58,7 @@ enum Paperless {
     /// Uploads a file to Paperless (`POST /api/plans/:id/paperless/upload`). The server waits
     /// until Paperless has consumed it (OCR, up to ~90 s); a duplicate returns the existing document.
     static func upload(_ api: API, planId: String, data: Data, filename: String, mime: String, title: String) async throws -> PaperlessDoc {
+        if api.local { throw API.Failure.network("Nur mit Sync-Server verfügbar.") }
         var req = URLRequest(url: api.url("/api/plans/\(planId)/paperless/upload?filename=\(enc(filename))&title=\(enc(title))"), timeoutInterval: 180)
         req.httpMethod = "POST"
         req.setValue("1", forHTTPHeaderField: "x-finanzbear")

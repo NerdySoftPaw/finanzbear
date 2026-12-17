@@ -52,12 +52,15 @@ private struct SettingsList: View {
             PersonsSection(store: store, project: project)
             if !planning {
                 RemindersSection(store: store, plan: plan, project: project)
-                MembersSection(plan: plan, me: me)
-                ConnectionsSection(plan: plan)
-                LoginMethodsSection()
+                // Sharing, connections and logins need the sync server.
+                if !model.local {
+                    MembersSection(plan: plan, me: me)
+                    ConnectionsSection(plan: plan)
+                    LoginMethodsSection()
+                }
                 ApplePaySection()
             }
-            sessionSection
+            if model.local { localSection } else { sessionSection }
             appSection
         }
         .listStyle(.insetGrouped)
@@ -74,6 +77,12 @@ private struct SettingsList: View {
         } message: {
             Text("Pläne, in denen nur du bist, werden gelöscht. Geteilte Pläne bleiben für die anderen Mitglieder erhalten – wer übrig ist, wird Besitzer. Das lässt sich nicht rückgängig machen.")
         }
+        .confirmationDialog("Alle Daten auf diesem Gerät löschen?", isPresented: $resetting, titleVisibility: .visible) {
+            Button("Alles löschen", role: .destructive) { model.resetLocal() }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Alle Pläne auf diesem Gerät werden gelöscht. Exportiere vorher eine Sicherung (Mehr → Plan exportieren), wenn du sie behalten willst. Das lässt sich nicht rückgängig machen.")
+        }
         .alert("Fehler", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) { error = nil }
         } message: {
@@ -87,6 +96,23 @@ private struct SettingsList: View {
             defer { deletingBusy = false }
             do { try await model.deleteAccount() } catch { self.error = error.localizedDescription }
         }
+    }
+
+    @State private var resetting = false
+
+    /// Local mode: no account – data only on this device.
+    private var localSection: some View {
+        Section {
+            LabeledContent("Speicherort", value: "Nur auf diesem Gerät")
+            Button(role: .destructive) { resetting = true } label: {
+                Label("Alle Daten löschen …", systemImage: "trash").foregroundStyle(Theme.neg)
+            }
+        } header: {
+            Text("Daten")
+        } footer: {
+            Text("finanzbear läuft ohne Konto. Mit einem eigenen Sync-Server kannst du später einen Haushalt teilen und Geräte abgleichen.")
+        }
+        .listRowBackground(Theme.surface)
     }
 
     private var sessionSection: some View {

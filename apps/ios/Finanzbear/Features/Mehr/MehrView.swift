@@ -60,13 +60,13 @@ struct MehrView: View {
             Button("Plan löschen", role: .destructive) { if let p = deleting { delete(p) } }
             Button("Abbrechen", role: .cancel) { deleting = nil }
         } message: {
-            Text("Alle Daten des Plans gehen für alle Mitglieder unwiderruflich verloren.")
+            Text(model.local ? "Alle Daten des Plans gehen unwiderruflich verloren." : "Alle Daten des Plans gehen für alle Mitglieder unwiderruflich verloren.")
         }
-        .confirmationDialog("Auf diesem Gerät abmelden?", isPresented: $loggingOut, titleVisibility: .visible) {
-            Button("Abmelden", role: .destructive) { Task { await model.logout() } }
+        .confirmationDialog(model.local ? "Zum Startbildschirm?" : "Auf diesem Gerät abmelden?", isPresented: $loggingOut, titleVisibility: .visible) {
+            Button(model.local ? "Zum Startbildschirm" : "Abmelden", role: .destructive) { Task { await model.logout() } }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Noch nicht synchronisierte Änderungen gehen verloren.")
+            Text(model.local ? "Deine Pläne bleiben auf diesem Gerät – „Ohne Konto starten“ öffnet sie wieder." : "Noch nicht synchronisierte Änderungen gehen verloren.")
         }
         .sheet(isPresented: $wizard) { PlanWizard(onCancel: { wizard = false }).formSheet() }
         .fileImporter(isPresented: $importing, allowedContentTypes: KostenplanFile.importTypes) { result in
@@ -177,7 +177,7 @@ struct MehrView: View {
     private var sessionSection: some View {
         Section {
             Button(role: .destructive) { loggingOut = true } label: {
-                Label(model.me.map { "Abmelden (\($0.email))" } ?? "Abmelden", systemImage: "rectangle.portrait.and.arrow.right")
+                Label(model.local ? "Zum Startbildschirm" : model.me.map { "Abmelden (\($0.email))" } ?? "Abmelden", systemImage: "rectangle.portrait.and.arrow.right")
                     .foregroundStyle(Theme.neg)
             }
         }
@@ -207,8 +207,6 @@ struct MehrView: View {
         prompt = p
     }
 
-    private struct NameBody: Encodable, Sendable { let name: String }
-
     private func submitPrompt() {
         let name = promptText.trimmingCharacters(in: .whitespaces)
         guard let p = prompt, !name.isEmpty else { return }
@@ -216,8 +214,7 @@ struct MehrView: View {
         run {
             switch p {
             case .rename(let plan):
-                let _: JSON = try await model.api.send("/api/plans/\(plan.id)", method: "PATCH", body: NameBody(name: name))
-                await model.reloadPlans()
+                try await model.renamePlan(plan.id, name: name)
             }
         }
     }
@@ -225,11 +222,7 @@ struct MehrView: View {
     private func delete(_ p: PlanInfo) {
         deleting = nil
         run {
-            let _: JSON = try await model.api.send("/api/plans/\(p.id)", method: "DELETE")
-            await model.reloadPlans()
-            if model.selectedPlanId == p.id || !model.plans.contains(where: { $0.id == model.selectedPlanId }) {
-                model.selectedPlanId = model.plans.first?.id
-            }
+            try await model.deletePlan(p.id)
         }
     }
 

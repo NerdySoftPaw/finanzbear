@@ -204,6 +204,19 @@ export class PlanState {
     if (stale.length) this.write([scenarioOp(sc.id, Object.fromEntries(stale.map((c) => [entryField(c.kind, c.id), null])))]);
   }
 
+  // ---------- local mode (no server) ----------
+
+  /** Without a server nobody acknowledges the ops: they become the state themselves.
+   *  Returns how many ops were committed. */
+  commitLocal(): number {
+    const n = this.outbox.length;
+    if (n === 0) return 0;
+    this.server = viewOf(this.server, this.outbox);
+    this.outbox = [];
+    this.inFlight.clear();
+    return n;
+  }
+
   // ---------- server sync (host does the I/O) ----------
 
   /** Merges entities from the change feed or the WebSocket; true when something changed. */
