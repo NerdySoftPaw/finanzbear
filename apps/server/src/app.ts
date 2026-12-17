@@ -15,6 +15,7 @@ import { openApi } from "./http";
 import { registerLink } from "./link";
 import { registerMap, registerTiles } from "./map";
 import { isAllowedOrigin } from "./origins";
+import { registerOidcApi, registerOidcPages } from "./oidc";
 import { registerPaperless } from "./paperless";
 import { registerPasskeyApi, registerPasskeyPages } from "./passkey";
 import { registerPlans } from "./plans";
@@ -74,6 +75,7 @@ export function createApp(s: State, upgradeWebSocket: UpgradeWebSocket): Hono {
 
   registerLogin(app, s);
   registerPasskeyPages(app, s);
+  registerOidcPages(app, s);
   app.get("/healthz", (c) => {
     s.db.get("SELECT 1");
     return c.text("ok");
@@ -96,6 +98,7 @@ export function createApp(s: State, upgradeWebSocket: UpgradeWebSocket): Hono {
   });
   registerAuthApi(api, s);
   registerPasskeyApi(api, s);
+  registerOidcApi(api, s);
   registerLink(api, s);
   registerPlans(api, s);
   registerSync(api, s, upgradeWebSocket);

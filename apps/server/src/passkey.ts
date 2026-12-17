@@ -64,14 +64,14 @@ export function createInviteLink(s: State, email: string, createdBy: string | nu
   return `${s.config.publicUrl}/auth/invite/${token}`;
 }
 
-interface LinkRow {
+export interface LinkRow {
   token_hash: string;
   kind: "invite" | "setup";
   email: string | null;
   expires_at: number;
 }
 
-function findLink(s: State, kind: LinkRow["kind"], token: string): LinkRow | null {
+export function findLink(s: State, kind: LinkRow["kind"], token: string): LinkRow | null {
   const row = s.db.get<LinkRow>("SELECT token_hash, kind, email, expires_at FROM auth_links WHERE token_hash = ? AND kind = ?", hashToken(token), kind);
   if (!row || row.expires_at < now()) return null;
   if (kind === "setup" && userCount(s) > 0) return null;
@@ -94,10 +94,13 @@ input{font:inherit;color:inherit;background:#161b1f;border:1px solid #2a3238;bor
 input:focus{outline:2px solid #00ccf0;border-color:transparent}
 button{font:inherit;font-weight:600;border:0;border-radius:999px;padding:13px 18px;background:#00ccf0;color:#0f1215;cursor:pointer;margin-top:4px}
 button:disabled{opacity:.6;cursor:default}
+.alt{display:block;font-weight:600;border:1px solid #2a3238;border-radius:999px;padding:12px 18px;color:#f0f1f2;text-decoration:none;margin-top:12px}
+.alt:hover{border-color:#a2acb4}
+.or{font-size:13px;color:#7b8893;margin:16px 0 0}
 .err{color:#ff4f6d;min-height:1.5em;margin:12px 0 0;font-size:14px}
 .hint{font-size:13px;color:#7b8893;margin-top:20px}`;
 
-function page(c: Context, title: string, lead: string, inner: string, data: Record<string, string>): Response {
+export function page(c: Context, title: string, lead: string, inner: string, data: Record<string, string>, status: 200 | 502 = 200): Response {
   const attrs = Object.entries(data)
     .map(([k, v]) => ` data-${k}="${esc(v)}"`)
     .join("");
@@ -105,15 +108,25 @@ function page(c: Context, title: string, lead: string, inner: string, data: Reco
     `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} – finanzbear</title><link rel="icon" href="/favicon.png"><style>${STYLE}</style></head>` +
       `<body><main id="fb-auth"${attrs}><img src="/icon-192.png" alt=""><h1>${esc(title)}</h1><p>${lead}</p>${inner}<p class="err" id="err" role="alert"></p></main>` +
       `<script src="/auth/passkey.js" defer></script></body></html>`,
+    status,
   );
 }
 
-const loginPage = (c: Context, next: string, state: string) =>
-  page(c, "Anmelden", "Mit deinem Passkey – ohne Passwort.", `<form id="f"><button id="go" type="submit">Mit Passkey anmelden</button></form><p class="hint">Noch kein Zugang? Lass dich von jemandem einladen, der hier schon ein Konto hat.</p>`, {
-    mode: "login",
-    next,
-    state,
-  });
+/** "Mit <Anbieter> anmelden", when an OIDC provider is configured. */
+function oidcButton(s: State, verb: string, params: Record<string, string>): string {
+  if (!s.config.oidcIssuer) return "";
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+  return `<p class="or">oder</p><a class="alt" href="${esc(`/auth/oidc/start${q ? `?${q}` : ""}`)}">Mit ${esc(s.config.oidcName)} ${verb}</a>`;
+}
+
+const loginPage = (s: State, c: Context, next: string, state: string) =>
+  page(
+    c,
+    "Anmelden",
+    "Mit deinem Passkey – ohne Passwort.",
+    `<form id="f"><button id="go" type="submit">Mit Passkey anmelden</button></form>${oidcButton(s, "anmelden", { next, state })}<p class="hint">Noch kein Zugang? Lass dich von jemandem einladen, der hier schon ein Konto hat.</p>`,
+    { mode: "login", next, state },
+  );
 
 const registerForm = (withEmail: string | null) =>
   `<form id="f">` +
@@ -167,13 +180,13 @@ const SCRIPT = `(() => {
 })();
 `;
 
-const validState = (state: string) => state === "" || (state.length >= 8 && state.length <= 128 && /^[A-Za-z0-9_-]+$/.test(state));
+export const validState = (state: string) => state === "" || (state.length >= 8 && state.length <= 128 && /^[A-Za-z0-9_-]+$/.test(state));
 
 /** GET /auth/login and /auth/mobile in local mode: the passkey login page. */
-export function passkeyLoginPage(c: Context, mobile: boolean): Response {
+export function passkeyLoginPage(s: State, c: Context, mobile: boolean): Response {
   const state = mobile ? (c.req.query("state") ?? "") : "";
   if (mobile && (!state || !validState(state))) throw badRequest("Ungültige App-Anmeldung");
-  return loginPage(c, safeNext(c.req.query("next")), state);
+  return loginPage(s, c, safeNext(c.req.query("next")), state);
 }
 
 export function registerPasskeyPages(app: Hono, s: State) {
@@ -192,13 +205,17 @@ export function registerPasskeyPages(app: Hono, s: State) {
     if (!link) return page(c, "Einladung", "Dieser Einladungslink ist ungültig oder abgelaufen. Bitte lass dir einen neuen schicken.", "", {});
     const state = c.req.query("state") ?? "";
     if (!validState(state)) throw badRequest("Ungültige App-Anmeldung");
-    return page(c, "Willkommen bei finanzbear", "Leg einen Passkey an – damit meldest du dich künftig an.", registerForm(link.email), { mode: "invite", link: token, next: "/", state });
+    return page(c, "Willkommen bei finanzbear", "Leg einen Passkey an – damit meldest du dich künftig an.", registerForm(link.email) + oidcButton(s, "annehmen", { invite: token, state }), { mode: "invite", link: token, next: "/", state });
   });
 }
 
+/** Passkeys plus linked OIDC accounts: in local mode one must always remain. */
+export const loginMethodCount = (s: State, userId: string) =>
+  s.db.get<{ n: number }>("SELECT (SELECT COUNT(*) FROM passkeys WHERE user_id = ?) + (SELECT COUNT(*) FROM oidc_identities WHERE user_id = ?) AS n", userId, userId)!.n;
+
 // ---------- ceremonies ----------
 
-interface FlowData {
+export interface FlowData {
   userId?: string;
   link?: string;
   linkKind?: "invite" | "setup";
@@ -208,9 +225,12 @@ interface FlowData {
   state?: string;
   /** Registration of a further passkey by a logged-in user (no new session). */
   add?: boolean;
+  /** OIDC: nonce, and the invite token the person came with. */
+  nonce?: string;
+  invite?: string;
 }
 
-function startFlow(s: State, kind: "login" | "register", challenge: string, data: FlowData): string {
+export function startFlow(s: State, kind: "login" | "register" | "oidc", challenge: string, data: FlowData): string {
   const id = newToken();
   s.db.run("DELETE FROM webauthn_flows WHERE expires_at < ?", now());
   s.db.run("INSERT INTO webauthn_flows (id, kind, challenge, data, expires_at) VALUES (?, ?, ?, ?, ?)", id, kind, challenge, JSON.stringify(data), now() + FLOW_SECS);
@@ -218,23 +238,26 @@ function startFlow(s: State, kind: "login" | "register", challenge: string, data
 }
 
 /** Single use: deleted on read. */
-function takeFlow(s: State, kind: "login" | "register", id: string): { challenge: string; data: FlowData } {
+export function takeFlow(s: State, kind: "login" | "register" | "oidc", id: string): { challenge: string; data: FlowData } {
   const row = s.db.get<{ challenge: string; data: string; expires_at: number }>("DELETE FROM webauthn_flows WHERE id = ? AND kind = ? RETURNING challenge, data, expires_at", id, kind);
   if (!row || row.expires_at < now()) throw badRequest("Anmeldung abgelaufen – bitte erneut versuchen");
   return { challenge: row.challenge, data: JSON.parse(row.data) as FlowData };
 }
 
-/** Where to go after a successful ceremony: web session cookie, or a one-time code for the app. */
-function finish(s: State, c: Context, user: User, next: string | undefined, state: string | undefined): Response {
+/** After a successful login: a web session cookie, or for the app a one-time code on
+ *  finanzbear://auth. Returns where the client goes next. */
+export function completeLogin(s: State, c: Context, user: User, next: string | undefined, state: string | undefined): string {
   if (state) {
     const code = newToken();
     s.db.run("INSERT INTO login_codes (code_hash, user_id, expires_at) VALUES (?, ?, ?)", hashToken(code), user.id, now() + LOGIN_CODE_SECS);
-    return c.json({ redirect: `${MOBILE_CALLBACK}?code=${code}&state=${state}` });
+    return `${MOBILE_CALLBACK}?code=${code}&state=${state}`;
   }
   const token = createSession(s, user.id, "web");
   setCookie(c, SESSION_COOKIE, token, { httpOnly: true, secure: s.config.cookieSecure, sameSite: "Lax", path: "/", maxAge: WEB_SESSION_DAYS * DAY });
-  return c.json({ redirect: safeNext(next) });
+  return safeNext(next);
 }
+
+const finish = (s: State, c: Context, user: User, next: string | undefined, state: string | undefined) => c.json({ redirect: completeLogin(s, c, user, next, state) });
 
 const passkeyName = (c: Context) => {
   const ua = c.req.header("user-agent") ?? "";
@@ -395,13 +418,13 @@ export function registerPasskeyApi(api: Hono, s: State) {
     return c.json({ ok: true });
   });
 
-  // The last passkey can't go in local mode: there'd be no way back in.
+  // The last way to sign in can't go in local mode: there'd be no way back in.
   route(api, "delete", "/me/passkeys/:id", { summary: "Passkey löschen" }, (c) => {
     const a = authUser(s, c);
-    const count = s.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?", a.user.id)!.n;
+    const count = loginMethodCount(s, a.user.id);
     const mine = s.db.get<{ id: string }>("SELECT id FROM passkeys WHERE id = ? AND user_id = ?", c.req.param("id")!, a.user.id);
     if (!mine) throw notFound();
-    if (s.config.authMode === "local" && count <= 1) throw badRequest("Der letzte Passkey kann nicht gelöscht werden – leg zuerst einen weiteren an");
+    if (s.config.authMode === "local" && count <= 1) throw badRequest("Das ist deine letzte Anmeldemöglichkeit – leg zuerst einen weiteren Passkey an");
     s.db.run("DELETE FROM passkeys WHERE id = ?", mine.id);
     return c.json({ ok: true });
   });

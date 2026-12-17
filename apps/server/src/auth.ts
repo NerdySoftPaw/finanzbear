@@ -160,7 +160,7 @@ export const safeNext = (next: string | undefined) => (next && next.startsWith("
 /** GET /auth/login and /auth/mobile (behind Cloudflare Access). */
 export function registerLogin(app: Hono, s: State) {
   app.get("/auth/login", async (c) => {
-    if (s.config.authMode === "local" && !s.config.devLogin) return passkeyLoginPage(c, false);
+    if (s.config.authMode === "local" && !s.config.devLogin) return passkeyLoginPage(s, c, false);
     const next = c.req.query("next");
     const email = c.req.query("email");
     const form = devLoginForm(s, c, email, [["next", next ?? "/"]]);
@@ -175,7 +175,7 @@ export function registerLogin(app: Hono, s: State) {
   // GET /auth/mobile?state= (behind Cloudflare Access): hands a one-time code to the
   // iOS/macOS app through its own URL scheme; /api/auth/token exchanges it for a token.
   app.get("/auth/mobile", async (c) => {
-    if (s.config.authMode === "local" && !s.config.devLogin) return passkeyLoginPage(c, true);
+    if (s.config.authMode === "local" && !s.config.devLogin) return passkeyLoginPage(s, c, true);
     const state = c.req.query("state") ?? "";
     const email = c.req.query("email");
     if (state.length < 8 || state.length > 128 || !/^[A-Za-z0-9_-]+$/.test(state)) throw badRequest("Ungültige App-Anmeldung");

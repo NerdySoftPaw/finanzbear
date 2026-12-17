@@ -13,6 +13,17 @@ export interface Config {
   /** How people sign in: 'access' = Cloudflare Access in front of /auth/* (the hosted
    *  instance until it moves), 'local' = passkeys on the server's own login page. */
   authMode: "access" | "local";
+  /** Optional OpenID Connect provider next to passkeys (empty issuer = off). */
+  oidcIssuer: string;
+  oidcClientId: string;
+  oidcClientSecret: string;
+  /** Button text: "Mit <name> anmelden". */
+  oidcName: string;
+  /** New accounts from the provider without an invite (default: only invited addresses). */
+  oidcAllowSignup: boolean;
+  /** Only trust the provider's e-mail when it says `email_verified` (default true; e.g.
+   *  Authentik doesn't send it unless configured – then set OIDC_REQUIRE_VERIFIED_EMAIL=false). */
+  oidcRequireVerifiedEmail: boolean;
   devLogin: boolean;
   cookieSecure: boolean;
   corsOrigins: string[];
@@ -86,6 +97,12 @@ export function fromEnv(env: Env = process.env): Config {
     accessTeamDomain: team,
     accessAud: v("ACCESS_AUD", ""),
     authMode: "local",
+    oidcIssuer: v("OIDC_ISSUER", "").trim(),
+    oidcClientId: v("OIDC_CLIENT_ID", ""),
+    oidcClientSecret: v("OIDC_CLIENT_SECRET", ""),
+    oidcName: v("OIDC_NAME", "Single Sign-on"),
+    oidcAllowSignup: flag("OIDC_ALLOW_SIGNUP", false),
+    oidcRequireVerifiedEmail: flag("OIDC_REQUIRE_VERIFIED_EMAIL", true),
     devLogin: flag("DEV_LOGIN", false),
     cookieSecure: flag("COOKIE_SECURE", true),
     corsOrigins: v("CORS_ORIGINS", "")
@@ -129,6 +146,7 @@ export function fromEnv(env: Env = process.env): Config {
   c.authMode = mode;
   if (mode === "access" && !c.devLogin && (!c.accessTeamDomain || !c.accessAud))
     throw new Error("AUTH_MODE=access: ACCESS_TEAM_DOMAIN und ACCESS_AUD müssen gesetzt sein");
+  if (c.oidcIssuer && !c.oidcClientId) throw new Error("OIDC_ISSUER gesetzt, aber OIDC_CLIENT_ID fehlt");
   if (mode === "local" && !c.devLogin && !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(c.publicUrl))
     throw new Error("PUBLIC_URL muss mit https:// beginnen – Passkeys funktionieren nur über HTTPS (Ausnahme: localhost)");
   return c;

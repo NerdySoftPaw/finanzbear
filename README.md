@@ -67,6 +67,10 @@ npm test -w web
 | `PUBLIC_URL` | e.g. `https://finanzbear.example` |
 | `OPERATOR_NAME` / `CONTACT_EMAIL` | Operator and contact shown on the privacy page and the "no access" page |
 | `AUTH_MODE` | `local` = passkeys on the server's own login page (default), `access` = Cloudflare Access in front of `/auth/*` (default when `ACCESS_TEAM_DOMAIN` is set) |
+| `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Optional sign-in through an OpenID Connect provider next to passkeys (Authentik, Keycloak, Pocket ID, Auth0 …); redirect URI `<PUBLIC_URL>/auth/oidc/callback`, scopes `openid email profile`; the secret may be empty for a public client (PKCE) |
+| `OIDC_NAME` | Button text "Mit … anmelden", default `Single Sign-on` |
+| `OIDC_ALLOW_SIGNUP` | `true` = anyone the provider lets in gets an account (default: only existing or invited addresses) |
+| `OIDC_REQUIRE_VERIFIED_EMAIL` | `false` = trust the provider's e-mail without `email_verified` (e.g. Authentik by default) |
 | `ACCESS_TEAM_DOMAIN` | Cloudflare Access team domain, e.g. `example.cloudflareaccess.com` (`AUTH_MODE=access`) |
 | `ACCESS_AUD` | Audience tag of the Access application for `/auth/*` (`AUTH_MODE=access`) |
 | `DEV_LOGIN` | `true` = login with just an e-mail (local development only!) |
@@ -92,6 +96,13 @@ for the app `/auth/mobile`) – no passwords and no open sign-up:
 - Emergency access (e.g. all passkeys lost): `node dist/main.js invite <e-mail>` in the
   container prints an invite link for that address – an existing account gets a new passkey.
 - Under *Einstellungen* everyone can add, rename and delete own passkeys (the last one stays).
+
+**OIDC (optional).** With `OIDC_ISSUER` set, the login and invite pages also offer
+"Mit <OIDC_NAME> anmelden". The provider account is remembered by issuer and subject. The first
+time, it is tied to: the invited account (when started from an invite link), an account with
+the same verified e-mail, an open invite for that e-mail – or, with `OIDC_ALLOW_SIGNUP`, a new
+account. Otherwise the person sees "Kein Zugang". Logged-in people can link a provider account
+at `/auth/oidc/start?link=1`; in local mode the last way to sign in can't be removed.
 
 Passkeys are bound to the server's domain and need HTTPS (`PUBLIC_URL` must start with
 `https://`, except `http://localhost`).
