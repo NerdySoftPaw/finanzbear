@@ -49,6 +49,38 @@ final class LocalModeTests: XCTestCase {
         await b.shutdown()
     }
 
+    /// The wizard and a .kostenplan import both end in AppModel.createPlan.
+    func testCreatePlanLocallyAndFindItAgain() async throws {
+        let url = Bundle(for: Self.self).url(forResource: "demo-basic", withExtension: "json", subdirectory: "Fixtures")!
+        let raw = try JSONDecoder().decode(JSON.self, from: Data(contentsOf: url))
+        let expected = try await demo()
+
+        let m = AppModel()
+        await m.startLocal()
+        defer { m.resetLocal() }
+        XCTAssertEqual(m.phase, .ready)
+        XCTAssertTrue(m.local)
+        XCTAssertTrue(AppGroup.local, "the share extension learns about local mode")
+        try await m.createPlan(name: "Lokaler Test", project: raw)
+        await waitUntil { (m.store?.project?.costs.count ?? 0) == expected.costs.count }
+        XCTAssertEqual(m.currentPlan?.name, "Lokaler Test")
+        XCTAssertEqual(m.store?.status, .local)
+        XCTAssertEqual(m.store?.pending, 0)
+        XCTAssertEqual(m.store?.project?.persons.map(\.name), expected.persons.map(\.name))
+        let id = try XCTUnwrap(m.selectedPlanId)
+        await m.store?.shutdown()
+
+        // Next app start: the plan is still there, renaming and deleting work without a server.
+        let again = AppModel()
+        await again.boot()
+        XCTAssertEqual(again.phase, .ready)
+        XCTAssertTrue(again.plans.contains { $0.id == id })
+        try await again.renamePlan(id, name: "Umbenannt")
+        XCTAssertEqual(again.plans.first { $0.id == id }?.name, "Umbenannt")
+        try await again.deletePlan(id)
+        XCTAssertFalse(again.plans.contains { $0.id == id })
+    }
+
     func testLocalApiNeverTouchesTheNetwork() async {
         let api = API(server: "https://example.invalid", token: nil, local: true)
         do {

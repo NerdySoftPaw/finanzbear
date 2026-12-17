@@ -16,7 +16,10 @@ final class AppModel {
 
     /// Local mode: no account, no server – everything stays on this device.
     private(set) var local: Bool = UserDefaults.standard.bool(forKey: AppModel.localKey) {
-        didSet { UserDefaults.standard.set(local, forKey: Self.localKey) }
+        didSet {
+            UserDefaults.standard.set(local, forKey: Self.localKey)
+            AppGroup.local = local
+        }
     }
     static let localKey = "finanzbear.local"
     /// The user in local mode (plans are not shared, so it never leaves the device).
@@ -46,6 +49,7 @@ final class AppModel {
         // Share extension and App Intents read server and plan from the App Group.
         AppGroup.server = server
         AppGroup.planId = selectedPlanId
+        AppGroup.local = local
         #if DEBUG
         // Simulator automation (screenshots): a session token preset via
         // `simctl spawn booted defaults write de.finanzbear.app finanzbear.devToken …`, local servers only.

@@ -14,6 +14,12 @@ enum AppGroup {
         set { defaults.set(newValue, forKey: "finanzbear.server") }
     }
 
+    /// Local mode (no account): the share extension can't send documents anywhere.
+    static var local: Bool {
+        get { defaults.bool(forKey: "finanzbear.local") }
+        set { defaults.set(newValue, forKey: "finanzbear.local") }
+    }
+
     static var planId: String? {
         get { defaults.string(forKey: "finanzbear.plan") }
         set { defaults.set(newValue, forKey: "finanzbear.plan") }

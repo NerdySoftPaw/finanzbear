@@ -70,6 +70,9 @@ private final class ShareModel {
     // ---------- start: session, Paperless, attachments ----------
 
     func prepare() async {
+        if AppGroup.local {
+            return phase = .failed("Belege an finanzbear senden geht nur mit einem eigenen Sync-Server (mit Paperless). Ohne Konto bleiben deine Daten nur auf dem Gerät.")
+        }
         guard let token = Keychain.get(), let planId = AppGroup.planId else {
             return phase = .failed("Du bist nicht angemeldet. Bitte öffne zuerst die finanzbear-App und melde dich an.")
         }
