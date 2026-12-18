@@ -419,13 +419,13 @@ export function registerPasskeyApi(api: Hono, s: State) {
     return c.json({ ok: true });
   });
 
-  // The last way to sign in can't go in local mode: there'd be no way back in.
+  // The last way to sign in can't go: there'd be no way back in.
   route(api, "delete", "/me/passkeys/:id", { summary: "Passkey löschen" }, (c) => {
     const a = authUser(s, c);
     const count = loginMethodCount(s, a.user.id);
     const mine = s.db.get<{ id: string }>("SELECT id FROM passkeys WHERE id = ? AND user_id = ?", c.req.param("id")!, a.user.id);
     if (!mine) throw notFound();
-    if (s.config.authMode === "local" && count <= 1) throw badRequest("Das ist deine letzte Anmeldemöglichkeit – leg zuerst einen weiteren Passkey an");
+    if (count <= 1) throw badRequest("Das ist deine letzte Anmeldemöglichkeit – leg zuerst einen weiteren Passkey an");
     s.db.run("DELETE FROM passkeys WHERE id = ?", mine.id);
     return c.json({ ok: true });
   });

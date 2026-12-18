@@ -11,7 +11,6 @@ describe("self-hosting defaults", () => {
     const dir = mkdtempSync(join(tmpdir(), "fb-"));
     try {
       const config = fromEnv({ DATABASE_PATH: join(dir, "fb.db"), PUBLIC_URL: "https://finanzen.example", TILE_CACHE_DIR: "" });
-      expect(config.authMode).toBe("local");
       expect(config.vapidSubject).toBe("https://finanzen.example");
       const a = createState(config);
       const key = a.vapid?.publicKey;
@@ -32,6 +31,6 @@ describe("self-hosting defaults", () => {
 
   it("refuses plain http for passkeys, except localhost", () => {
     expect(() => fromEnv({ DATABASE_PATH: ":memory:", PUBLIC_URL: "http://finanzen.example" })).toThrow(/https/);
-    expect(fromEnv({ DATABASE_PATH: ":memory:", PUBLIC_URL: "http://localhost:8080" }).authMode).toBe("local");
+    expect(fromEnv({ DATABASE_PATH: ":memory:", PUBLIC_URL: "http://localhost:8080" }).publicUrl).toBe("http://localhost:8080");
   });
 });

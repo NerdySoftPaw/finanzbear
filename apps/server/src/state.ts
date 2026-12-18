@@ -1,6 +1,5 @@
 import type { Config } from "./config";
 import type { Db } from "./db";
-import type { AccessVerifier } from "./auth";
 import type { Hub } from "./sync";
 import type { Apns } from "./apns";
 import type { Vapid } from "./push";
@@ -8,7 +7,6 @@ import type { Vapid } from "./push";
 export interface State {
   db: Db;
   config: Config;
-  access: AccessVerifier;
   hub: Hub;
   vapid: Vapid | null;
   apns: Apns | null;

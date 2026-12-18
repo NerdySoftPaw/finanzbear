@@ -38,8 +38,6 @@ spec:
           env:
             - name: PUBLIC_URL
               value: {{ .Values.publicUrl | quote }}
-            - name: AUTH_MODE
-              value: local
             {{- with .Values.operatorName }}
             - name: OPERATOR_NAME
               value: {{ . | quote }}

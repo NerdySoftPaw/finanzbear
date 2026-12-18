@@ -8,7 +8,7 @@ import type { Debt, Project, Summary } from "../types";
 import { money } from "../util";
 import { Afford } from "./Afford";
 import { Connections } from "./Connections";
-import { DeleteAccount, LoginMethods } from "./Logins";
+import { DeleteAccount } from "./Logins";
 import { Members } from "./Members";
 import { NavIcon, PinEditor } from "./Nav";
 import { NotificationSettings } from "./NotificationSettings";
@@ -207,7 +207,6 @@ export function Settings({
           <NotificationSettings plan={plan} />
           <Members plan={plan} me={me} onMeChanged={onMeChanged} onLeft={onLeft} />
           <SignInMethods />
-          <LoginMethods />
           <Connections planId={plan.id} />
         </>
       )}

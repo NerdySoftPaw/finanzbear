@@ -40,7 +40,7 @@ Requires Node 26 (and Xcode 26+ with XcodeGen for the native app).
 
 ```sh
 npm install
-# server with dev login (no Cloudflare Access) on :8080
+# server with dev login (just an e-mail, no passkey) on :8080
 DEV_LOGIN=true COOKIE_SECURE=false npm run dev -w @finanzbear/server
 # web UI with hot reload on :1420 (proxies /api and /auth to the server)
 npm run dev
@@ -72,19 +72,15 @@ npm test -w web
 | `DATABASE_PATH` | SQLite file, default `./finanzbear.db` (in the image `/data/finanzbear.db`) |
 | `PUBLIC_URL` | e.g. `https://finanzbear.example` |
 | `OPERATOR_NAME` / `CONTACT_EMAIL` | Operator and contact shown on the privacy page and the "no access" page |
-| `AUTH_MODE` | `local` = passkeys on the server's own login page (default), `access` = Cloudflare Access in front of `/auth/*` (default when `ACCESS_TEAM_DOMAIN` is set) |
 | `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Optional sign-in through an OpenID Connect provider next to passkeys (Authentik, Keycloak, Pocket ID, Auth0 …); redirect URI `<PUBLIC_URL>/auth/oidc/callback`, scopes `openid email profile`; the secret may be empty for a public client (PKCE) |
 | `OIDC_NAME` | Button text "Mit … anmelden", default `Single Sign-on` |
 | `OIDC_ALLOW_SIGNUP` | `true` = anyone the provider lets in gets an account (default: only existing or invited addresses) |
 | `OIDC_REQUIRE_VERIFIED_EMAIL` | `false` = trust the provider's e-mail without `email_verified` (e.g. Authentik by default) |
-| `ACCESS_TEAM_DOMAIN` | Cloudflare Access team domain, e.g. `example.cloudflareaccess.com` (`AUTH_MODE=access`) |
-| `ACCESS_AUD` | Audience tag of the Access application for `/auth/*` (`AUTH_MODE=access`) |
 | `DEV_LOGIN` | `true` = login with just an e-mail (local development only!) |
 | `COOKIE_SECURE` | `false` for plain HTTP locally |
 | `CORS_ORIGINS` | Allowed foreign origins (default: none; the native app sends no origin) |
 | `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web push reminders |
 | `APNS_KEY` / `APNS_KEY_ID` / `APNS_TEAM_ID` / `APNS_TOPIC` | Push to the native app (optional) |
-| `AUTH0_DOMAIN` / `AUTH0_MGMT_DOMAIN` / `AUTH0_LINK_CLIENT_ID` / `AUTH0_LINK_CLIENT_SECRET` | Linking further logins (Apple, Google) via Auth0 (optional) |
 | `ENABLEBANKING_APP_ID` / `ENABLEBANKING_KEY` | Bank access via Enable Banking (optional) |
 | `PAPERLESS_URL` / `PAPERLESS_PUBLIC_URL` / `PAPERLESS_TOKEN` | Documents in Paperless-ngx (optional) |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | Reading contracts and receipts (optional) |
@@ -92,7 +88,7 @@ npm test -w web
 
 ## Login
 
-**Passkeys (`AUTH_MODE=local`, default).** The server has its own login page (`/auth/login`,
+**Passkeys.** The server has its own login page (`/auth/login`,
 for the app `/auth/mobile`) – no passwords and no open sign-up:
 
 - A fresh server prints a **setup link** to its log (valid 24 h, again after every restart
@@ -108,15 +104,12 @@ for the app `/auth/mobile`) – no passwords and no open sign-up:
 time, it is tied to: the invited account (when started from an invite link), an account with
 the same verified e-mail, an open invite for that e-mail – or, with `OIDC_ALLOW_SIGNUP`, a new
 account. Otherwise the person sees "Kein Zugang". Logged-in people can link a provider account
-at `/auth/oidc/start?link=1`; in local mode the last way to sign in can't be removed.
+at `/auth/oidc/start?link=1`; the last way to sign in can't be removed.
 
 Passkeys are bound to the server's domain and need HTTPS (`PUBLIC_URL` must start with
 `https://`, except `http://localhost`).
 
-**Cloudflare Access (`AUTH_MODE=access`).** Access (with e.g. Auth0 as identity provider)
-protects only `/auth/*`; the server reads the verified e-mail from the Access token.
-
-Either way the server then issues its own sessions: an HttpOnly cookie (90 days, sliding)
+After signing in the server issues its own sessions: an HttpOnly cookie (90 days, sliding)
 for browser/PWA and a bearer token in the keychain for the native app (`/auth/mobile` →
 `finanzbear://auth`). State-changing API calls need the `x-finanzbear` header (CSRF
 protection).

@@ -4,7 +4,7 @@ import Foundation
 import AppKit
 #endif
 
-/// Login on the server's page (passkey / OIDC, or Cloudflare Access) in a system web sheet; the server sends the one-time
+/// Login on the server's page (passkey / OIDC) in a system web sheet; the server sends the one-time
 /// code back to `finanzbear://auth`, which is exchanged for a session token.
 @MainActor
 final class Login: NSObject, ASWebAuthenticationPresentationContextProviding {
@@ -29,7 +29,7 @@ final class Login: NSObject, ASWebAuthenticationPresentationContextProviding {
         var c = URLComponents(url: api.url("/auth/mobile"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "state", value: state)]
         // Ephemeral: no shared Safari cookies, so after "Abmelden" the next login asks for the
-        // account again instead of silently reusing the old Cloudflare/Auth0 session.
+        // account again instead of silently reusing an old provider (OIDC) session.
         let callback = try await open(c.url!, ephemeral: true)
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         guard items.first(where: { $0.name == "state" })?.value == state, let code = items.first(where: { $0.name == "code" })?.value else {

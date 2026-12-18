@@ -29,12 +29,10 @@ if (process.argv[2] === "invite") {
   process.exit(0);
 }
 
-if (config.devLogin) console.warn("DEV_LOGIN aktiv: Anmeldung ohne Passkey/Cloudflare Access – nur für lokale Entwicklung!");
+if (config.devLogin) console.warn("DEV_LOGIN aktiv: Anmeldung nur mit E-Mail – nur für lokale Entwicklung!");
 const state = createState(config);
-if (config.authMode === "local") {
-  const setup = ensureSetupLink(state);
-  if (setup) console.info(`\n  Noch kein Konto auf diesem Server. Zum Einrichten öffnen (24 h gültig):\n  ${setup}\n`);
-}
+const setup = ensureSetupLink(state);
+if (setup) console.info(`\n  Noch kein Konto auf diesem Server. Zum Einrichten öffnen (24 h gültig):\n  ${setup}\n`);
 
 const root = new Hono();
 const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app: root });

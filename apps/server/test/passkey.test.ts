@@ -1,4 +1,4 @@
-// Passkey login (AUTH_MODE=local) end to end, with a software authenticator: real P-256
+// Passkey login end to end, with a software authenticator: real P-256
 // keys, real attestation/assertion bytes, so the library's checks run as in a browser.
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
@@ -78,7 +78,7 @@ class Authenticator {
   }
 }
 
-const local = () => start({ devLogin: false, authMode: "local" });
+const local = () => start({ devLogin: false });
 
 async function post(t: TestApp, path: string, body: unknown, cookie = "") {
   const r = await t.req(path, { method: "POST", headers: { "content-type": "application/json", [CSRF_HEADER]: "1", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
@@ -106,7 +106,7 @@ async function setupFirst(t: TestApp, dev = new Authenticator()) {
   return { dev, cookie: r.cookie };
 }
 
-describe("passkeys (AUTH_MODE=local)", () => {
+describe("passkeys", () => {
   it("serves the passkey login page instead of Cloudflare Access", async () => {
     const t = local();
     const r = await t.req("/auth/login?next=/konten");
@@ -233,15 +233,5 @@ describe("passkeys (AUTH_MODE=local)", () => {
 
     // The removed passkey no longer works, the remaining one does.
     expect((await login(t, second)).status).toBe(200);
-  });
-});
-
-describe("AUTH_MODE=access", () => {
-  it("keeps plan invites without links", async () => {
-    const t = start({ authMode: "access" });
-    const anna = await t.login("anna@example.de");
-    const plan = await newPlan(anna, "H");
-    const [, m] = await anna.send("POST", `/api/plans/${plan}/invites`, { email: "ben@example.de" });
-    expect(m.link).toBeUndefined();
   });
 });

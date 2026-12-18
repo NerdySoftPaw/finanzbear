@@ -3,7 +3,6 @@ import { confirmDialog } from "../platform";
 import { logout } from "./Session";
 import { api } from "../sync/http";
 import type { Member, PlanInfo, User } from "../sync/types";
-import { useAuthMethods } from "./SignIn";
 
 interface MembersResponse {
   members: Member[];
@@ -30,7 +29,6 @@ export function Members({
   const [error, setError] = useState<string | null>(null);
   const [invite, setInvite] = useState<{ email: string; link: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const methods = useAuthMethods();
   const isOwner = plan.role === "owner";
   const base = `/api/plans/${plan.id}`;
 
@@ -87,9 +85,7 @@ export function Members({
       <h3>Zugriff auf diesen Plan</h3>
       <p className="muted small">
         Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit.
-        {methods?.mode === "access"
-          ? " Neue Leute müssen zusätzlich in der Cloudflare-Access-Regel für finanzbear freigegeben sein."
-          : " Neue Leute bekommen einen Einladungslink, mit dem sie ihren Zugang anlegen."}
+        {" Neue Leute bekommen einen Einladungslink, mit dem sie ihren Zugang anlegen."}
       </p>
       {error && <p className="error">{error}</p>}
       {!data ? (
@@ -127,7 +123,7 @@ export function Members({
                   {e}
                   <div className="muted small">
                     eingeladen – wird beim ersten Login hinzugefügt
-                    {isOwner && methods?.mode === "local" && (
+                    {isOwner && (
                       <>
                         {" · "}
                         <button type="button" className="link" onClick={() => void sendInvite(e)}>

@@ -115,7 +115,7 @@ export function registerPlans(api: Hono, s: State) {
     if (existing) s.db.run("INSERT OR IGNORE INTO plan_members (plan_id, user_id, role) VALUES (?, ?, 'member')", planId, existing.id);
     else s.db.run("INSERT OR IGNORE INTO invites (plan_id, email, invited_by, created_at) VALUES (?, ?, ?, ?)", planId, email, a.user.id, now());
     // Passkey login: a new person needs a link to create their account (the owner passes it on).
-    const link = !existing && s.config.authMode === "local" ? createInviteLink(s, email, a.user.id) : undefined;
+    const link = existing ? undefined : createInviteLink(s, email, a.user.id);
     return c.json({ ...membersOf(s, planId), link });
   });
 

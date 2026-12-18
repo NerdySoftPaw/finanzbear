@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { Apns } from "./apns";
 import { cors } from "hono/cors";
 import type { UpgradeWebSocket } from "hono/ws";
-import { AccessVerifier, registerAuthApi, registerLogin } from "./auth";
+import { registerAuthApi, registerLogin } from "./auth";
 import { registerBank } from "./bank";
 import type { Config } from "./config";
 import { Db } from "./db";
@@ -12,7 +12,6 @@ import { registerExtract } from "./extract";
 import { registerFuel } from "./fuel";
 import { registerHistory } from "./history";
 import { openApi } from "./http";
-import { registerLink } from "./link";
 import { registerMap, registerTiles } from "./map";
 import { isAllowedOrigin } from "./origins";
 import { registerOidcApi, registerOidcPages } from "./oidc";
@@ -53,7 +52,6 @@ export function createState(config: Config, over: Partial<State> = {}): State {
   return {
     db,
     config,
-    access: new AccessVerifier(config.accessTeamDomain, config.accessAud, config.accessCertsUrl),
     hub: new Hub(),
     vapid,
     apns,
@@ -113,7 +111,6 @@ export function createApp(s: State, upgradeWebSocket: UpgradeWebSocket): Hono {
   registerAuthApi(api, s);
   registerPasskeyApi(api, s);
   registerOidcApi(api, s);
-  registerLink(api, s);
   registerPlans(api, s);
   registerSync(api, s, upgradeWebSocket);
   registerPush(api, s);

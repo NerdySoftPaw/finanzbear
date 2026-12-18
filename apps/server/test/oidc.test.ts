@@ -81,7 +81,7 @@ type Idp = Awaited<ReturnType<typeof fakeIdp>>;
 async function withIdp(over: Partial<Config> = {}): Promise<{ t: TestApp; idp: Idp }> {
   const idp = await fakeIdp();
   const t = start(
-    { devLogin: false, authMode: "local", oidcIssuer: ISSUER, oidcClientId: "fb", oidcClientSecret: "secret", oidcName: "Pocket ID", ...over },
+    { devLogin: false, oidcIssuer: ISSUER, oidcClientId: "fb", oidcClientSecret: "secret", oidcName: "Pocket ID", ...over },
     { fetch: fakeFetch({ "https://idp.test": idp.app }) },
   );
   return { t, idp };
@@ -112,12 +112,12 @@ describe("OIDC sign-in", () => {
     expect(html).toContain('href="/auth/oidc/start?next=%2Fkonten"');
     expect(await (await t.req("/api/auth/methods")).json()).toEqual({ mode: "local", passkeys: true, oidc: { name: "Pocket ID" } });
 
-    const plain = start({ devLogin: false, authMode: "local" });
+    const plain = start({ devLogin: false });
     expect(await (await plain.req("/auth/login")).text()).not.toContain("oidc");
     expect((await plain.req("/auth/oidc/start")).status).toBe(404);
 
     // Provider down: a page, not a raw error.
-    const down = start({ devLogin: false, authMode: "local", oidcIssuer: "https://down.test/", oidcClientId: "fb" }, { fetch: fakeFetch({}) });
+    const down = start({ devLogin: false, oidcIssuer: "https://down.test/", oidcClientId: "fb" }, { fetch: fakeFetch({}) });
     const r = await down.req("/auth/oidc/start");
     expect(r.status).toBe(502);
     expect(await r.text()).toContain("nicht erreichbar");

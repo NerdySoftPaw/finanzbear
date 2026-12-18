@@ -7,12 +7,6 @@ export interface Config {
   bind: string;
   databasePath: string;
   publicUrl: string;
-  accessTeamDomain: string;
-  accessAud: string;
-  accessCertsUrl: string;
-  /** How people sign in: 'access' = Cloudflare Access in front of /auth/* (the hosted
-   *  instance until it moves), 'local' = passkeys on the server's own login page. */
-  authMode: "access" | "local";
   /** Optional OpenID Connect provider next to passkeys (empty issuer = off). */
   oidcIssuer: string;
   oidcClientId: string;
@@ -81,7 +75,6 @@ export function fromEnv(env: Env = process.env): Config {
     if (!Number.isInteger(n) || n < 0) throw new Error(`${name}: keine gültige Zahl`);
     return n;
   };
-  const team = v("ACCESS_TEAM_DOMAIN", "");
   const db = v("DATABASE_PATH", "./finanzbear.db");
   const timezone = v("TZ_NAME", "Europe/Berlin");
   try {
@@ -93,10 +86,6 @@ export function fromEnv(env: Env = process.env): Config {
     bind: v("BIND", "0.0.0.0:8080"),
     databasePath: db,
     publicUrl: trimSlash(v("PUBLIC_URL", "http://localhost:8080")),
-    accessCertsUrl: v("ACCESS_CERTS_URL", `https://${team}/cdn-cgi/access/certs`),
-    accessTeamDomain: team,
-    accessAud: v("ACCESS_AUD", ""),
-    authMode: "local",
     oidcIssuer: v("OIDC_ISSUER", "").trim(),
     oidcClientId: v("OIDC_CLIENT_ID", ""),
     oidcClientSecret: v("OIDC_CLIENT_SECRET", ""),
@@ -142,13 +131,8 @@ export function fromEnv(env: Env = process.env): Config {
     operatorName: v("OPERATOR_NAME", "Betreiber dieser finanzbear-Instanz"),
     contactEmail: v("CONTACT_EMAIL", ""),
   };
-  const mode = v("AUTH_MODE", c.accessTeamDomain ? "access" : "local");
-  if (mode !== "access" && mode !== "local") throw new Error("AUTH_MODE: 'local' oder 'access'");
-  c.authMode = mode;
-  if (mode === "access" && !c.devLogin && (!c.accessTeamDomain || !c.accessAud))
-    throw new Error("AUTH_MODE=access: ACCESS_TEAM_DOMAIN und ACCESS_AUD müssen gesetzt sein");
   if (c.oidcIssuer && !c.oidcClientId) throw new Error("OIDC_ISSUER gesetzt, aber OIDC_CLIENT_ID fehlt");
-  if (mode === "local" && !c.devLogin && !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(c.publicUrl))
+  if (!c.devLogin && !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(c.publicUrl))
     throw new Error("PUBLIC_URL muss mit https:// beginnen – Passkeys funktionieren nur über HTTPS (Ausnahme: localhost)");
   return c;
 }

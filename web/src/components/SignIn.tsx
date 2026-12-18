@@ -6,6 +6,7 @@ import { api } from "../sync/http";
 import { fmtDate, toIso } from "../util";
 
 export interface AuthMethods {
+  /** Always "local" since 1.6.1 (Cloudflare Access is gone). */
   mode: "local" | "access";
   passkeys: boolean;
   oidc: { name: string } | null;
@@ -154,9 +155,9 @@ export function SignInMethods() {
         ) : (
           <p className="muted small">Dieser Browser kann keine Passkeys anlegen.</p>
         )}
-        {methods.oidc && links.length === 0 && (
+        {methods.oidc && (
           <button type="button" disabled={busy} onClick={linkOidc}>
-            Mit {methods.oidc.name} verknüpfen
+            {links.length === 0 ? `Mit ${methods.oidc.name} verknüpfen` : `Weiteres Konto (${methods.oidc.name}) verknüpfen`}
           </button>
         )}
       </div>
