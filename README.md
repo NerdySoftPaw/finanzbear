@@ -5,9 +5,9 @@ joint, a fair split of joint costs by income, savings goals, bank balances and b
 reminders and an Excel export. A web app (PWA) and a native app for iPhone, iPad and Mac,
 synced in real time through your own server – usable offline as a fallback.
 
-> **Status:** the native app is being turned into a *local-first* app that works on its own
-> without any account; the server becomes an optional, self-hostable sync server.
-> Until then the server is required.
+> The native app works on its own without any account (*local-first*). The server is the
+> optional sync server for planning together on several devices – hosted at
+> app.finanzbear.de or [self-hosted](docs/self-hosting.md).
 
 *Deutsch weiter unten.*
 
@@ -27,6 +27,12 @@ export are identical on every device, offline too. The server only stores and di
 changes (last writer wins per field, idempotent ops) and uses the same core for reminders.
 Up to 0.3.2 everything was written in Rust; the Rust core's answers for the demo plans are
 kept as a reference in `packages/core/test/golden`.
+
+## Self-hosting
+
+Run your own finanzbear Server with Docker Compose or Helm – passkey sign-in, optional
+OpenID Connect, no Cloudflare needed: **[docs/self-hosting.md](docs/self-hosting.md)**.
+Image: `ghcr.io/nerdysoftpaw/finanzbear-server` (amd64, arm64).
 
 ## Development
 

@@ -1,0 +1,11 @@
+finanzbear Server is starting at {{ .Values.publicUrl }}
+
+First account: the server prints a setup link (valid 24 h) while it has no account yet:
+
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "finanzbear.fullname" . }} | grep -A1 "Noch kein Konto"
+
+Emergency access (prints an invite link for an e-mail address):
+
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "finanzbear.fullname" . }} -- node /app/dist/main.js invite you@example.com
+
+Back up the volume (the SQLite file finanzbear.db in /data) regularly.

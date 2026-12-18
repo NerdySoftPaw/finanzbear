@@ -30,6 +30,17 @@ COPY --from=build /src/web/dist web
 ENV NODE_ENV=production \
     BIND=0.0.0.0:8080 \
     DATABASE_PATH=/data/finanzbear.db
+# /data belongs to the server user, so a fresh Docker volume is writable right away.
+RUN mkdir -p /data && chown 10001:10001 /data
+VOLUME /data
 USER 10001:10001
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+LABEL org.opencontainers.image.title="finanzbear Server" \
+      org.opencontainers.image.description="Household finances, planned together – sync server and web app" \
+      org.opencontainers.image.source="https://github.com/NerdySoftPaw/finanzbear" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.documentation="https://github.com/NerdySoftPaw/finanzbear/blob/main/docs/self-hosting.md"
+# `invite <e-mail>` as argument prints an invite link instead of starting the server.
 ENTRYPOINT ["node", "--enable-source-maps", "/app/dist/main.js"]

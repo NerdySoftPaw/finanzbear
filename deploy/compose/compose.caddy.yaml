@@ -1,0 +1,32 @@
+# finanzbear Server with Caddy in front: Caddy gets the HTTPS certificate (Let's Encrypt) for
+# DOMAIN by itself. Needs ports 80 and 443 reachable from the internet and DNS for DOMAIN
+# pointing at this host.
+#
+#   cp .env.example .env    # set DOMAIN and PUBLIC_URL=https://<DOMAIN>
+#   docker compose -f compose.caddy.yaml up -d
+#   docker compose -f compose.caddy.yaml logs finanzbear | grep -A1 "Noch kein Konto"
+services:
+  finanzbear:
+    image: ghcr.io/nerdysoftpaw/finanzbear-server:${FINANZBEAR_VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - finanzbear-data:/data
+    stop_grace_period: 15s
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?DOMAIN in .env setzen} --to finanzbear:8080
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      - finanzbear
+
+volumes:
+  finanzbear-data:
+  caddy-data:

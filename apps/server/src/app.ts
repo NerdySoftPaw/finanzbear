@@ -32,12 +32,26 @@ import { webHandler } from "./web";
  *  without a CORS preflight, which protects the cookie session (CSRF). */
 export const CSRF_HEADER = "x-finanzbear";
 
+/** The Web-Push key: configured, or made once and kept in the database (self-hosting
+ *  needs no setup for push). Not for in-memory databases (tests, tools). */
+function vapidKey(config: Config, db: Db): string {
+  if (config.vapidPrivateKey || config.databasePath === ":memory:") return config.vapidPrivateKey;
+  const stored = db.get<{ value: string }>("SELECT value FROM server_settings WHERE key = 'vapid_private_key'");
+  if (stored) return stored.value;
+  const [priv] = Vapid.generate();
+  db.run("INSERT INTO server_settings (key, value) VALUES ('vapid_private_key', ?)", priv);
+  console.info("Web-Push-Schlüssel erzeugt und in der Datenbank gespeichert.");
+  return priv;
+}
+
 export function createState(config: Config, over: Partial<State> = {}): State {
+  const db = over.db ?? new Db(config.databasePath);
   // A configured but invalid key is a deployment error: fail at startup.
-  const vapid = config.vapidPrivateKey ? new Vapid(config.vapidPrivateKey, config.vapidSubject) : null;
+  const key = vapidKey(config, db);
+  const vapid = key ? new Vapid(key, config.vapidSubject) : null;
   const apns = config.apnsKey ? new Apns(config.apnsKey, config.apnsKeyId, config.apnsTeamId, config.apnsTopic) : null;
   return {
-    db: over.db ?? new Db(config.databasePath),
+    db,
     config,
     access: new AccessVerifier(config.accessTeamDomain, config.accessAud, config.accessCertsUrl),
     hub: new Hub(),

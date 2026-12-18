@@ -1,0 +1,19 @@
+# finanzbear Server behind your own reverse proxy (Traefik, nginx, Caddy, Cloudflare Tunnel …).
+# The proxy must serve https://<your domain> and forward to port 8080 here – passkeys need HTTPS.
+#
+#   cp .env.example .env    # set PUBLIC_URL, optionally OIDC and extras
+#   docker compose up -d
+#   docker compose logs finanzbear | grep -A1 "Noch kein Konto"   # setup link for the first account
+services:
+  finanzbear:
+    image: ghcr.io/nerdysoftpaw/finanzbear-server:${FINANZBEAR_VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - finanzbear-data:/data
+    stop_grace_period: 15s
+
+volumes:
+  finanzbear-data:

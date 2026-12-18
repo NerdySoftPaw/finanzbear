@@ -110,7 +110,8 @@ export function fromEnv(env: Env = process.env): Config {
       .map((s) => s.trim())
       .filter(Boolean),
     vapidPrivateKey: v("VAPID_PRIVATE_KEY", ""),
-    vapidSubject: v("VAPID_SUBJECT", "mailto:admin@finanzbear.de"),
+    // Contact for the push services: the operator's address, else the server itself.
+    vapidSubject: v("VAPID_SUBJECT", env.CONTACT_EMAIL?.trim() ? `mailto:${env.CONTACT_EMAIL.trim()}` : trimSlash(v("PUBLIC_URL", "http://localhost:8080"))),
     apnsKey: v("APNS_KEY", ""),
     apnsKeyId: v("APNS_KEY_ID", ""),
     apnsTeamId: v("APNS_TEAM_ID", ""),
