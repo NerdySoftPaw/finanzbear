@@ -1,0 +1,64 @@
+image:
+  repository: ghcr.io/nerdysoftpaw/finanzbear-server
+  # Default: the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Address people open in the browser and enter in the app (https, no trailing slash).
+# Required: passkeys are bound to this domain.
+publicUrl: https://finanzbear.example.com
+
+operatorName: ""
+contactEmail: ""
+
+# Optional sign-in through an OpenID Connect provider next to passkeys.
+# Redirect URI to register: <publicUrl>/auth/oidc/callback
+oidc:
+  issuer: ""
+  clientId: ""
+  # Taken from existingSecret (key OIDC_CLIENT_SECRET) when set there.
+  clientSecret: ""
+  name: Single Sign-on
+  allowSignup: false
+  requireVerifiedEmail: true
+
+# Further environment variables (TZ_NAME, REMINDER_HOUR, TANKERKOENIG_URL …).
+env: {}
+
+# Secret with sensitive variables (OIDC_CLIENT_SECRET, OPENAI_API_KEY, TANKERKOENIG_API_KEY,
+# PAPERLESS_TOKEN, ENABLEBANKING_KEY, VAPID_PRIVATE_KEY …), loaded as environment.
+existingSecret: ""
+
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  # Use an existing claim instead of creating one.
+  existingClaim: ""
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Host of publicUrl.
+  host: finanzbear.example.com
+  tls: []
+  #  - secretName: finanzbear-tls
+  #    hosts: [finanzbear.example.com]
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 96Mi
+  limits:
+    memory: 384Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}

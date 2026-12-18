@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { createApp, createState } from "./app";
 import { startBankScheduler } from "./bank";
 import { fromEnv } from "./config";
+import { createInviteLink, ensureSetupLink } from "./passkey";
 import { startScheduler, Vapid } from "./push";
 
 if (process.argv[2] === "gen-vapid") {
@@ -14,8 +15,26 @@ if (process.argv[2] === "gen-vapid") {
 }
 
 const config = fromEnv();
-if (config.devLogin) console.warn("DEV_LOGIN aktiv: Anmeldung ohne Cloudflare Access – nur für lokale Entwicklung!");
+
+// Emergency access / first invites without the web app: prints a sign-up link for an e-mail.
+if (process.argv[2] === "invite") {
+  const email = (process.argv[3] ?? "").trim().toLowerCase();
+  if (!email.includes("@")) {
+    console.error("Aufruf: invite <e-mail>");
+    process.exit(1);
+  }
+  const s = createState(config);
+  console.log(createInviteLink(s, email, null));
+  s.db.close();
+  process.exit(0);
+}
+
+if (config.devLogin) console.warn("DEV_LOGIN aktiv: Anmeldung ohne Passkey/Cloudflare Access – nur für lokale Entwicklung!");
 const state = createState(config);
+if (config.authMode === "local") {
+  const setup = ensureSetupLink(state);
+  if (setup) console.info(`\n  Noch kein Konto auf diesem Server. Zum Einrichten öffnen (24 h gültig):\n  ${setup}\n`);
+}
 
 const root = new Hono();
 const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app: root });

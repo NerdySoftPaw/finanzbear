@@ -1,0 +1,113 @@
+{{- if not (hasPrefix "https://" .Values.publicUrl) }}
+{{- fail "publicUrl must start with https:// (passkeys need HTTPS)" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "finanzbear.fullname" . }}
+  labels: {{- include "finanzbear.labels" . | nindent 4 }}
+spec:
+  # SQLite: exactly one writer – never two pods at once.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- include "finanzbear.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "finanzbear.selector" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        runAsNonRoot: true
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: finanzbear
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: PUBLIC_URL
+              value: {{ .Values.publicUrl | quote }}
+            - name: AUTH_MODE
+              value: local
+            {{- with .Values.operatorName }}
+            - name: OPERATOR_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.contactEmail }}
+            - name: CONTACT_EMAIL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.oidc.issuer }}
+            - name: OIDC_ISSUER
+              value: {{ .Values.oidc.issuer | quote }}
+            - name: OIDC_CLIENT_ID
+              value: {{ .Values.oidc.clientId | quote }}
+            - name: OIDC_NAME
+              value: {{ .Values.oidc.name | quote }}
+            - name: OIDC_ALLOW_SIGNUP
+              value: {{ .Values.oidc.allowSignup | quote }}
+            - name: OIDC_REQUIRE_VERIFIED_EMAIL
+              value: {{ .Values.oidc.requireVerifiedEmail | quote }}
+            {{- if .Values.oidc.clientSecret }}
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "finanzbear.fullname" . }}
+                  key: OIDC_CLIENT_SECRET
+            {{- end }}
+            {{- end }}
+            {{- range $k, $v := .Values.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- with .Values.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ . }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (include "finanzbear.fullname" .) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

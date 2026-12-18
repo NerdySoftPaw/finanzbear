@@ -13,6 +13,7 @@ import { Members } from "./Members";
 import { NavIcon, PinEditor } from "./Nav";
 import { NotificationSettings } from "./NotificationSettings";
 import { Persons } from "./Persons";
+import { SignInMethods } from "./SignIn";
 
 const sum = (xs: { amount: number }[]) => xs.reduce((a, x) => a + x.amount, 0);
 
@@ -205,6 +206,7 @@ export function Settings({
         <>
           <NotificationSettings plan={plan} />
           <Members plan={plan} me={me} onMeChanged={onMeChanged} onLeft={onLeft} />
+          <SignInMethods />
           <LoginMethods />
           <Connections planId={plan.id} />
         </>

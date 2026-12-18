@@ -39,6 +39,8 @@ private struct SettingsList: View {
     @State private var error: String?
 
     private var planning: Bool { store.scenarioId != nil }
+    /// What the server offers for signing in (nil: offline or an older server).
+    @State private var authMethods: AuthMethods?
 
     var body: some View {
         List {
@@ -57,6 +59,7 @@ private struct SettingsList: View {
                 if !model.local {
                     MembersSection(plan: plan, me: me)
                     ConnectionsSection(plan: plan)
+                    if let authMethods { SignInSection(methods: authMethods) }
                     LoginMethodsSection()
                 }
                 StatementFolderSection()
@@ -67,6 +70,7 @@ private struct SettingsList: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .task { if !model.local { authMethods = try? await model.api.get("/api/auth/methods") } }
         .confirmationDialog("Auf diesem Gerät abmelden?", isPresented: $loggingOut, titleVisibility: .visible) {
             Button("Abmelden", role: .destructive) { Task { await model.logout() } }
             Button("Abbrechen", role: .cancel) {}
@@ -632,11 +636,16 @@ private struct MembersSection: View {
     private struct Response: Decodable, Sendable {
         let members: [Member]
         let invites: [String]
+        /// Passkey servers: the sign-up link for a newly invited person (to pass on).
+        let link: String?
     }
     private struct EmailBody: Encodable, Sendable { let email: String }
     private struct NameBody: Encodable, Sendable { let name: String }
 
     @State private var data: Response?
+    @State private var methods: AuthMethods?
+    /// The last invite with its sign-up link (passkey servers).
+    @State private var sent: (email: String, link: String)?
     @State private var email = ""
     @State private var myName = ""
     @State private var error: String?
@@ -674,6 +683,9 @@ private struct MembersSection: View {
                         Text("Einladung").font(.caption).foregroundStyle(Theme.warn)
                     }
                     .swipeActions {
+                        if isOwner && methods?.mode == "local" {
+                            Button("Neuer Link", systemImage: "link") { invite(e) }.tint(Theme.accent)
+                        }
                         if isOwner {
                             Button("Zurückziehen", systemImage: "xmark", role: .destructive) {
                                 let path = e.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? e
@@ -690,18 +702,30 @@ private struct MembersSection: View {
                     TextField("E-Mail-Adresse einladen", text: $email)
                         .keyboardType(.emailAddress).textContentType(.emailAddress)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .onSubmit(invite)
-                    Button("Einladen", action: invite)
+                        .onSubmit { invite(email) }
+                    Button("Einladen") { invite(email) }
                         .buttonStyle(.borderedProminent).tint(Theme.accent).controlSize(.small)
                         .disabled(!email.contains("@"))
                 }
+            }
+            if let sent {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Schick diesen Link an \(Text(sent.email).bold()) – er ist 7 Tage gültig und nur einmal nutzbar:").font(.footnote)
+                    Text(sent.link).font(.caption.monospaced()).foregroundStyle(Theme.muted).textSelection(.enabled).lineLimit(2)
+                    ShareLink(item: sent.link, message: Text("Du bist zu „\(plan.name)“ in finanzbear eingeladen. Leg hier deinen Zugang an:")) {
+                        Label("Einladungslink teilen", systemImage: "square.and.arrow.up")
+                    }
+                }
+                .padding(.vertical, 4)
             }
             Button("Plan verlassen", role: .destructive) { leaving = true }.foregroundStyle(Theme.neg)
         } header: {
             Text("Zugriff auf diesen Plan")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit. Neue Leute müssen zusätzlich in der Cloudflare-Access-Regel für finanzbear freigegeben sein.")
+                Text(methods?.mode == "access"
+                    ? "Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit. Neue Leute müssen zusätzlich in der Cloudflare-Access-Regel für finanzbear freigegeben sein."
+                    : "Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit. Neue Leute bekommen einen Einladungslink, mit dem sie ihren Zugang anlegen.")
                 ErrorText(text: error)
             }
         }
@@ -709,6 +733,7 @@ private struct MembersSection: View {
         .task(id: plan.id) {
             myName = me.name
             run { try await model.api.get("\(base)/members") }
+            methods = try? await model.api.get("/api/auth/methods")
         }
         .confirmationDialog(removing.map { "\($0.name) den Zugriff entziehen?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("Zugriff entziehen", role: .destructive) {
@@ -739,12 +764,14 @@ private struct MembersSection: View {
         .listRowBackground(Theme.surface)
     }
 
-    private func invite() {
-        let e = email.trimmingCharacters(in: .whitespaces)
+    /// Invites (again): on passkey servers this also yields a fresh sign-up link.
+    private func invite(_ address: String) {
+        let e = address.trimmingCharacters(in: .whitespaces)
         guard e.contains("@") else { return }
         run {
             let r: Response = try await model.api.send("\(base)/invites", body: EmailBody(email: e))
-            email = ""
+            if e == email.trimmingCharacters(in: .whitespaces) { email = "" }
+            sent = r.link.map { (email: e, link: $0) }
             return r
         }
     }
@@ -902,6 +929,132 @@ private struct ConnectionsSection: View {
 
 /// Further login methods (Apple, Google) linked to the own account in Auth0.
 /// Counterpart of web/src/components/Logins.tsx; server: apps/server/src/link.ts.
+/// What the server offers for signing in (`GET /api/auth/methods`; missing on old servers).
+struct AuthMethods: Decodable, Sendable {
+    struct Oidc: Decodable, Sendable { let name: String }
+    let mode: String
+    let passkeys: Bool
+    let oidc: Oidc?
+}
+
+// ---------- passkeys & provider accounts ----------
+
+/// Own passkeys and linked accounts at the server's OIDC provider. New passkeys are made on
+/// the server's web page (an app can only create passkeys for domains it is associated with);
+/// through the iCloud Keychain they are then available here too.
+private struct SignInSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    private struct Passkey: Decodable, Sendable, Identifiable {
+        let id: String
+        let name: String
+        let createdAt: Int
+        let lastUsedAt: Int?
+    }
+    private struct Linked: Decodable, Sendable, Identifiable {
+        let id: String
+        let name: String
+        let email: String
+    }
+    private struct Ok: Decodable, Sendable { let ok: Bool }
+    private struct NameBody: Encodable, Sendable { let name: String }
+
+    let methods: AuthMethods
+    @State private var keys: [Passkey] = []
+    @State private var links: [Linked] = []
+    @State private var error: String?
+    @State private var renaming: Passkey?
+    @State private var newName = ""
+    @State private var deleting: Passkey?
+
+    var body: some View {
+        Group {
+                Section {
+                    ForEach(keys) { k in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(k.name, systemImage: "person.badge.key")
+                            Text("angelegt \(day(k.createdAt)) · zuletzt benutzt \(k.lastUsedAt.map(day) ?? "noch nie")")
+                                .font(.caption).foregroundStyle(Theme.muted)
+                        }
+                        .swipeActions {
+                            Button("Löschen", systemImage: "trash", role: .destructive) { deleting = k }
+                            Button("Umbenennen", systemImage: "pencil") {
+                                newName = k.name
+                                renaming = k
+                            }
+                        }
+                    }
+                    ForEach(links) { l in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(l.name, systemImage: "person.crop.circle.badge.checkmark")
+                            Text(l.email).font(.caption).foregroundStyle(Theme.muted)
+                        }
+                        .swipeActions {
+                            Button("Lösen", systemImage: "xmark", role: .destructive) { run { try await model.api.send("/api/me/oidc/\(l.id)", method: "DELETE") as Ok } }
+                        }
+                    }
+                    if keys.isEmpty && links.isEmpty {
+                        Text("Noch kein Passkey für dieses Konto.").foregroundStyle(Theme.muted)
+                    }
+                    Button("Passkey im Browser hinzufügen", systemImage: "safari") {
+                        if let url = URL(string: model.server) { openURL(url) }
+                    }
+                } header: {
+                    Text("Passkeys & Anmeldung")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Mit einem Passkey meldest du dich per Face ID oder Touch ID an – ohne Passwort. Weitere legst du auf der Webseite deines Servers unter Einstellungen an; über den iCloud-Schlüsselbund stehen sie dann auch hier bereit.")
+                        ErrorText(text: error)
+                    }
+                }
+                .listRowBackground(Theme.surface)
+        }
+        .task { await load() }
+        .alert("Passkey umbenennen", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Speichern") {
+                if let k = renaming {
+                    let name = newName.trimmingCharacters(in: .whitespaces)
+                    run { try await model.api.send("/api/me/passkeys/\(k.id)", method: "PATCH", body: NameBody(name: name)) as Ok }
+                }
+                renaming = nil
+            }
+            Button("Abbrechen", role: .cancel) { renaming = nil }
+        }
+        .confirmationDialog(deleting.map { "Passkey „\($0.name)“ löschen?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Löschen", role: .destructive) {
+                if let k = deleting { run { try await model.api.send("/api/me/passkeys/\(k.id)", method: "DELETE") as Ok } }
+                deleting = nil
+            }
+            Button("Abbrechen", role: .cancel) { deleting = nil }
+        } message: {
+            Text("Auf dem Gerät, auf dem er liegt, kannst du dich damit nicht mehr anmelden.")
+        }
+    }
+
+    private func day(_ secs: Int) -> String {
+        Date(timeIntervalSince1970: TimeInterval(secs)).formatted(date: .numeric, time: .omitted)
+    }
+
+    private func load() async {
+        do {
+            keys = try await model.api.get("/api/me/passkeys")
+            links = methods.oidc != nil ? try await model.api.get("/api/me/oidc") : []
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func run<T: Sendable>(_ f: @escaping @MainActor () async throws -> T) {
+        error = nil
+        Task {
+            do { _ = try await f() } catch { self.error = error.localizedDescription }
+            await load()
+        }
+    }
+}
+
 private struct LoginMethodsSection: View {
     @Environment(AppModel.self) private var model
 

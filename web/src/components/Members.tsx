@@ -3,10 +3,13 @@ import { confirmDialog } from "../platform";
 import { logout } from "./Session";
 import { api } from "../sync/http";
 import type { Member, PlanInfo, User } from "../sync/types";
+import { useAuthMethods } from "./SignIn";
 
 interface MembersResponse {
   members: Member[];
   invites: string[];
+  /** Passkey servers: the sign-up link for a newly invited person (to pass on). */
+  link?: string;
 }
 
 /** Who has access to the plan (app users, not the persons of the plan). */
@@ -25,17 +28,45 @@ export function Members({
   const [email, setEmail] = useState("");
   const [myName, setMyName] = useState(me.name);
   const [error, setError] = useState<string | null>(null);
+  const [invite, setInvite] = useState<{ email: string; link: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const methods = useAuthMethods();
   const isOwner = plan.role === "owner";
   const base = `/api/plans/${plan.id}`;
 
   const run = useCallback(async (p: Promise<MembersResponse>) => {
     setError(null);
     try {
-      setData(await p);
+      const r = await p;
+      setData(r);
+      return r;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      return null;
     }
   }, []);
+
+  /** Invites (again): on passkey servers this also yields a fresh sign-up link. */
+  const sendInvite = async (address: string) => {
+    const r = await run(api<MembersResponse>(`${base}/invites`, { method: "POST", body: { email: address } }));
+    setCopied(false);
+    setInvite(r?.link ? { email: address, link: r.link } : null);
+    return r;
+  };
+  const share = async () => {
+    if (!invite) return;
+    const text = `Du bist zu „${plan.name}“ in finanzbear eingeladen. Leg hier deinen Zugang an: ${invite.link}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Einladung zu finanzbear", text });
+        return;
+      } catch {
+        /* cancelled → copy instead */
+      }
+    }
+    await navigator.clipboard.writeText(invite.link);
+    setCopied(true);
+  };
 
   useEffect(() => {
     void run(api<MembersResponse>(`${base}/members`));
@@ -55,8 +86,10 @@ export function Members({
     <div className="panel narrow members" data-tour="members">
       <h3>Zugriff auf diesen Plan</h3>
       <p className="muted small">
-        Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit. Neue Leute müssen zusätzlich in der
-        Cloudflare-Access-Regel für finanzbear freigegeben sein.
+        Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit.
+        {methods?.mode === "access"
+          ? " Neue Leute müssen zusätzlich in der Cloudflare-Access-Regel für finanzbear freigegeben sein."
+          : " Neue Leute bekommen einen Einladungslink, mit dem sie ihren Zugang anlegen."}
       </p>
       {error && <p className="error">{error}</p>}
       {!data ? (
@@ -92,7 +125,17 @@ export function Members({
               <tr key={e}>
                 <td>
                   {e}
-                  <div className="muted small">eingeladen – wird beim ersten Login hinzugefügt</div>
+                  <div className="muted small">
+                    eingeladen – wird beim ersten Login hinzugefügt
+                    {isOwner && methods?.mode === "local" && (
+                      <>
+                        {" · "}
+                        <button type="button" className="link" onClick={() => void sendInvite(e)}>
+                          neuer Link
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </td>
                 <td>Einladung</td>
                 <td className="r">
@@ -117,7 +160,7 @@ export function Members({
           onSubmit={(e) => {
             e.preventDefault();
             if (!email.trim()) return;
-            void run(api(`${base}/invites`, { method: "POST", body: { email: email.trim() } })).then(() => setEmail(""));
+            void sendInvite(email.trim()).then(() => setEmail(""));
           }}
         >
           <input type="email" value={email} placeholder="E-Mail-Adresse einladen" onChange={(e) => setEmail(e.target.value)} />
@@ -125,6 +168,19 @@ export function Members({
             Einladen
           </button>
         </form>
+      )}
+      {invite && (
+        <div className="invite-link">
+          <p className="small">
+            Schick diesen Link an <b>{invite.email}</b> – er ist 7 Tage gültig und nur einmal nutzbar:
+          </p>
+          <div className="add-row">
+            <input readOnly value={invite.link} onFocus={(e) => e.target.select()} aria-label="Einladungslink" />
+            <button type="button" className="primary" onClick={() => void share()}>
+              {copied ? "Kopiert" : "Teilen"}
+            </button>
+          </div>
+        </div>
       )}
 
       <h3 className="spaced">Dein Anzeigename</h3>

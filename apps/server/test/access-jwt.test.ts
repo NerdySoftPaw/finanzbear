@@ -32,7 +32,7 @@ describe("access jwt", () => {
     await new Promise<void>((r) => certs.listen(0, "127.0.0.1", r));
     const certsUrl = `http://127.0.0.1:${(certs.address() as AddressInfo).port}/cdn-cgi/access/certs`;
 
-    const t = start({ devLogin: false, accessTeamDomain: TEAM, accessAud: AUD, accessCertsUrl: certsUrl });
+    const t = start({ devLogin: false, authMode: "access", accessTeamDomain: TEAM, accessAud: AUD, accessCertsUrl: certsUrl });
     const login = (jwt?: string) => t.req("/auth/login?email=evil@example.de", { headers: jwt ? { "cf-access-jwt-assertion": jwt } : {} });
 
     // The dev ?email= parameter is ignored in production mode.
