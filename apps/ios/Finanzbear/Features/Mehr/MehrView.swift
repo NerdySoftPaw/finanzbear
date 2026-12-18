@@ -167,8 +167,11 @@ struct MehrView: View {
                     row("square.and.arrow.up", .accent, "Plan exportieren (.kostenplan)", "Sicherung oder Umzug auf einen anderen Server")
                 }
             }
-            Button { video = true } label: {
-                row("play.rectangle", .accent, "Erklärvideo", "finanzbear in wenigen Minuten")
+            // Streamed from the sync server: not without one.
+            if !model.local && !model.server.isEmpty {
+                Button { video = true } label: {
+                    row("play.rectangle", .accent, "Erklärvideo", "finanzbear in wenigen Minuten")
+                }
             }
         }
         .listRowBackground(Theme.surface)

@@ -34,9 +34,9 @@ struct LoginView: View {
                 Divider().overlay(.white.opacity(0.08)).macMaxWidth(420).padding(.horizontal, 24).padding(.vertical, 6)
                 Text("Eigener Sync-Server (z. B. für den ganzen Haushalt)")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                if editingServer {
+                if editingServer || model.server.isEmpty {
                     HStack {
-                        TextField("https://app.finanzbear.de", text: $serverText)
+                        TextField("https://finanzbear.example.de", text: $serverText)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                             .padding(12).background(Theme.surface, in: .rect(cornerRadius: 12))
                         Button("OK") {
@@ -64,10 +64,10 @@ struct LoginView: View {
                     Text(busy ? "Anmelden …" : "Am Server anmelden").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.bordered)
-                .disabled(busy)
+                .disabled(busy || !model.server.lowercased().hasPrefix("http"))
                 .macMaxWidth(420)
                 .padding(.horizontal, 24)
-                Link("Datenschutz", destination: model.api.url("/datenschutz"))
+                Link("Datenschutz", destination: URL(string: "https://www.finanzbear.de/datenschutz")!)
                     .font(.footnote)
                     .foregroundStyle(Theme.muted)
                     .padding(.bottom, 16)

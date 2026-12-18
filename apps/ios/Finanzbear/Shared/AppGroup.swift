@@ -10,12 +10,13 @@ enum AppGroup {
     nonisolated(unsafe) static let defaults: UserDefaults = UserDefaults(suiteName: id) ?? .standard
 
     /// The hosted server; it moved from the apex domain to app.finanzbear.de.
-    static let defaultServer = "https://app.finanzbear.de"
+    /// No public sync server: people enter their own (empty = not set yet).
+    static let defaultServer = ""
 
-    /// A stored server address with the old apex domain becomes the new app address.
+    /// A stored server address with the old apex domain becomes the hosted instance's new address.
     static func migrated(_ server: String) -> String {
         let s = server.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        return ["https://finanzbear.de", "https://www.finanzbear.de"].contains(s.lowercased()) ? defaultServer : server
+        return ["https://finanzbear.de", "https://www.finanzbear.de"].contains(s.lowercased()) ? "https://app.finanzbear.de" : server
     }
 
     static var server: String? {

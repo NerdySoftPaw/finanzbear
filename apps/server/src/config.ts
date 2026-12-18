@@ -46,12 +46,6 @@ export interface Config {
   tileCacheDir: string;
   tileCacheMb: number;
   nominatimUrl: string;
-  /** Auth0 tenant and the "finanzbear Link" app: linking further logins (Apple/Google). Empty = off. */
-  auth0Domain: string;
-  /** Tenant domain for the Management API (the custom domain can't be its audience); default auth0Domain. */
-  auth0MgmtDomain: string;
-  auth0LinkClientId: string;
-  auth0LinkClientSecret: string;
   /** Directory of the built web client (served for all non-API paths). */
   webDir: string;
   /** Operator of this instance and contact address, filled into the static pages
@@ -123,10 +117,6 @@ export function fromEnv(env: Env = process.env): Config {
     tileCacheDir: env.TILE_CACHE_DIR ?? (db === ":memory:" ? "" : join(dirname(db), "tiles")),
     tileCacheMb: int("TILE_CACHE_MB", "200"),
     nominatimUrl: trimSlash(v("NOMINATIM_URL", "https://nominatim.openstreetmap.org")),
-    auth0Domain: v("AUTH0_DOMAIN", ""),
-    auth0MgmtDomain: v("AUTH0_MGMT_DOMAIN", v("AUTH0_DOMAIN", "")),
-    auth0LinkClientId: v("AUTH0_LINK_CLIENT_ID", ""),
-    auth0LinkClientSecret: v("AUTH0_LINK_CLIENT_SECRET", ""),
     webDir: v("WEB_DIR", join(import.meta.dirname, "../web")),
     operatorName: v("OPERATOR_NAME", "Betreiber dieser finanzbear-Instanz"),
     contactEmail: v("CONTACT_EMAIL", ""),

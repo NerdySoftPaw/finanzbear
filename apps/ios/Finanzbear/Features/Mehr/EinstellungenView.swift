@@ -147,7 +147,7 @@ private struct SettingsList: View {
     private var appSection: some View {
         Section {
             LabeledContent("Version", value: appVersion)
-            Link(destination: model.api.url("/datenschutz")) {
+            Link(destination: URL(string: "https://www.finanzbear.de/datenschutz")!) {
                 Label("Datenschutz", systemImage: "hand.raised")
             }
         } header: {
