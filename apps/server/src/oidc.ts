@@ -158,7 +158,7 @@ function createOrGet(s: State, email: string, name: string): User {
 
 export function registerOidcApi(api: Hono, s: State) {
   route(api, "get", "/auth/methods", { summary: "Anmeldewege dieses Servers" }, (c) =>
-    c.json({ mode: s.config.authMode, passkeys: true, oidc: s.config.oidcIssuer ? { name: s.config.oidcName } : null }),
+    c.json({ mode: "local", passkeys: true, oidc: s.config.oidcIssuer ? { name: s.config.oidcName } : null }),
   );
 
   route(api, "get", "/me/oidc", { summary: "Verknüpfte Konten beim Anmelde-Anbieter" }, (c) => {
@@ -174,7 +174,7 @@ export function registerOidcApi(api: Hono, s: State) {
     const a = authUser(s, c);
     const row = s.db.get<{ id: number }>("SELECT rowid AS id FROM oidc_identities WHERE rowid = ? AND user_id = ?", Number(c.req.param("id")), a.user.id);
     if (!row) throw notFound();
-    if (s.config.authMode === "local" && loginMethodCount(s, a.user.id) <= 1) throw badRequest("Das ist deine letzte Anmeldemöglichkeit – leg zuerst einen Passkey an");
+    if (loginMethodCount(s, a.user.id) <= 1) throw badRequest("Das ist deine letzte Anmeldemöglichkeit – leg zuerst einen Passkey an");
     s.db.run("DELETE FROM oidc_identities WHERE rowid = ?", row.id);
     return c.json({ ok: true });
   });

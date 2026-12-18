@@ -3,7 +3,7 @@ name: finanzbear-server
 description: finanzbear Server – household finances, planned together (sync server and web app)
 type: application
 version: 0.1.0
-appVersion: "1.6.0"
+appVersion: "1.6.1"
 home: https://www.finanzbear.de
 sources:
   - https://github.com/NerdySoftPaw/finanzbear

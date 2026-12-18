@@ -21,7 +21,6 @@ import { Expenses } from "./components/Expenses";
 import { Accounts } from "./components/Accounts";
 import { autoAssignChain } from "./import/chain";
 import { takeBankResult } from "./bank";
-import { completeLink, takeLinkResult } from "./components/Logins";
 import { startLogin } from "./components/Session";
 import { SyncStatus } from "./components/SyncStatus";
 import { saveFile } from "./platform";
@@ -55,8 +54,6 @@ import { currentMonth, MONTHS_LONG, newId, nextOccurrence, todayIso } from "./ut
 let pendingQuickAdd = readQuickAddParams();
 /** Result of the bank's redirect after connecting an account (read once). */
 const bankResult = takeBankResult();
-/** Back from Auth0 after linking another login method (read once). */
-let linkResult = takeLinkResult();
 /** Monthly report requested by the monthly push (`?bericht=YYYY-MM`, read once). */
 let pendingReport = takeReportParam();
 
@@ -327,18 +324,6 @@ function PlanViewInner({
     setPage("accounts");
     setToast(bankResult.ok ? "Bank verbunden – Kontostand und Buchungen werden abgerufen" : `Bank nicht verbunden: ${bankResult.detail || "abgebrochen"}`);
     window.setTimeout(() => setToast(null), 6000);
-  }, []);
-
-  // Back from Auth0: finish the link and show the result in the settings.
-  useEffect(() => {
-    const r = linkResult;
-    if (!r) return;
-    linkResult = null;
-    setPage("settings");
-    void completeLink(r).then((msg) => {
-      setToast(msg);
-      window.setTimeout(() => setToast(null), 6000);
-    });
   }, []);
 
   // Cost → instalment payment: the form opens prefilled; saving swaps the entries.

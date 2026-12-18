@@ -60,7 +60,6 @@ private struct SettingsList: View {
                     MembersSection(plan: plan, me: me)
                     ConnectionsSection(plan: plan)
                     if let authMethods { SignInSection(methods: authMethods) }
-                    LoginMethodsSection()
                 }
                 StatementFolderSection()
                 ApplePaySection()
@@ -643,7 +642,6 @@ private struct MembersSection: View {
     private struct NameBody: Encodable, Sendable { let name: String }
 
     @State private var data: Response?
-    @State private var methods: AuthMethods?
     /// The last invite with its sign-up link (passkey servers).
     @State private var sent: (email: String, link: String)?
     @State private var email = ""
@@ -683,7 +681,7 @@ private struct MembersSection: View {
                         Text("Einladung").font(.caption).foregroundStyle(Theme.warn)
                     }
                     .swipeActions {
-                        if isOwner && methods?.mode == "local" {
+                        if isOwner {
                             Button("Neuer Link", systemImage: "link") { invite(e) }.tint(Theme.accent)
                         }
                         if isOwner {
@@ -723,9 +721,7 @@ private struct MembersSection: View {
             Text("Zugriff auf diesen Plan")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text(methods?.mode == "access"
-                    ? "Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit. Neue Leute müssen zusätzlich in der Cloudflare-Access-Regel für finanzbear freigegeben sein."
-                    : "Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit. Neue Leute bekommen einen Einladungslink, mit dem sie ihren Zugang anlegen.")
+                Text("Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit. Neue Leute bekommen einen Einladungslink, mit dem sie ihren Zugang anlegen.")
                 ErrorText(text: error)
             }
         }
@@ -733,7 +729,6 @@ private struct MembersSection: View {
         .task(id: plan.id) {
             myName = me.name
             run { try await model.api.get("\(base)/members") }
-            methods = try? await model.api.get("/api/auth/methods")
         }
         .confirmationDialog(removing.map { "\($0.name) den Zugriff entziehen?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("Zugriff entziehen", role: .destructive) {
@@ -1051,137 +1046,6 @@ private struct SignInSection: View {
         Task {
             do { _ = try await f() } catch { self.error = error.localizedDescription }
             await load()
-        }
-    }
-}
-
-private struct LoginMethodsSection: View {
-    @Environment(AppModel.self) private var model
-
-    struct Method: Decodable, Sendable, Identifiable {
-        let provider: String
-        let userId: String
-        let label: String
-        let email: String?
-        let primary: Bool
-        var id: String { "\(provider)|\(userId)" }
-    }
-    struct Linkable: Decodable, Sendable {
-        let connection: String
-        let label: String
-        let linked: Bool
-    }
-    private struct Logins: Decodable, Sendable {
-        let enabled: Bool
-        let logins: [Method]
-        let linkable: [Linkable]
-    }
-    private struct Start: Encodable, Sendable { let connection: String; let app: Bool }
-    private struct URLResponse: Decodable, Sendable { let url: String }
-    private struct Complete: Encodable, Sendable { let token: String }
-    private struct Done: Decodable, Sendable { let already: Bool; let logins: [Method] }
-    private struct Removed: Decodable, Sendable { let logins: [Method] }
-
-    @State private var data: Logins?
-    @State private var busy = false
-    @State private var error: String?
-    @State private var info: String?
-    @State private var removing: Method?
-
-    var body: some View {
-        Group {
-            if let data, data.enabled {
-                Section {
-                    ForEach(data.logins) { l in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(l.label)
-                            Text(l.primary ? "Hauptanmeldung · \(l.email ?? "")" : (l.email ?? "verknüpft"))
-                                .font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        .swipeActions {
-                            if !l.primary {
-                                Button("Entfernen", systemImage: "xmark", role: .destructive) { removing = l }
-                            }
-                        }
-                    }
-                    ForEach(data.linkable.filter { !$0.linked }, id: \.connection) { x in
-                        Button {
-                            Task { await link(x.connection) }
-                        } label: {
-                            HStack {
-                                Label("Mit \(x.label) verknüpfen", systemImage: x.connection == "apple" ? "apple.logo" : "link")
-                                if busy { Spacer(); ProgressView() }
-                            }
-                        }
-                        .disabled(busy || model.offline)
-                    }
-                } header: {
-                    Text("Anmeldemethoden")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Verknüpfte Anmeldungen öffnen dasselbe Konto – auch mit „E-Mail verbergen“ bei Apple. Zum Entfernen nach links wischen.")
-                        if let info { Text(info).foregroundStyle(Theme.pos) }
-                        ErrorText(text: error)
-                    }
-                }
-                .listRowBackground(Theme.surface)
-            }
-        }
-        .task { await load() }
-        .confirmationDialog("Anmeldung entfernen?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { l in
-            Button("\(l.label) entfernen", role: .destructive) { Task { await remove(l) } }
-            Button("Abbrechen", role: .cancel) {}
-        } message: { l in
-            Text("Danach kannst du dich nicht mehr mit \(l.label)\(l.email.map { " (\($0))" } ?? "") anmelden.")
-        }
-    }
-
-    private func load() async {
-        do {
-            data = try await model.api.get("/api/me/logins")
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func link(_ connection: String) async {
-        busy = true
-        error = nil
-        info = nil
-        defer { busy = false }
-        do {
-            let start: URLResponse = try await model.api.send("/api/me/logins/link", body: Start(connection: connection, app: true))
-            guard let url = URL(string: start.url) else { return }
-            // Not ephemeral: Sign in with Apple / Google may use the device's existing session.
-            let back: URL
-            do {
-                back = try await Login.shared.open(url)
-            } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
-                return
-            }
-            let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            if let token = items.first(where: { $0.name == "link" })?.value {
-                let done: Done = try await model.api.send("/api/me/logins/complete", body: Complete(token: token))
-                info = done.already ? "Diese Anmeldung gehört schon zu deinem Konto." : "\(done.logins.last?.label ?? "Anmeldung") verknüpft."
-            } else {
-                error = items.first(where: { $0.name == "link_error" })?.value ?? "Nicht verknüpft."
-            }
-            await load()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func remove(_ l: Method) async {
-        busy = true
-        defer { busy = false }
-        do {
-            let path = "/api/me/logins/\(l.provider)/\(l.userId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? l.userId)"
-            let _: Removed = try await model.api.send(path, method: "DELETE")
-            info = nil
-            await load()
-        } catch {
-            self.error = error.localizedDescription
         }
     }
 }

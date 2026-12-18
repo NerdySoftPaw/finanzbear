@@ -1,13 +1,10 @@
-// Login via Cloudflare Access (AUTH_MODE=access) or passkeys (local, see passkey.ts), then app sessions.
-//
-// Cloudflare Access only protects /auth/*. Those endpoints read the verified Access
-// identity and hand out an app session: an HttpOnly cookie for browser/PWA, or (via a
-// one-time code on the finanzbear:// redirect) a bearer token for the iOS/macOS app.
-// Everything under /api checks the app session itself.
+// App sessions after the login (passkeys: passkey.ts, OIDC: oidc.ts): an HttpOnly cookie
+// for browser/PWA, or (via a one-time code on the finanzbear:// redirect) a bearer token for
+// the iOS/macOS app. Everything under /api checks the app session itself.
+// DEV_LOGIN (local development and tests only) signs in with just an e-mail.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
 import { now } from "./db";
 import { badRequest, unauthorized } from "./error";
@@ -36,41 +33,11 @@ export function uuidv7(): string {
 }
 export const uuidv4 = () => randomUUID();
 
-// ---------- Cloudflare Access ----------
-
-/** Verifies `Cf-Access-Jwt-Assertion` tokens against the team's public keys (cached, refreshed on unknown kid). */
-export class AccessVerifier {
-  private jwks;
-  constructor(
-    private teamDomain: string,
-    private aud: string,
-    certsUrl: string,
-  ) {
-    this.jwks = certsUrl ? createRemoteJWKSet(new URL(certsUrl), { cacheMaxAge: 3_600_000, timeoutDuration: 10_000 }) : null;
-  }
-  async verify(token: string): Promise<string> {
-    if (!this.jwks) throw unauthorized();
-    try {
-      const { payload } = await jwtVerify(token, this.jwks, { algorithms: ["RS256"], audience: this.aud, issuer: `https://${this.teamDomain}` });
-      if (typeof payload.email !== "string") throw new Error("ohne E-Mail");
-      return payload.email.toLowerCase();
-    } catch (e) {
-      console.warn(`Access-JWT abgelehnt: ${(e as Error).message}`);
-      throw unauthorized();
-    }
-  }
-}
-
-/** E-mail of the person who passed Cloudflare Access (or the dev login). */
-async function accessIdentity(s: State, c: Context, devEmail: string | undefined): Promise<string> {
-  if (s.config.devLogin) {
-    const e = devEmail?.trim();
-    if (!e || !e.includes("@")) throw badRequest("DEV_LOGIN: ?email=… angeben");
-    return e.toLowerCase();
-  }
-  const token = c.req.header("cf-access-jwt-assertion") ?? getCookie(c, "CF_Authorization");
-  if (!token) throw unauthorized();
-  return s.access.verify(token);
+/** DEV_LOGIN: the e-mail from the query. */
+function devIdentity(devEmail: string | undefined): string {
+  const e = devEmail?.trim();
+  if (!e || !e.includes("@")) throw badRequest("DEV_LOGIN: ?email=… angeben");
+  return e.toLowerCase();
 }
 
 // ---------- users & sessions ----------
@@ -157,31 +124,31 @@ function devLoginForm(s: State, c: Context, email: string | undefined, keep: [st
 /** Only allow local paths as redirect target (no open redirect). */
 export const safeNext = (next: string | undefined) => (next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/");
 
-/** GET /auth/login and /auth/mobile (behind Cloudflare Access). */
+/** GET /auth/login and /auth/mobile: the passkey/OIDC login page (DEV_LOGIN: a plain e-mail form). */
 export function registerLogin(app: Hono, s: State) {
   app.get("/auth/login", async (c) => {
-    if (s.config.authMode === "local" && !s.config.devLogin) return passkeyLoginPage(s, c, false);
+    if (!s.config.devLogin) return passkeyLoginPage(s, c, false);
     const next = c.req.query("next");
     const email = c.req.query("email");
     const form = devLoginForm(s, c, email, [["next", next ?? "/"]]);
     if (form) return form;
-    const user = upsertUser(s, await accessIdentity(s, c, email));
+    const user = upsertUser(s, devIdentity(email));
     const token = createSession(s, user.id, "web");
     console.info(`web login ${user.email}`);
     setCookie(c, SESSION_COOKIE, token, { httpOnly: true, secure: s.config.cookieSecure, sameSite: "Lax", path: "/", maxAge: WEB_SESSION_DAYS * DAY });
     return c.redirect(safeNext(next), 303);
   });
 
-  // GET /auth/mobile?state= (behind Cloudflare Access): hands a one-time code to the
+  // GET /auth/mobile?state= (DEV_LOGIN): hands a one-time code to the
   // iOS/macOS app through its own URL scheme; /api/auth/token exchanges it for a token.
   app.get("/auth/mobile", async (c) => {
-    if (s.config.authMode === "local" && !s.config.devLogin) return passkeyLoginPage(s, c, true);
+    if (!s.config.devLogin) return passkeyLoginPage(s, c, true);
     const state = c.req.query("state") ?? "";
     const email = c.req.query("email");
     if (state.length < 8 || state.length > 128 || !/^[A-Za-z0-9_-]+$/.test(state)) throw badRequest("Ungültige App-Anmeldung");
     const form = devLoginForm(s, c, email, [["state", state]]);
     if (form) return form;
-    const user = upsertUser(s, await accessIdentity(s, c, email));
+    const user = upsertUser(s, devIdentity(email));
     const code = newToken();
     s.db.run("INSERT INTO login_codes (code_hash, user_id, expires_at) VALUES (?, ?, ?)", hashToken(code), user.id, now() + LOGIN_CODE_SECS);
     return c.redirect(`${MOBILE_CALLBACK}?code=${code}&state=${state}`, 303);
