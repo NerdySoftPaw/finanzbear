@@ -25,11 +25,15 @@ targets:
       Release: Config/Base.xcconfig
     sources:
       - path: Finanzbear
-        excludes: ["Info-macOS.plist", "Resources/fbengine.js"]
+        excludes: ["Info-macOS.plist", "Resources/fbengine.js", "Resources/fints-banks.json"]
       - path: Finanzbear/Info-macOS.plist
         buildPhase: none
       # Built by the pre-build step (not in git): listed explicitly so a fresh checkout includes it.
       - path: Finanzbear/Resources/fbengine.js
+        optional: true
+        buildPhase: resources
+      # FinTS bank list (scripts/fints-banks.sh, not in git): without it the address is typed in.
+      - path: Finanzbear/Resources/fints-banks.json
         optional: true
         buildPhase: resources
     preBuildScripts:

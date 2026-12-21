@@ -17,6 +17,7 @@ struct KontenView: View {
 
     @State private var derived = KontenDerived()
     @State private var bank = KontenBank()
+    @State private var connectingBank = false
     @State private var sheet: KontenSheet?
     @State private var toast: String?
 
@@ -55,6 +56,9 @@ struct KontenView: View {
             }
         }
         .kontenSheets($sheet, bank: bank, toast: $toast)
+        .sheet(isPresented: $connectingBank, onDismiss: { Task { await loadBank() } }) {
+            BankConnectSheet(bank: bank).presentationBackground(Theme.bg).formSheet()
+        }
         .kontenToast($toast)
         .task(id: model.store?.planId) { await loadBank() }
         .onChange(of: scenePhase) { _, phase in
@@ -106,6 +110,12 @@ struct KontenView: View {
                     }
                     NavigationLink(value: KontenRoute.rules) {
                         KontenNavRow(symbol: "arrow.triangle.branch", tone: .accent, title: "Zuordnungsregeln", sub: p.rules.isEmpty ? "noch keine" : "\(p.rules.count) aktiv")
+                    }
+                    if !planning && (Fints.available || bank.enabled || model.local) {
+                        Button { connectingBank = true } label: {
+                            KontenNavRow(symbol: "plus.circle", tone: .accent, title: "Bank verbinden", sub: "Suchen – finanzbear wählt den Weg (FinTS oder Enable Banking)")
+                        }
+                        .buttonStyle(.plain)
                     }
                     if Fints.available {
                         NavigationLink(value: KontenRoute.fints) {
@@ -2401,6 +2411,8 @@ struct KontenConnectSheet: View {
     @Environment(\.dismiss) private var dismiss
     let account: String
     let bank: KontenBank
+    /// Chosen in "Bank verbinden" already: straight to the bank.
+    var preset: KontenAspsp? = nil
 
     @State private var country = "DE"
     @State private var banks: [KontenAspsp]?
@@ -2450,6 +2462,9 @@ struct KontenConnectSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+            }
+            .task {
+                if let preset { await connect(preset) }
             }
             .task(id: country) {
                 banks = nil

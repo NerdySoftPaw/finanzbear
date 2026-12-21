@@ -306,10 +306,12 @@ private struct EbKeySection: View {
 }
 
 /// Picks the bank, opens the consent, and links one of the released accounts to `planAccount`.
-private struct EbConnectSheet: View {
+struct EbConnectSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var model
     let planAccount: String
+    /// Chosen in "Bank verbinden" already: straight to the bank.
+    var preset: (name: String, country: String)? = nil
 
     private struct Bank: Decodable, Hashable, Sendable { let name: String; let country: String }
     private struct Started: Decodable, Sendable { let url: String }
@@ -376,6 +378,9 @@ private struct EbConnectSheet: View {
             .navigationTitle("Mit Bank verbinden")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
+            .task {
+                if let preset { await connect(Bank(name: preset.name, country: preset.country)) }
+            }
             .task(id: country) {
                 banks = nil
                 error = nil

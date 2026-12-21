@@ -371,6 +371,8 @@ struct FintsView: View {
 struct FintsConnectSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// Chosen in "Bank verbinden": BLZ and address are filled in.
+    var preset: FintsBank? = nil
     @State private var blz = ""
     @State private var url = ""
     @State private var userId = ""
@@ -408,13 +410,19 @@ struct FintsConnectSheet: View {
                 } else {
                     Section {
                         TextField("Bankleitzahl", text: $blz).keyboardType(.numberPad)
+                            .onChange(of: blz) { _, v in fill(FintsBanks.byBlz(v)) }
+                        if let known = FintsBanks.byBlz(blz) {
+                            Text("\(known.name) · \(known.city)").font(.caption).foregroundStyle(Theme.muted)
+                        }
                         TextField("FinTS-Adresse (https://…)", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         TextField("Anmeldename / Legitimations-ID", text: $userId).textInputAutocapitalization(.never).autocorrectionDisabled()
                         TextField("Kundennummer (falls abweichend)", text: $customerId).textInputAutocapitalization(.never).autocorrectionDisabled()
                         SecureField("PIN", text: $pin)
                         Toggle("PIN im Schlüsselbund speichern", isOn: $savePin)
                     } footer: {
-                        Text("Die FinTS-Adresse nennt dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“).")
+                        Text(FintsBanks.available
+                             ? "Die FinTS-Adresse kommt aus der Bankenliste der Deutschen Kreditwirtschaft. Fehlt sie, nennt sie dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“)."
+                             : "Die FinTS-Adresse nennt dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“).")
                     }
                     .listRowBackground(Theme.surface)
                 }
@@ -425,7 +433,10 @@ struct FintsConnectSheet: View {
             }
             .scrollContentBackground(.hidden)
             .pageBackground()
-            .navigationTitle("Bank hinzufügen")
+            .navigationTitle(preset?.name ?? "Bank hinzufügen")
+            .onAppear {
+                if let preset, blz.isEmpty { blz = preset.blz; fill(preset) }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { runner.cancel(); dismiss() } }
@@ -438,6 +449,14 @@ struct FintsConnectSheet: View {
                 }
             }
         }
+    }
+
+    /// Address from the bank list – unless the user typed another one.
+    @State private var autoUrl = ""
+    private func fill(_ b: FintsBank?) {
+        guard let b, url.isEmpty || url == autoUrl else { return }
+        url = b.url
+        autoUrl = b.url
     }
 
     private var emptyProject: Project {

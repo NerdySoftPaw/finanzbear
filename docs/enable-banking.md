@@ -5,7 +5,9 @@ Mit dieser Anleitung holt finanzbear Kontostand und Buchungen automatisch von Ba
 Volkswagen Bank, N26, Trade Republic und C24.
 
 Klassische deutsche Banken wie Sparkassen, Volksbanken, DKB, ING oder Comdirect brauchen das
-nicht. Die verbindet die iOS-/macOS-App direkt per **FinTS** (Konten → Bankzugang).
+nicht. Die verbindet die iOS-/macOS-App direkt per **FinTS**. Unter *Konten → Bank verbinden*
+suchst du einfach nach Name oder Bankleitzahl, und die App wählt den Weg selbst: FinTS, wenn
+die Bank in der FinTS-Liste steht, sonst Enable Banking.
 
 ## Warum eine eigene Anwendung?
 

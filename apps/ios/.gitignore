@@ -4,3 +4,6 @@ build/
 
 # Local build settings (FinTS product id)
 Config/Local.xcconfig
+
+# FinTS bank list of the Deutsche Kreditwirtschaft (scripts/fints-banks.sh; not ours to publish)
+Finanzbear/Resources/fints-banks.json
