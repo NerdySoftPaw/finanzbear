@@ -27,6 +27,12 @@ enum FintsBanks {
     private static let index: [String: FintsBank] = Dictionary(all.map { ($0.blz, $0) }, uniquingKeysWith: { a, _ in a })
 
     static var available: Bool { !all.isEmpty }
+    /// The FinTS bank of a German IBAN (its BLZ), if the list has it.
+    static func forIban(_ iban: String) -> FintsBank? {
+        let i = iban.replacingOccurrences(of: " ", with: "").uppercased()
+        guard i.hasPrefix("DE"), i.count == 22 else { return nil }
+        return byBlz(String(i.dropFirst(4).prefix(8)))
+    }
     static func byBlz(_ blz: String) -> FintsBank? { blz.count == 8 ? index[blz] : nil }
 
     /// BLZ prefix, BIC, or every word in name/place.

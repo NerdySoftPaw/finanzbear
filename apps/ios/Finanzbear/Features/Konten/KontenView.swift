@@ -2295,6 +2295,7 @@ struct KontenBankView: View {
     @Environment(AppModel.self) private var model
     let bank: KontenBank
     @State private var connectFor: KontenConnectTarget?
+    @State private var toFints: (KontenBankLink, FintsBank)?
     @State private var disconnecting: KontenBankLink?
 
     var body: some View {
@@ -2320,6 +2321,12 @@ struct KontenBankView: View {
         }
         .sheet(item: $connectFor) { t in
             KontenConnectSheet(account: t.id, bank: bank).presentationBackground(Theme.bg).formSheet()
+        }
+        .sheet(isPresented: Binding(get: { toFints != nil }, set: { if !$0 { toFints = nil } }), onDismiss: { Task { await bank.reload() } }) {
+            if let (l, fb) = toFints {
+                FintsConnectSheet(preset: fb, replaces: EbReplace(account: l.account, iban: l.iban.replacingOccurrences(of: " ", with: "").uppercased()) { await bank.disconnect(l.account) })
+                    .formSheet()
+            }
         }
         .confirmationDialog("Verbindung zur Bank trennen? Bereits abgerufene Buchungen bleiben erhalten.", isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible, presenting: disconnecting) { l in
             Button("Trennen", role: .destructive) { Task { await bank.disconnect(l.account) } }
@@ -2357,10 +2364,16 @@ struct KontenBankView: View {
                             if bank.ownKey {
                                 Button("Neu verbinden", systemImage: "arrow.triangle.2.circlepath") { connectFor = KontenConnectTarget(id: l.account) }.tint(Theme.accent)
                             }
+                            if Fints.available, let fb = FintsBanks.forIban(l.iban) {
+                                Button("Auf FinTS", systemImage: "building.columns.circle") { toFints = (l, fb) }.tint(Theme.pos)
+                            }
                         }
                         .contextMenu {
                             if bank.ownKey {
                                 Button("Neu verbinden", systemImage: "arrow.triangle.2.circlepath") { connectFor = KontenConnectTarget(id: l.account) }
+                            }
+                            if Fints.available, let fb = FintsBanks.forIban(l.iban) {
+                                Button("Auf FinTS umstellen", systemImage: "building.columns.circle") { toFints = (l, fb) }
                             }
                             Button("Trennen", systemImage: "xmark", role: .destructive) { disconnecting = l }
                         }

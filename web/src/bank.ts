@@ -40,6 +40,8 @@ export interface BankConfig {
   byok: boolean;
   /** Redirect URL to enter in the own Enable Banking application. */
   redirectUrl?: string;
+  /** FinTS connections can be fetched by the server (set up in the native app). */
+  fints?: boolean;
 }
 
 const OFF: BankConfig = { enabled: false, byok: false };
@@ -74,6 +76,21 @@ export async function deleteBankKey() {
   await api("/api/me/bank-key", { method: "DELETE" });
   resetBankConfig();
 }
+
+/** FinTS connection the server fetches (handed over from the iPhone/Mac app). */
+export interface FintsServerLink {
+  id: string;
+  bankName: string;
+  blz: string;
+  links: { iban: string | null; accountNumber: string; name: string; planAccount: string | null }[];
+  lastSync: number | null;
+  lastError: string | null;
+  needsTan: boolean;
+  mine: boolean;
+}
+export const fintsLinks = (planId: string) => api<FintsServerLink[]>(`/api/plans/${planId}/fints`);
+export const syncFints = (planId: string, id: string) => api<{ started: boolean }>(`/api/plans/${planId}/fints/${encodeURIComponent(id)}/sync`, { method: "POST" });
+export const removeFints = (planId: string, id: string) => api(`/api/plans/${planId}/fints/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 export const BANK_GUIDE = "https://github.com/NerdySoftPaw/finanzbear/blob/main/docs/enable-banking.md";
 

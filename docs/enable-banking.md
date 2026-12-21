@@ -80,10 +80,18 @@ täglich ab.
   | | mit Sync-Server | ohne Server (lokaler Modus) |
   |---|---|---|
   | **Enable Banking** | auf dem Server, für alle Geräte und die Web-App; der Server ruft mehrmals täglich ab | nur auf diesem Gerät, Abruf beim Öffnen der App |
-  | **FinTS** | nur auf diesem Gerät, Abruf bei offener App | nur auf diesem Gerät, Abruf bei offener App |
+  | **FinTS** | auf diesem Gerät, Abruf bei offener App – oder per **„Auf Server-Abruf umstellen“** auf dem Server: für alle Geräte und die Web-App sichtbar, Abruf stündlich 6–23 Uhr | nur auf diesem Gerät, Abruf bei offener App |
 
-  FinTS richtest du also auf iPhone und Mac jeweils selbst ein. Zugangsdaten und PIN verlassen
-  das Gerät nie (PIN im Schlüsselbund, „nur dieses Gerät“). Rufen zwei Geräte dieselbe Bank ab,
+  Ohne Server-Abruf richtest du FinTS auf iPhone und Mac jeweils selbst ein; Zugangsdaten und
+  PIN bleiben dann auf dem Gerät (PIN im Schlüsselbund, „nur dieses Gerät“). Mit Server-Abruf
+  liegen Anmeldename und PIN verschlüsselt auf deinem Server – „Zurück auf dieses Gerät“
+  löscht sie dort wieder. Verlangt die Bank eine Freigabe (pushTAN), bekommst du eine
+  Push-Nachricht; eine TAN zum Eintippen kann der Server nicht geben, dann richtest du die
+  Verbindung in der App neu ein.
+- **Von Enable Banking zu FinTS:** Bei einer Enable-Banking-Verbindung einer deutschen Bank
+  bietet die App „Auf FinTS umstellen“ (wischen oder lange drücken). Die Enable-Banking-
+  Verbindung wird erst getrennt, wenn der erste FinTS-Abruf geklappt hat; schon vorhandene
+  Buchungen werden nicht doppelt angelegt. Rufen zwei Geräte dieselbe Bank ab,
   entstehen keine doppelten Buchungen: finanzbear gleicht nach Datum und Betrag ab. Die
   Web-App kann kein FinTS.
 

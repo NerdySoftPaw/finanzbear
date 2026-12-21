@@ -19,5 +19,8 @@ final class BankConnectTests: XCTestCase {
         XCTAssertTrue(FintsBanks.search("6605").allSatisfy { $0.blz.hasPrefix("6605") })
         XCTAssertTrue(FintsBanks.search("x").isEmpty)
         XCTAssertTrue(FintsBanks.search("paypal").isEmpty)
+        // "Auf FinTS umstellen": the bank from the account's IBAN.
+        XCTAssertEqual(FintsBanks.forIban("DE02 1203 0000 0000 2020 51")?.blz, "12030000")
+        XCTAssertNil(FintsBanks.forIban("LT121000011101001000"))
     }
 }

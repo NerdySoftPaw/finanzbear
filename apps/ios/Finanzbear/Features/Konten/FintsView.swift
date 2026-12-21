@@ -88,6 +88,8 @@ struct FintsConnection: Codable, Identifiable, Hashable, Sendable {
     var links: [Link]
     var lastSync: String?
     var savePin: Bool
+    /// Handed to the server ("Auf Server-Abruf umstellen"): the server fetches, this device not.
+    var onServer: Bool? = nil
 
     var pinKey: String { "fints.\(id)" }
 }
@@ -250,6 +252,11 @@ enum FintsSync {
 
     /// Fetches the linked accounts and stores their bookings; returns a summary.
     static func fetch(_ connection: FintsConnection, pin: String, store: PlanStore, runner: FintsRunner) async -> String {
+        await report(connection, pin: pin, store: store, runner: runner).summary
+    }
+
+    /// Like fetch; `ok`: every linked account was fetched.
+    static func report(_ connection: FintsConnection, pin: String, store: PlanStore, runner: FintsRunner) async -> (summary: String, ok: Bool) {
         var c = connection
         let session = UUID().uuidString
         let e = Engine.shared
@@ -257,18 +264,19 @@ enum FintsSync {
         runner.phase = .working("Verbinde mit \(c.bankName) …")
         let first: FintsStep = (try? await e.callAsync("fints.connect", [session, login(c, pin: pin)])) ?? .failure("Keine Antwort vom Rechenkern.")
         let ready = await runner.drive(session, first)
-        guard ready.state == "ready" else { runner.phase = .idle; return ready.message ?? "Verbindung fehlgeschlagen." }
+        guard ready.state == "ready" else { runner.phase = .idle; return (ready.message ?? "Verbindung fehlgeschlagen.", false) }
         if let saved = ready.saved { c.saved = saved }
 
         let today = todayISO()
         let since = c.lastSync.map { KT.addDays($0, -10) } ?? KT.addDays(today, -90)
         var parts: [String] = []
+        var failed = false
         for link in c.links {
             guard let target = link.planAccount, var project = store.project else { continue }
             runner.phase = .working("Rufe \(link.name) ab …")
             let s0: FintsStep = (try? await e.callAsync("fints.fetchStatements", [session, link.iban ?? link.accountNumber, since])) ?? .failure("Keine Antwort vom Rechenkern.")
             let s = await runner.drive(session, s0)
-            guard s.state == "statements" else { parts.append("\(link.name): \(s.message ?? "Abruf fehlgeschlagen")"); continue }
+            guard s.state == "statements" else { parts.append("\(link.name): \(s.message ?? "Abruf fehlgeschlagen")"); failed = true; continue }
             var added = 0
             var balance = false
             for st in s.statements ?? [] {
@@ -284,7 +292,7 @@ enum FintsSync {
         c.lastSync = today
         FintsConnections.upsert(c)
         runner.phase = .idle
-        return parts.isEmpty ? "Keine Konten zum Abrufen verknüpft." : parts.joined(separator: " · ")
+        return (parts.isEmpty ? "Keine Konten zum Abrufen verknüpft." : parts.joined(separator: " · "), !failed && !parts.isEmpty)
     }
 }
 
@@ -297,39 +305,51 @@ struct FintsView: View {
     @State private var runner = FintsRunner()
     @State private var busy: String?
     @State private var message: String?
-    @State private var askPin: FintsConnection?
+    @State private var askPin: (FintsConnection, PinUse)?
     @State private var pin = ""
+    /// Server mode: the server can fetch FinTS (own product registration of the operator).
+    @State private var serverOn = false
+    @State private var remote: [FintsServer.Remote] = []
+
+    enum PinUse { case fetch, upload }
 
     var body: some View {
         List {
             Section {
                 ForEach(connections) { c in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(c.bankName).font(.headline)
-                        Text(c.links.filter { $0.planAccount != nil }.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted)
-                        Text(c.lastSync.map { "zuletzt abgerufen \(Fmt.date($0))" } ?? "noch nie abgerufen").font(.caption).foregroundStyle(Theme.muted)
-                        Button {
-                            if c.savePin, let saved = Keychain.get(c.pinKey) { run(c, pin: saved) } else { askPin = c }
-                        } label: {
-                            HStack { Label("Jetzt abrufen", systemImage: "arrow.clockwise"); if busy == c.id { Spacer(); ProgressView() } }
-                        }
-                        .disabled(busy != nil)
-                    }
-                    .swipeActions {
-                        Button("Entfernen", systemImage: "trash", role: .destructive) {
-                            FintsConnections.remove(c)
-                            reload()
-                        }
-                    }
+                    connectionRow(c)
                 }
                 Button { adding = true } label: { Label("Bank hinzufügen …", systemImage: "plus") }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("finanzbear spricht per FinTS direkt mit deiner Bank – ohne Umweg über einen Dienstleister. Die PIN bleibt auf diesem Gerät (auf Wunsch im Schlüsselbund).")
+                    Text(serverOn
+                         ? "finanzbear spricht per FinTS direkt mit deiner Bank. Die PIN bleibt auf diesem Gerät – außer du stellst eine Verbindung auf Server-Abruf um: dann liegt sie verschlüsselt auf deinem Server, und er ruft stündlich (6–23 Uhr) ab."
+                         : "finanzbear spricht per FinTS direkt mit deiner Bank – ohne Umweg über einen Dienstleister. Die PIN bleibt auf diesem Gerät (auf Wunsch im Schlüsselbund).")
                     if let message { Text(message).foregroundStyle(Theme.pos) }
                 }
             }
             .listRowBackground(Theme.surface)
+            let others = remote.filter { r in !connections.contains { $0.id == r.id } }
+            if !others.isEmpty {
+                Section {
+                    ForEach(others, id: \.id) { r in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(r.bankName).font(.headline)
+                            Text(r.links.compactMap { $0.planAccount == nil ? nil : $0.name }.joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted)
+                            serverStatus(r)
+                            Button { Task { await syncRemote(r.id) } } label: { Label("Jetzt abrufen", systemImage: "arrow.clockwise") }
+                        }
+                        .swipeActions {
+                            Button("Entfernen", systemImage: "trash", role: .destructive) { Task { await removeRemote(r.id) } }
+                        }
+                    }
+                } header: {
+                    Text("Vom Server abgerufen")
+                } footer: {
+                    Text("Auf einem anderen Gerät eingerichtet. Neu einrichten oder ändern geht dort oder per „Bank hinzufügen“.")
+                }
+                .listRowBackground(Theme.surface)
+            }
             if case .idle = runner.phase {} else {
                 Section { FintsRunnerView(runner: runner) }.listRowBackground(Theme.surface)
             }
@@ -339,19 +359,76 @@ struct FintsView: View {
         .pageBackground()
         .navigationTitle("Bankzugang (FinTS)")
         .onAppear(perform: reload)
+        .task { await loadServer() }
+        .refreshable { await loadServer() }
         .sheet(isPresented: $adding, onDismiss: reload) { FintsConnectSheet().formSheet() }
-        .alert("PIN für \(askPin?.bankName ?? "die Bank")", isPresented: Binding(get: { askPin != nil }, set: { if !$0 { askPin = nil } })) {
+        .alert("PIN für \(askPin?.0.bankName ?? "die Bank")", isPresented: Binding(get: { askPin != nil }, set: { if !$0 { askPin = nil } })) {
             SecureField("PIN", text: $pin)
-            Button("Abrufen") {
-                if let c = askPin { run(c, pin: pin) }
+            Button(askPin?.1 == .upload ? "Umstellen" : "Abrufen") {
+                if let (c, use) = askPin {
+                    if use == .upload { Task { await upload(c, pin: pin) } } else { run(c, pin: pin) }
+                }
                 pin = ""
             }
             Button("Abbrechen", role: .cancel) { pin = "" }
+        } message: {
+            if askPin?.1 == .upload { Text("Die PIN wird verschlüsselt auf deinem Server gespeichert, damit er abrufen kann.") }
         }
+    }
+
+    @ViewBuilder
+    private func connectionRow(_ c: FintsConnection) -> some View {
+        let r = remote.first { $0.id == c.id }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(c.bankName).font(.headline)
+            Text(c.links.filter { $0.planAccount != nil }.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted)
+            if c.onServer == true {
+                if let r { serverStatus(r) } else { Text("Server ruft ab").font(.caption).foregroundStyle(Theme.muted) }
+                Button { Task { await syncRemote(c.id) } } label: {
+                    HStack { Label("Jetzt abrufen (Server)", systemImage: "arrow.clockwise"); if busy == c.id { Spacer(); ProgressView() } }
+                }
+                .disabled(busy != nil)
+                Button { Task { await backToDevice(c) } } label: { Label("Zurück auf dieses Gerät", systemImage: "iphone") }
+                    .disabled(busy != nil)
+            } else {
+                Text(c.lastSync.map { "zuletzt abgerufen \(Fmt.date($0))" } ?? "noch nie abgerufen").font(.caption).foregroundStyle(Theme.muted)
+                Button {
+                    if c.savePin, let saved = Keychain.get(c.pinKey) { run(c, pin: saved) } else { askPin = (c, .fetch) }
+                } label: {
+                    HStack { Label("Jetzt abrufen", systemImage: "arrow.clockwise"); if busy == c.id { Spacer(); ProgressView() } }
+                }
+                .disabled(busy != nil)
+                if serverOn {
+                    Button {
+                        if c.savePin, let saved = Keychain.get(c.pinKey) { Task { await upload(c, pin: saved) } } else { askPin = (c, .upload) }
+                    } label: { Label("Auf Server-Abruf umstellen", systemImage: "server.rack") }
+                        .disabled(busy != nil)
+                }
+            }
+        }
+        .swipeActions {
+            Button("Entfernen", systemImage: "trash", role: .destructive) {
+                if c.onServer == true { Task { await FintsServer.remove(model.api, planId: c.planId, id: c.id) } }
+                FintsConnections.remove(c)
+                reload()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func serverStatus(_ r: FintsServer.Remote) -> some View {
+        Text("Server ruft stündlich ab · zuletzt \(KT.ago(r.lastSync))").font(.caption).foregroundStyle(Theme.muted)
+        if let e = r.lastError { Text(e).font(.caption).foregroundStyle(r.needsTan ? Theme.neg : Theme.warn) }
     }
 
     private func reload() {
         connections = FintsConnections.load().filter { $0.planId == model.selectedPlanId }
+    }
+
+    private func loadServer() async {
+        guard !model.local, let planId = model.selectedPlanId else { return }
+        serverOn = await FintsServer.available(model.api)
+        if serverOn { remote = (try? await FintsServer.list(model.api, planId: planId)) ?? [] }
     }
 
     private func run(_ c: FintsConnection, pin: String) {
@@ -364,6 +441,111 @@ struct FintsView: View {
             reload()
         }
     }
+
+    private func upload(_ c: FintsConnection, pin: String) async {
+        busy = c.id
+        defer { busy = nil }
+        do {
+            try await FintsServer.upload(model.api, c, pin: pin)
+            var x = c
+            x.onServer = true
+            FintsConnections.upsert(x)
+            message = "\(c.bankName): Der Server ruft ab jetzt ab – der erste Abruf läuft."
+            reload()
+            try? await Task.sleep(for: .seconds(3))
+            await loadServer()
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func backToDevice(_ c: FintsConnection) async {
+        busy = c.id
+        defer { busy = nil }
+        await FintsServer.remove(model.api, planId: c.planId, id: c.id)
+        var x = c
+        x.onServer = false
+        FintsConnections.upsert(x)
+        message = "\(c.bankName): wieder auf diesem Gerät – die PIN ist vom Server gelöscht."
+        reload()
+        await loadServer()
+    }
+
+    private func syncRemote(_ id: String) async {
+        guard let planId = model.selectedPlanId else { return }
+        busy = id
+        defer { busy = nil }
+        let started = await FintsServer.sync(model.api, planId: planId, id: id)
+        message = started ? "Abruf gestartet – Buchungen kommen gleich per Sync." : "Gerade erst abgerufen – in ein paar Minuten noch einmal."
+        try? await Task.sleep(for: .seconds(4))
+        await loadServer()
+    }
+
+    private func removeRemote(_ id: String) async {
+        guard let planId = model.selectedPlanId else { return }
+        await FintsServer.remove(model.api, planId: planId, id: id)
+        await loadServer()
+    }
+}
+
+/// FinTS fetched by the server (apps/server/src/fints.ts): hand-over, status, removal.
+@MainActor
+enum FintsServer {
+    struct Link: Codable, Hashable, Sendable {
+        let iban: String?
+        let accountNumber: String
+        let name: String
+        let planAccount: String?
+    }
+    struct Remote: Decodable, Hashable, Sendable {
+        let id: String
+        let bankName: String
+        let blz: String
+        let links: [Link]
+        let lastSync: Double?
+        let lastError: String?
+        let needsTan: Bool
+        let mine: Bool
+    }
+
+    static func available(_ api: API) async -> Bool {
+        struct Config: Decodable, Sendable { let fints: Bool? }
+        return ((try? await api.get("/api/bank/config", as: Config.self))?.fints) ?? false
+    }
+
+    static func list(_ api: API, planId: String) async throws -> [Remote] {
+        try await api.get("/api/plans/\(planId)/fints")
+    }
+
+    static func upload(_ api: API, _ c: FintsConnection, pin: String) async throws {
+        let links: [JSON] = c.links.map { l in
+            .object(["iban": l.iban.map { .string($0) } ?? .null, "accountNumber": .string(l.accountNumber), "name": .string(l.name), "planAccount": l.planAccount.map { .string($0) } ?? .null])
+        }
+        let body: JSON = .object([
+            "bankName": .string(c.bankName), "blz": .string(c.blz), "url": .string(c.url), "userId": .string(c.userId),
+            "customerId": c.customerId.map { .string($0) } ?? .null, "pin": .string(pin), "saved": c.saved, "links": .array(links),
+        ])
+        let _: JSON = try await api.send("/api/plans/\(c.planId)/fints/\(c.id)", method: "PUT", body: body)
+    }
+
+    static func sync(_ api: API, planId: String, id: String) async -> Bool {
+        struct Started: Decodable, Sendable { let started: Bool }
+        return ((try? await api.send("/api/plans/\(planId)/fints/\(id)/sync", as: Started.self))?.started) ?? false
+    }
+
+    static func remove(_ api: API, planId: String, id: String) async {
+        let _: JSON? = try? await api.send("/api/plans/\(planId)/fints/\(id)", method: "DELETE")
+    }
+}
+
+/// An Enable Banking connection that FinTS replaces ("Auf FinTS umstellen").
+struct EbReplace {
+    /// Account of the plan.
+    let account: String
+    /// IBAN of the bank account (normalised).
+    let iban: String
+    /// Ends the Enable Banking connection (server or this device).
+    let end: @MainActor () async -> Void
 }
 
 /// New connection: bank data, TAN method / approval, then which bank account goes to which
@@ -373,6 +555,8 @@ struct FintsConnectSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Chosen in "Bank verbinden": BLZ and address are filled in.
     var preset: FintsBank? = nil
+    /// "Auf FinTS umstellen": this Enable Banking connection is ended after the first FinTS fetch.
+    var replaces: EbReplace? = nil
     @State private var blz = ""
     @State private var url = ""
     @State private var userId = ""
@@ -481,7 +665,10 @@ struct FintsConnectSheet: View {
         guard step.state == "ready" else { error = step.message; return }
         let project = model.store?.project
         links = (step.accounts ?? []).filter(\.canFetch).map { a in
-            let byIban = project?.accounts.first { acc in a.iban.map { acc.iban.replacingOccurrences(of: " ", with: "").uppercased() == $0 } ?? false }?.id
+            let norm = a.iban?.replacingOccurrences(of: " ", with: "").uppercased()
+            // Switching from Enable Banking: the same bank account goes to the same plan account.
+            if let r = replaces, let norm, norm == r.iban { return .init(iban: a.iban, accountNumber: a.accountNumber, name: a.name, planAccount: r.account) }
+            let byIban = project?.accounts.first { acc in norm.map { acc.iban.replacingOccurrences(of: " ", with: "").uppercased() == $0 } ?? false }?.id
             return .init(iban: a.iban, accountNumber: a.accountNumber, name: a.name, planAccount: byIban)
         }
         ready = step
@@ -497,8 +684,18 @@ struct FintsConnectSheet: View {
         if savePin { Keychain.set(pin, c.pinKey) }
         _ = try? await Engine.shared.call("fints.close", [session], as: Bool.self)
         // First fetch right away (a new dialog: the bank may want another approval).
-        let summary = await FintsSync.fetch(c, pin: pin, store: store, runner: runner)
-        store.notice(summary)
+        let (summary, ok) = await FintsSync.report(c, pin: pin, store: store, runner: runner)
+        var note = summary
+        if let r = replaces {
+            // Enable Banking ends only when FinTS really delivered (else both stay, nothing lost).
+            if ok && c.links.contains(where: { $0.planAccount == r.account }) {
+                await r.end()
+                note += " · Enable Banking für dieses Konto getrennt."
+            } else {
+                note += " · Enable Banking bleibt aktiv, bis der FinTS-Abruf klappt."
+            }
+        }
+        store.notice(note)
         dismiss()
     }
 }
