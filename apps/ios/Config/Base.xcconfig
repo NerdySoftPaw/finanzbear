@@ -1,6 +1,8 @@
 // Build settings shared by all configurations.
 // FinTS product id from the registration with the Deutsche Kreditwirtschaft
-// (https://www.fints.org/de/hersteller/produktregistrierung). Not in git: put it into
-// Config/Local.xcconfig as `FINTS_PRODUCT_ID = …`. Empty = FinTS is not offered in the app.
-FINTS_PRODUCT_ID =
+// (https://www.fints.org/de/hersteller/produktregistrierung). The DK allows it in our own builds
+// only if it is not openly readable there, so the build carries an obfuscated seed instead of the
+// id. Not in git: run `scripts/fints-seed.sh` and put its output into Config/Local.xcconfig as
+// `FINTS_PRODUCT_SEED = …`. Empty = FinTS is not offered in the app.
+FINTS_PRODUCT_SEED =
 #include? "Local.xcconfig"

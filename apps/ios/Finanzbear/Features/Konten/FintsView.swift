@@ -3,12 +3,27 @@ import SwiftUI
 // Bank access via FinTS (PIN/TAN) straight from the device – TS: packages/client/src/bank/fints.ts
 // in the engine, HTTP through Engine's bridge. Fetched bookings go through the same import as
 // statement files (statement.applyStatement: no duplicates, balance, rules).
-// Only offered when the build carries a FinTS product id (Config/Local.xcconfig).
+// Only offered when the build carries a FinTS product seed (Config/Local.xcconfig).
 
 enum Fints {
-    static var productId: String {
-        (Bundle.main.object(forInfoDictionaryKey: "FinTSProductID") as? String ?? "").trimmingCharacters(in: .whitespaces)
-    }
+    // The DK registration number must not be openly readable in the app, so Info.plist holds it
+    // XOR-masked and hex-encoded (scripts/fints-seed.sh). Obfuscation only, not a secret.
+    private static let mask: [UInt8] = Array("finanzbear/fints/hkvvb".utf8)
+
+    static let productId: String = {
+        let seed = (Bundle.main.object(forInfoDictionaryKey: "FBBankSeed") as? String ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        guard !seed.isEmpty, seed.count % 2 == 0 else { return "" }
+        var bytes: [UInt8] = []
+        var idx = seed.startIndex
+        while idx < seed.endIndex {
+            let next = seed.index(idx, offsetBy: 2)
+            guard let b = UInt8(seed[idx..<next], radix: 16) else { return "" }
+            bytes.append(b ^ mask[bytes.count % mask.count])
+            idx = next
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }()
     static var available: Bool { !productId.isEmpty }
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1" }
 }

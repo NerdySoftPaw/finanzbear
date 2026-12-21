@@ -102,7 +102,7 @@
 			</dict>
 		</dict>
 	</array>
-	<key>FinTSProductID</key>
-	<string>$(FINTS_PRODUCT_ID)</string>
+	<key>FBBankSeed</key>
+	<string>$(FINTS_PRODUCT_SEED)</string>
 </dict>
 </plist>
