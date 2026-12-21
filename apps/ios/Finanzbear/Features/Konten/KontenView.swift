@@ -51,6 +51,7 @@ struct KontenView: View {
             case .receipts: KontenReceiptsView()
             case .bank: KontenBankView(bank: bank)
             case .fints: FintsView()
+            case .ebLocal: EnableBankingLocalView()
             }
         }
         .kontenSheets($sheet, bank: bank, toast: $toast)
@@ -64,6 +65,11 @@ struct KontenView: View {
 
     private func loadBank() async {
         guard let store = model.store, store.scenarioId == nil else { return }
+        // Local mode: the own Enable Banking connections, at most every 6 hours.
+        if model.local {
+            await EbSync.run(store: store, force: false)
+            return
+        }
         await bank.load(api: model.api, planId: store.planId)
     }
 
@@ -104,6 +110,12 @@ struct KontenView: View {
                     if Fints.available {
                         NavigationLink(value: KontenRoute.fints) {
                             KontenNavRow(symbol: "building.columns.circle", tone: .accent, title: "Bankzugang (FinTS)", sub: "Umsätze und Kontostand direkt von deiner Bank")
+                        }
+                    }
+                    if model.local {
+                        NavigationLink(value: KontenRoute.ebLocal) {
+                            KontenNavRow(symbol: "building.columns", tone: .accent, title: "Bankverbindungen (Enable Banking)",
+                                         sub: EnableBankingKey.stored ? "PayPal, Revolut, Volkswagen Bank & Co. abrufen" : "Eigene Enable-Banking-Anwendung hinterlegen")
                         }
                     }
                     if bank.enabled {
@@ -203,7 +215,7 @@ struct KontenView: View {
 
 enum KontenRoute: Hashable {
     case ledger(String?)
-    case open, rules, receipts, bank, fints
+    case open, rules, receipts, bank, fints, ebLocal
 }
 
 enum KontenSheet: Identifiable {

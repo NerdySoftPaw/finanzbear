@@ -15,6 +15,7 @@ import * as csv from "./src/import/csv";
 import * as hints from "./src/import/hints";
 import * as reconcile from "./src/import/reconcile";
 import * as recurring from "./src/import/recurring";
+import * as enablebanking from "./src/bank/enablebanking";
 import * as fints from "./src/bank/fints";
 import * as rules from "./src/import/rules";
 import * as statement from "./src/import/statement";
@@ -37,6 +38,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   hints,
   reconcile,
   recurring,
+  enablebanking,
   fints,
   rules,
   statement,

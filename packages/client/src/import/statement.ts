@@ -11,7 +11,8 @@ import { autoAssignChain } from "./chain";
 import { analyze, transactions, type Transaction } from "./csv";
 import type { Account, Booking, BookingSource, Project } from "../types";
 
-export type StatementFormat = "camt" | "mt940" | "csv";
+/** "eb": fetched on the device via Enable Banking (BYOK, local mode). */
+export type StatementFormat = "camt" | "mt940" | "csv" | "eb";
 
 export interface ParsedStatement {
   format: StatementFormat;

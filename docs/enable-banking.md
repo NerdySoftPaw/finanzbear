@@ -58,6 +58,12 @@ später in finanzbear nicht heraus.
 4. **Prüfen & speichern**: finanzbear macht einen Testabruf bei Enable Banking. Erst wenn der
    klappt, wird der Schlüssel verschlüsselt gespeichert. Angezeigt wird er danach nie wieder.
 
+**Ohne Server (lokaler Modus der iOS-/macOS-App):** Hier hinterlegst du die Anwendung unter
+*Konten → Bankverbindungen (Enable Banking)*. Der Schlüssel bleibt im Schlüsselbund des
+Geräts, und die App spricht direkt mit Enable Banking. Als Redirect-URL braucht die Anwendung
+dafür `https://finanzbear.de/bank/return`. Abgerufen wird beim Öffnen der App, höchstens alle
+6 Stunden, oder sofort mit „Jetzt abrufen“.
+
 ## 5. Konto verbinden
 
 In finanzbear das Konto öffnen → *Bankverbindung* → *Mit Bank verbinden* → Land und Bank

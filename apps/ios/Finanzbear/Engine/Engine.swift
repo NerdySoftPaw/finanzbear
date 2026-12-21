@@ -105,10 +105,22 @@ final class Engine: @unchecked Sendable {
             for (k, v) in h { req.setValue(v, forHTTPHeaderField: k) }
         }
         if !body.isEmpty { req.httpBody = Data(body.utf8) }
+        // Enable Banking (local mode, BYOK): signed here with the key from the keychain.
+        let eb = u.host == EnableBankingKey.host
+        if eb {
+            guard let token = EnableBankingKey.jwt() else { return answer(0, "", "Kein Enable-Banking-Schlüssel hinterlegt.") }
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         http.dataTask(with: req) { data, res, error in
             if let error { return answer(0, "", error.localizedDescription) }
-            let status = (res as? HTTPURLResponse)?.statusCode ?? 0
-            answer(status, String(data: data ?? Data(), encoding: .isoLatin1) ?? "", nil)
+            let http = res as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            let d = data ?? Data()
+            // JSON (Enable Banking) is UTF-8; FinTS answers stay Latin-1 (ISO 8859-1) as before.
+            let type = http?.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+            let utf8 = eb || type.contains("charset=utf-8") || type.contains("json")
+            let text = utf8 ? (String(data: d, encoding: .utf8) ?? String(data: d, encoding: .isoLatin1)) : String(data: d, encoding: .isoLatin1)
+            answer(status, text ?? "", nil)
         }.resume()
     }
 
