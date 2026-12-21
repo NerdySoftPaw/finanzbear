@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { JOINT, type DocRef, type Entry, type Project, type Summary } from "../types";
-import { formatAmount, money, newId, ownerOptions, parseAmount, todayIso } from "../util";
+import { fmtDate, formatAmount, money, newId, ownerOptions, parseAmount, todayIso } from "../util";
 import { budgetHint } from "./Budgets";
 import { OwnerSelect } from "./Fields";
+import { t } from "../i18n";
 
 export interface QuickAddPrefill {
   amount?: number;
@@ -38,6 +39,7 @@ export function clearQuickAddParams() {
   if (new URLSearchParams(window.location.search).has("add")) window.history.replaceState(null, "", window.location.pathname);
 }
 
+// Chip suggestions are stored as categories (data), so they stay German.
 const INCOME_CHIPS = ["Bonus", "Erstattung", "Verkauf", "Geschenk", "Zinsen"];
 
 /** Big, fast form for a one-off expense or income: amount → category → done. */
@@ -88,7 +90,7 @@ export function QuickAdd({
     if (amount <= 0) return;
     onAdd({
       id: newId(),
-      name: name.trim() || category || (isCost ? "Ausgabe" : "Einnahme"),
+      name: name.trim() || category || (isCost ? t("w.entries.quick.defaultCost") : t("w.entries.quick.defaultIncome")),
       amount: Math.round(amount * 100) / 100,
       interval: "once",
       startDate: prefill.date ?? todayIso(),
@@ -111,11 +113,11 @@ export function QuickAdd({
         }}
       >
         <div className="sheet-handle" />
-        <h2>{isCost ? "Ausgabe erfassen" : "Einnahme erfassen"}</h2>
+        <h2>{isCost ? t("w.entries.quick.titleCost") : t("w.entries.quick.titleIncome")}</h2>
         {prefill.hint && <p className="hint">{prefill.hint}</p>}
         {docCount > 0 && (
           <p className="muted small">
-            📎 Beleg in Paperless verknüpft{prefill.date && prefill.date !== todayIso() ? ` · vom ${prefill.date.split("-").reverse().join(".")}` : ""}
+            📎 {prefill.date && prefill.date !== todayIso() ? t("w.entries.quick.receiptLinkedFrom", { date: fmtDate(prefill.date) }) : t("w.entries.quick.receiptLinked")}
           </p>
         )}
         <div className="quick-amount">
@@ -132,11 +134,11 @@ export function QuickAdd({
         {hint && <p className="hint">{hint}</p>}
         <div className="form-row">
           <label className="field">
-            <span>Wofür (optional)</span>
-            <input value={name} placeholder={category || (isCost ? "z. B. Wochenmarkt" : "z. B. Steuererstattung")} onChange={(e) => setName(e.target.value)} />
+            <span>{t("w.entries.quick.what")}</span>
+            <input value={name} placeholder={category || (isCost ? t("w.entries.quick.whatPhCost") : t("w.entries.quick.whatPhIncome"))} onChange={(e) => setName(e.target.value)} />
           </label>
           <label className="field">
-            <span>Wer</span>
+            <span>{t("w.entries.quick.who")}</span>
             <OwnerSelect
               value={owner}
               options={ownerOptions(project)}
@@ -149,10 +151,10 @@ export function QuickAdd({
         </div>
         <div className="actions sheet-actions">
           <button type="button" onClick={onClose}>
-            Abbrechen
+            {t("w.entries.dialog.cancel")}
           </button>
           <button className="primary" type="submit" disabled={amount <= 0}>
-            {amount > 0 ? `${money(amount)} speichern` : "Speichern"}
+            {amount > 0 ? t("w.entries.quick.saveAmount", { amount: money(amount) }) : t("w.entries.dialog.save")}
           </button>
         </div>
       </form>

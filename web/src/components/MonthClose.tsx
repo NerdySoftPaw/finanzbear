@@ -5,14 +5,15 @@ import { drifts as computeDrifts, expectedPayments, monthHealth } from "../core"
 import { assign, dismiss } from "../import/assign";
 import { addRules, hasRule, ruleFor } from "../import/rules";
 import type { Expected, MonthHealth, Project } from "../types";
-import { addDays, fmtDate, money, MONTHS_LONG } from "../util";
+import { addDays, fmtDate, money, monthsLong } from "../util";
+import { t } from "../i18n";
 import { Mascot } from "./Mascot";
 import { accountName as accountLabel } from "../util";
 import { BulkAssign } from "./BulkAssign";
 
 type Step = "open" | "amounts" | "missing";
 
-const monthName = (m: string) => `${MONTHS_LONG[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+const monthName = (m: string) => `${monthsLong()[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
 const key = (e: Expected) => `${e.kind}:${e.entity}:${e.due}`;
 
 /** Previous month as "YYYY-MM". */
@@ -42,10 +43,10 @@ export function HealthCard({
   return (
     <div className="card health-card">
       <div className="card-head">
-        <h3>Plan-Gesundheit {monthName(month)}</h3>
+        <h3>{t("w.planning.close.healthMonth", { month: monthName(month) })}</h3>
         {onReport && (
           <button type="button" className="link small" onClick={onReport}>
-            Monatsbericht
+            {t("w.planning.report.title")}
           </button>
         )}
       </div>
@@ -53,48 +54,48 @@ export function HealthCard({
         <div>
           <strong className="stat-value">{Math.round(h.ratio * 100)} %</strong>
           <div className="muted small">
-            der Buchungen zugeordnet ({h.assigned} von {h.bookings})
+            {t("w.planning.close.assignedOf", { assigned: h.assigned, total: h.bookings })}
           </div>
         </div>
         {h.done ? (
           <div className="mascot-row">
             <Mascot pose="celebrate" size={48} />
-            <span>Alles erledigt</span>
+            <span>{t("w.planning.close.allDone")}</span>
           </div>
         ) : (
           <ul className="small rec-list">
-            {h.open.length > 0 && <li>{h.open.length} Buchung{h.open.length === 1 ? "" : "en"} offen</li>}
-            {h.deviations.length > 0 && <li>{h.deviations.length} Betr{h.deviations.length === 1 ? "ag weicht" : "äge weichen"} vom Plan ab</li>}
-            {h.missing.length > 0 && <li>{h.missing.length} Zahlung{h.missing.length === 1 ? " fehlt" : "en fehlen"}</li>}
+            {h.open.length > 0 && <li>{t("w.planning.close.openBookings", { count: h.open.length })}</li>}
+            {h.deviations.length > 0 && <li>{t("w.planning.close.deviations", { count: h.deviations.length })}</li>}
+            {h.missing.length > 0 && <li>{t("w.planning.close.missingPayments", { count: h.missing.length })}</li>}
           </ul>
         )}
       </div>
       {!h.done && (
         <div className="row-buttons">
           <button className="primary" onClick={onClose}>
-            {monthName(month)} abschließen ({open})
+            {t("w.planning.close.closeN", { month: monthName(month), n: open })}
           </button>
-          {h.open.length > 3 && <button onClick={() => setBulk(true)}>Nach Empfänger zuordnen</button>}
+          {h.open.length > 3 && <button onClick={() => setBulk(true)}>{t("w.planning.close.bulk")}</button>}
         </div>
       )}
       {bulk && <BulkAssign project={project} onChange={onChange} onClose={() => setBulk(false)} />}
       {drift.length > 0 && (
         <div className="drift-list">
-          <h4 className="form-h">Seit Monaten anders gebucht als geplant</h4>
+          <h4 className="form-h">{t("w.planning.close.driftTitle")}</h4>
           <ul className="close-list">
             {drift.map((d) => (
               <li key={`${d.kind}:${d.entity}`}>
                 <div>
-                  <strong>{d.name}</strong>: Ø {money(d.average)} statt {money(d.planned)}
+                  <strong>{d.name}</strong>: {t("w.planning.close.driftAvg", { average: money(d.average), planned: money(d.planned) })}
                   <div className={`small ${d.perYear > 0 === (d.kind === "cost") ? "warn-text" : "muted"}`}>
                     {d.kind === "cost"
                       ? d.perYear > 0
-                        ? `≈ ${money(d.perYear)} im Jahr mehr – bei Abschlägen droht sonst eine Nachzahlung`
-                        : `≈ ${money(-d.perYear)} im Jahr weniger als geplant`
+                        ? t("w.planning.close.driftCostMore", { amount: money(d.perYear) })
+                        : t("w.planning.close.driftCostLess", { amount: money(-d.perYear) })
                       : d.perYear > 0
-                        ? `≈ ${money(d.perYear)} im Jahr mehr Einnahmen`
-                        : `≈ ${money(-d.perYear)} im Jahr weniger Einnahmen`}{" "}
-                    · {d.bookings} Buchungen
+                        ? t("w.planning.close.driftIncomeMore", { amount: money(d.perYear) })
+                        : t("w.planning.close.driftIncomeLess", { amount: money(-d.perYear) })}{" "}
+                    · {t("w.planning.year.bookings", { count: d.bookings })}
                   </div>
                 </div>
                 <div className="row-buttons">
@@ -106,10 +107,10 @@ export function HealthCard({
                       onChange({ ...project, [list]: project[list].map((x) => (x.id === d.entity ? { ...x, amount: d.average } : x)) });
                     }}
                   >
-                    Plan auf {money(d.average)}
+                    {t("w.planning.close.setPlan", { amount: money(d.average) })}
                   </button>
                   <button type="button" className="small" onClick={() => onChange(dismiss(project, d.owner, `drift:${d.kind}:${d.entity}`))}>
-                    Ausblenden
+                    {t("w.planning.close.hide")}
                   </button>
                 </div>
               </li>
@@ -126,9 +127,9 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
   const first: Step = h.open.length ? "open" : h.deviations.length ? "amounts" : "missing";
   const [step, setStep] = useState<Step>(first);
   const steps: { id: Step; label: string; n: number }[] = [
-    { id: "open", label: "Offene Buchungen", n: h.open.length },
-    { id: "amounts", label: "Beträge", n: h.deviations.length },
-    { id: "missing", label: "Fehlende Zahlungen", n: h.missing.length },
+    { id: "open", label: t("w.planning.close.stepOpen"), n: h.open.length },
+    { id: "amounts", label: t("w.planning.close.stepAmounts"), n: h.deviations.length },
+    { id: "missing", label: t("w.planning.close.stepMissing"), n: h.missing.length },
   ];
   const accountName = (id: string) => accountLabel(project, id);
 
@@ -136,12 +137,12 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal sheet month-close" onMouseDown={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
-        <h2>{monthName(month)} abschließen</h2>
+        <h2>{t("w.planning.close.title", { month: monthName(month) })}</h2>
         {h.done ? (
           <div className="mascot-row">
             <Mascot pose="celebrate" size={64} />
             <p>
-              <strong>{monthName(month)} ist abgeschlossen.</strong> {h.bookings} Buchungen, alle zugeordnet oder erledigt.
+              <strong>{t("w.planning.close.closed", { month: monthName(month) })}</strong> {t("w.planning.close.closedText", { count: h.bookings })}
             </p>
           </div>
         ) : (
@@ -149,9 +150,10 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
             <div className="close-head">
               <HealthRing ratio={h.ratio} />
               <div className="grow">
-                <strong>Plan-Gesundheit</strong>
+                <strong>{t("w.planning.close.health")}</strong>
                 <span className="muted small">
-                  {h.assigned} von {h.bookings} Buchungen zugeordnet · {h.open.length + h.deviations.length + h.missing.length} Punkte offen
+                  {t("w.planning.close.assignedSummary", { assigned: h.assigned, count: h.bookings })} ·{" "}
+                  {t("w.planning.close.pointsOpen", { count: h.open.length + h.deviations.length + h.missing.length })}
                 </span>
               </div>
             </div>
@@ -165,13 +167,13 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
             {step === "open" && <OpenStep project={project} h={h} accountName={accountName} onChange={onChange} />}
             {step === "amounts" && (
               <ul className="close-list">
-                {h.deviations.length === 0 && <li className="muted">Alle Beträge passen zum Plan.</li>}
+                {h.deviations.length === 0 && <li className="muted">{t("w.planning.close.amountsOk")}</li>}
                 {h.deviations.map(({ expected: e, booked }) => (
                   <li key={key(e)}>
                     <div>
                       <strong>{e.name}</strong> · {fmtDate(e.date)}
                       <div className="small">
-                        gebucht {money(booked)} statt geplant {money(e.amount)}
+                        {t("w.planning.close.bookedInstead", { booked: money(booked), planned: money(e.amount) })}
                       </div>
                     </div>
                     <div className="row-buttons">
@@ -184,11 +186,11 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
                             onChange({ ...project, [list]: project[list].map((x) => (x.id === e.entity ? { ...x, amount: booked } : x)) });
                           }}
                         >
-                          Plan auf {money(booked)}
+                          {t("w.planning.close.setPlan", { amount: money(booked) })}
                         </button>
                       )}
                       <button type="button" className="small" onClick={() => onChange(dismiss(project, e.account, `dev:${key(e)}`))}>
-                        Einmalig, passt so
+                        {t("w.planning.close.onceOk")}
                       </button>
                     </div>
                   </li>
@@ -198,10 +200,10 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
             {step === "missing" && (
               <>
                 <p className="muted small">
-                  Laut Kontoauszug nicht abgebucht. Wurde es von einem anderen Konto bezahlt, ordne die Buchung unter „Offene Buchungen“ zu.
+                  {t("w.planning.close.missingHint")}
                 </p>
                 <ul className="close-list">
-                  {h.missing.length === 0 && <li className="muted">Keine fehlenden Zahlungen.</li>}
+                  {h.missing.length === 0 && <li className="muted">{t("w.planning.close.noMissing")}</li>}
                   {h.missing.map((e) => (
                     <li key={key(e)}>
                       <div>
@@ -210,7 +212,7 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
                       </div>
                       <div className="row-buttons">
                         <button type="button" className="small" onClick={() => onChange(dismiss(project, e.account, `skip:${key(e)}`))}>
-                          Entfällt diesen Monat
+                          {t("w.planning.close.skip")}
                         </button>
                         {e.kind !== "debt" && !e.entity.startsWith("fuel:") && (
                           <button
@@ -222,7 +224,7 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
                               onChange({ ...project, [list]: project[list].map((x) => (x.id === e.entity ? { ...x, endDate: end } : x)) });
                             }}
                           >
-                            Eintrag beenden
+                            {t("w.planning.close.endEntry")}
                           </button>
                         )}
                       </div>
@@ -236,7 +238,7 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
         <div className="actions">
           <span />
           <button className="primary" onClick={onClose}>
-            {h.done ? "Fertig" : "Später weiter"}
+            {h.done ? t("w.planning.close.done") : t("w.planning.close.later")}
           </button>
         </div>
       </div>
@@ -247,7 +249,7 @@ export function MonthClose({ project, month, onChange, onClose }: { project: Pro
 function OpenStep({ project, h, accountName, onChange }: { project: Project; h: MonthHealth; accountName: (id: string) => string; onChange: (p: Project) => void }) {
   const [choice, setChoice] = useState<Record<string, string>>({});
   const [always, setAlways] = useState<Record<string, boolean>>({});
-  if (h.open.length === 0) return <p className="muted">Keine offenen Buchungen.</p>;
+  if (h.open.length === 0) return <p className="muted">{t("w.planning.close.noOpen")}</p>;
   const options = (b: MonthHealth["open"][number]) =>
     expectedPayments(project, addDays(b.date, -20), addDays(b.date, 20))
       .filter((e) => (e.kind === "income") === b.amount > 0)
@@ -281,8 +283,8 @@ function OpenStep({ project, h, accountName, onChange }: { project: Project; h: 
             </div>
             <div className="close-assign">
               <select value={c} onChange={(e) => setChoice({ ...choice, [b.id]: e.target.value })}>
-                <option value="">– Planeintrag wählen –</option>
-                <option value="none">gehört zu nichts im Plan</option>
+                <option value="">{t("w.planning.close.chooseEntry")}</option>
+                <option value="none">{t("w.planning.close.noEntry")}</option>
                 {options(b).map((e) => (
                   <option key={key(e)} value={key(e)}>
                     {fmtDate(e.date)} · {e.name} · {money(e.amount)}
@@ -291,11 +293,11 @@ function OpenStep({ project, h, accountName, onChange }: { project: Project; h: 
               </select>
               {rule && !hasRule(project, rule) && (
                 <label className="inline-check small">
-                  <input type="checkbox" checked={!!always[b.id]} onChange={(e) => setAlways({ ...always, [b.id]: e.target.checked })} /> künftig immer so
+                  <input type="checkbox" checked={!!always[b.id]} onChange={(e) => setAlways({ ...always, [b.id]: e.target.checked })} /> {t("w.planning.close.always")}
                 </label>
               )}
               <button type="button" className="small" disabled={!c} onClick={() => save(b.id)}>
-                Übernehmen
+                {t("w.planning.apply")}
               </button>
             </div>
           </li>
@@ -311,7 +313,7 @@ export function HealthRing({ ratio, size = 64 }: { ratio: number; size?: number 
   const c = 2 * Math.PI * r;
   const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
   return (
-    <svg className="health-ring" width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={`${pct} Prozent zugeordnet`}>
+    <svg className="health-ring" width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={t("w.planning.close.ringLabel", { pct })}>
       <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="7" />
       <circle
         cx="32"

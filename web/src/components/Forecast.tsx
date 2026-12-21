@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { coreReady, projection as computeProjection } from "../core";
 import type { Project, Projection, ProjectionMonth } from "../types";
-import { fmtDate, MONTHS, MONTHS_LONG, money, formatLocale } from "../util";
+import { fmtDate, months as monthNames, monthsLong, money, formatLocale } from "../util";
+import { t } from "../i18n";
 import { forecastStats } from "../planning";
 
 const HORIZONS = [12, 24, 36, 60];
@@ -26,10 +27,10 @@ function ticks(min: number, max: number, count = 4): number[] {
 }
 
 const short = (v: number) =>
-  Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} T€` : `${Math.round(v)} €`;
+  Math.abs(v) >= 1000 ? t("w.planning.forecast.thousands", { n: (v / 1000).toLocaleString(formatLocale(), { maximumFractionDigits: 1 }) }) : `${Math.round(v)} €`;
 const monthLabel = (m: string) => {
   const [y, mm] = m.split("-").map(Number);
-  return `${MONTHS_LONG[mm - 1]} ${y}`;
+  return `${monthsLong()[mm - 1]} ${y}`;
 };
 const signed = (v: number) => `${v > 0 ? "+" : ""}${money(v)}`;
 
@@ -55,9 +56,9 @@ export function MonthChart({
   const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
   const same = series.length > 1 && series[0].values.every((v, i) => Math.abs((v ?? 0) - (series[1].values[i] ?? 0)) < 0.5);
   if (all.length === 0) return null;
-  const t = ticks(Math.min(0, ...all), Math.max(0, ...all));
-  const lo = t[0];
-  const hi = t[t.length - 1];
+  const tk = ticks(Math.min(0, ...all), Math.max(0, ...all));
+  const lo = tk[0];
+  const hi = tk[tk.length - 1];
   const n = months.length;
   const x = (i: number) => PAD.left + (n === 1 ? innerW / 2 : (i / (n - 1)) * innerW);
   const y = (v: number) => PAD.top + innerH - ((v - lo) / (hi - lo || 1)) * innerH;
@@ -77,7 +78,7 @@ export function MonthChart({
           ))}
         </div>
       )}
-      {same && <p className="muted small">Im Planspiel genauso wie in der echten Planung.</p>}
+      {same && <p className="muted small">{t("w.planning.forecast.same")}</p>}
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
@@ -89,7 +90,7 @@ export function MonthChart({
           setHover(Math.max(0, Math.min(last, Math.round(((px - PAD.left) / innerW) * last))));
         }}
       >
-        {t.map((v) => (
+        {tk.map((v) => (
           <g key={v}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} className={v === 0 ? "axis-zero" : "grid"} />
             <text x={PAD.left - 8} y={y(v) + 4} className="tick" textAnchor="end">
@@ -100,7 +101,7 @@ export function MonthChart({
         {months.map((m, i) =>
           i % every === 0 ? (
             <text key={m} x={x(i)} y={H - 8} className="tick" textAnchor="middle">
-              {MONTHS[Number(m.slice(5)) - 1]}
+              {monthNames()[Number(m.slice(5)) - 1]}
               {Number(m.slice(5)) === 1 || i === 0 ? ` ${m.slice(2, 4)}` : ""}
             </text>
           ) : null,
@@ -164,8 +165,8 @@ export function Forecast({
   const [compareWith, setCompareWith] = useState("real");
   const other = others.find((o) => o.id === compareWith);
   const reference = real ? (other?.project ?? real) : null;
-  const baseName = other ? `Planspiel „${other.name}“` : "Echte Planung";
-  const baseShort = other ? `„${other.name}“` : "echt";
+  const baseName = other ? t("w.planning.forecast.scenarioNamed", { name: other.name }) : t("w.planning.forecast.realPlan");
+  const baseShort = other ? t("w.planning.forecast.quoted", { name: other.name }) : t("w.planning.forecast.real");
   const [months, setMonths] = useState<number>(() => {
     try {
       const v = Number(localStorage.getItem(HORIZON_KEY));
@@ -190,7 +191,7 @@ export function Forecast({
 
   const plan: Projection | null = useMemo(() => (ready ? computeProjection(project, months) : null), [ready, project, months]);
   const base: Projection | null = useMemo(() => (ready && reference ? computeProjection(reference, months) : null), [ready, reference, months]);
-  if (!plan) return <div className="empty">Berechne Vorhersage …</div>;
+  if (!plan) return <div className="empty">{t("w.planning.forecast.calculating")}</div>;
 
   const labels = plan.months.map((m) => m.month);
   const compare = !!base;
@@ -198,9 +199,9 @@ export function Forecast({
     compare
       ? [
           { label: baseName, cls: "series-1", values: base!.months.map(f) },
-          { label: `Planspiel${scenarioName ? ` „${scenarioName}“` : ""}`, cls: "series-2", values: plan.months.map(f) },
+          { label: scenarioName ? t("w.planning.forecast.scenarioNamed", { name: scenarioName }) : t("w.planning.forecast.scenario"), cls: "series-2", values: plan.months.map(f) },
         ]
-      : [{ label: "Planung", cls: "series-1", values: plan.months.map(f) }];
+      : [{ label: t("w.planning.forecast.plan"), cls: "series-1", values: plan.months.map(f) }];
 
   const stats = forecastStats(plan, base);
   const { restAvg, restDelta, freeDelta, interestDelta, balanceDelta, firstNegative, hasBalance, hasDebt, hasSavings } = stats;
@@ -212,22 +213,22 @@ export function Forecast({
     plan.months[i].persons.map((p) => (
       <span key={p.id} className="muted">
         {p.name}: {money(p.rest)}
-        {base ? ` (${baseShort} ${money(base.months[i].persons.find((q) => q.id === p.id)?.rest ?? 0)})` : ""}
+        {base ? ` ${t("w.planning.forecast.baseValue", { base: baseShort, amount: money(base.months[i].persons.find((q) => q.id === p.id)?.rest ?? 0) })}` : ""}
       </span>
     ));
 
   return (
     <div className="overview forecast">
       <div className="toolbar-row">
-        {compare && <h2 className="forecast-title">Planspiel gegen {other ? baseShort : "echte Planung"}</h2>}
+        {compare && <h2 className="forecast-title">{other ? t("w.planning.forecast.vsOther", { base: baseShort }) : t("w.planning.forecast.vsReal")}</h2>}
         {real && others.length > 0 && (
           <label className="inline-check small">
-            Vergleichen mit{" "}
+            {t("w.planning.forecast.compareWith")}{" "}
             <select value={compareWith} onChange={(e) => setCompareWith(e.target.value)}>
-              <option value="real">echter Planung</option>
+              <option value="real">{t("w.planning.forecast.compareReal")}</option>
               {others.map((o) => (
                 <option key={o.id} value={o.id}>
-                  Planspiel „{o.name}“
+                  {t("w.planning.forecast.scenarioNamed", { name: o.name })}
                 </option>
               ))}
             </select>
@@ -236,64 +237,72 @@ export function Forecast({
         <div className="segmented horizon">
           {HORIZONS.map((h) => (
             <button key={h} className={months === h ? "active" : ""} onClick={() => choose(h)}>
-              {h} Monate
+              {t("w.planning.forecast.months", { count: h })}
             </button>
           ))}
         </div>
-        <button className="link" onClick={() => setTable((t) => !t)}>
-          {table ? "Diagramme" : "Als Tabelle"}
+        <button className="link" onClick={() => setTable((v) => !v)}>
+          {table ? t("w.planning.forecast.charts") : t("w.planning.forecast.asTable")}
         </button>
       </div>
 
       {!compare && (
         <p className="muted small">
-          Tipp: Über „Planspiel“ oben kannst du Raten, Sondertilgungen oder neue Kosten ausprobieren und hier mit der echten Planung vergleichen.
+          {t("w.planning.forecast.tip")}
         </p>
       )}
       {compare && firstDiff >= 0 && base && (
         <p className="chart-note">
-          Ab {monthLabel(plan.months[firstDiff].month)} bleiben im Planspiel{" "}
-          <strong>{signed(plan.months[firstDiff].rest - base.months[firstDiff].rest)}</strong> pro Monat
-          {plan.months[firstDiff].rest - base.months[firstDiff].rest >= 0 ? " mehr" : ""} übrig als {other ? `im Planspiel ${baseShort}` : "in der echten Planung"}.
+          {(() => {
+            const diff = plan.months[firstDiff].rest - base.months[firstDiff].rest;
+            const key = `w.planning.forecast.firstDiff${diff >= 0 ? "More" : "Less"}${other ? "Other" : "Real"}`;
+            const [before, after] = t(key, { month: monthLabel(plan.months[firstDiff].month), amount: "\u0001", base: baseShort }).split("\u0001");
+            return (
+              <>
+                {before}
+                <strong>{signed(diff)}</strong>
+                {after}
+              </>
+            );
+          })()}
         </p>
       )}
 
       <div className="cards stat-row">
         <Tile
-          label={`Ø Rest pro Monat (${months} Monate)`}
+          label={t("w.planning.forecast.restAvg", { count: months })}
           value={money(restAvg)}
-          delta={restDelta !== null && Math.abs(restDelta) >= 0.5 ? `${signed(restDelta)} gegenüber ${baseShort}` : null}
+          delta={restDelta !== null && Math.abs(restDelta) >= 0.5 ? t("w.planning.forecast.vs", { delta: signed(restDelta), base: baseShort }) : null}
           good={restDelta === null ? null : restDelta > 0}
         />
         <Tile
-          label="Schuldenfrei am"
-          value={plan.debtFreeOn ? fmtDate(plan.debtFreeOn) : hasDebt ? "nach dem Zeitraum" : "keine Schulden"}
-          delta={freeDelta ? `${Math.abs(freeDelta)} Monate ${freeDelta > 0 ? "früher" : "später"}` : null}
+          label={t("w.planning.forecast.debtFreeOn")}
+          value={plan.debtFreeOn ? fmtDate(plan.debtFreeOn) : hasDebt ? t("w.planning.forecast.afterPeriod") : t("w.planning.forecast.noDebt")}
+          delta={freeDelta ? t(freeDelta > 0 ? "w.planning.forecast.monthsEarlier" : "w.planning.forecast.monthsLater", { count: Math.abs(freeDelta) }) : null}
           good={freeDelta ? freeDelta > 0 : null}
         />
         <Tile
-          label="Noch zu zahlende Zinsen"
+          label={t("w.planning.forecast.interestLeft")}
           value={money(plan.remainingInterest)}
-          delta={interestDelta !== null && Math.abs(interestDelta) >= 0.5 ? `${money(Math.abs(interestDelta))} ${interestDelta > 0 ? "gespart" : "mehr"}` : null}
+          delta={interestDelta !== null && Math.abs(interestDelta) >= 0.5 ? t(interestDelta > 0 ? "w.planning.forecast.saved" : "w.planning.forecast.more", { amount: money(Math.abs(interestDelta)) }) : null}
           good={interestDelta === null ? null : interestDelta > 0}
         />
         {hasBalance && lastPlan.accountBalance !== null && (
           <Tile
-            label={`Kontostand ${monthLabel(lastPlan.month)}`}
+            label={t("w.planning.forecast.balanceAt", { month: monthLabel(lastPlan.month) })}
             value={money(lastPlan.accountBalance)}
-            delta={balanceDelta !== null && Math.abs(balanceDelta) >= 0.5 ? `${signed(balanceDelta)} gegenüber ${baseShort}` : null}
+            delta={balanceDelta !== null && Math.abs(balanceDelta) >= 0.5 ? t("w.planning.forecast.vs", { delta: signed(balanceDelta), base: baseShort }) : null}
             good={balanceDelta === null ? null : balanceDelta > 0}
           />
         )}
         {lastPlan.reserveBalance !== null && (
-          <Tile label={`Tagesgeld & Depot ${monthLabel(lastPlan.month)}`} value={money(lastPlan.reserveBalance)} delta="nicht im Kontostand enthalten" />
+          <Tile label={t("w.planning.forecast.reserveAt", { month: monthLabel(lastPlan.month) })} value={money(lastPlan.reserveBalance)} delta={t("w.planning.forecast.notInBalance")} />
         )}
       </div>
 
       {firstNegative && (
         <div className="warnings">
-          Im {monthLabel(firstNegative.month)} fehlen {money(-firstNegative.rest)}
-          {compare ? " im Planspiel" : ""}.
+          {t(compare ? "w.planning.forecast.shortScenario" : "w.planning.forecast.short", { month: monthLabel(firstNegative.month), amount: money(-firstNegative.rest) })}
         </div>
       )}
 
@@ -302,12 +311,12 @@ export function Forecast({
           <table className="forecast-table">
             <thead>
               <tr>
-                <th>Monat</th>
-                <th className="num">Rest</th>
-                {compare && <th className="num">Rest {baseShort}</th>}
-                {hasBalance && <th className="num">Kontostand</th>}
-                {hasDebt && <th className="num">Restschuld</th>}
-                {hasSavings && <th className="num">Erspartes</th>}
+                <th>{t("w.planning.forecast.month")}</th>
+                <th className="num">{t("w.planning.forecast.rest")}</th>
+                {compare && <th className="num">{t("w.planning.forecast.restBase", { base: baseShort })}</th>}
+                {hasBalance && <th className="num">{t("w.planning.forecast.balance")}</th>}
+                {hasDebt && <th className="num">{t("w.planning.forecast.debt")}</th>}
+                {hasSavings && <th className="num">{t("w.planning.forecast.saved2")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -327,29 +336,29 @@ export function Forecast({
       ) : (
         <div className="cards forecast-charts">
           <div className="card">
-            <h3>Rest pro Monat</h3>
-            <p className="muted small">Einnahmen minus Kosten, Raten und Sparen im ganzen Haushalt</p>
-            <MonthChart months={labels} series={two((m) => m.rest)} title="Rest pro Monat" detail={persons} />
+            <h3>{t("w.planning.forecast.restPerMonth")}</h3>
+            <p className="muted small">{t("w.planning.forecast.restHint")}</p>
+            <MonthChart months={labels} series={two((m) => m.rest)} title={t("w.planning.forecast.restPerMonth")} detail={persons} />
           </div>
           {hasBalance && (
             <div className="card">
-              <h3>Kontostand</h3>
-              <p className="muted small">Erwarteter Stand aller Konten mit bekanntem Kontostand am Monatsende, laut Plan und üblicher Abweichung vom Plan</p>
-              <MonthChart months={labels} series={two((m) => m.accountBalance)} title="Kontostand-Verlauf" />
+              <h3>{t("w.planning.forecast.balance")}</h3>
+              <p className="muted small">{t("w.planning.forecast.balanceHint")}</p>
+              <MonthChart months={labels} series={two((m) => m.accountBalance)} title={t("w.planning.forecast.balanceChart")} />
             </div>
           )}
           {hasDebt && (
             <div className="card">
-              <h3>Restschuld</h3>
-              <p className="muted small">Offene Tilgung aller Kredite und Ratenzahlungen am Monatsende</p>
-              <MonthChart months={labels} series={two((m) => m.debtRemaining)} title="Restschuld" />
+              <h3>{t("w.planning.forecast.debt")}</h3>
+              <p className="muted small">{t("w.planning.forecast.debtHint")}</p>
+              <MonthChart months={labels} series={two((m) => m.debtRemaining)} title={t("w.planning.forecast.debt")} />
             </div>
           )}
           {hasSavings && (
           <div className="card">
-            <h3>Erspartes</h3>
-            <p className="muted small">Guthaben aller Sparkonten am Monatsende</p>
-            <MonthChart months={labels} series={two((m) => m.savingsBalance)} title="Sparguthaben" />
+            <h3>{t("w.planning.forecast.saved2")}</h3>
+            <p className="muted small">{t("w.planning.forecast.savingsHint")}</p>
+            <MonthChart months={labels} series={two((m) => m.savingsBalance)} title={t("w.planning.savingsBalance")} />
           </div>
           )}
         </div>
@@ -357,16 +366,16 @@ export function Forecast({
 
       {plan.debts.length > 0 && (
         <div className="card table-wrap">
-          <h3>Kredite & Raten</h3>
+          <h3>{t("w.planning.forecast.loans")}</h3>
           <table className="forecast-table">
             <thead>
               <tr>
-                <th>Kredit</th>
-                <th className="num">Rate</th>
-                <th className="num">Restschuld</th>
-                <th className="num">Zinsen offen</th>
-                <th>Letzte Rate</th>
-                {compare && <th>{other ? baseShort : "Echt"}</th>}
+                <th>{t("w.planning.forecast.loan")}</th>
+                <th className="num">{t("w.planning.rate")}</th>
+                <th className="num">{t("w.planning.forecast.debt")}</th>
+                <th className="num">{t("w.planning.forecast.interestOpen")}</th>
+                <th>{t("w.planning.forecast.lastRate")}</th>
+                {compare && <th>{other ? baseShort : t("w.planning.forecast.realCol")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -382,8 +391,8 @@ export function Forecast({
                       <td className="num">{money(d.monthlyRate)}</td>
                       <td className="num">{money(d.remaining)}</td>
                       <td className="num">{money(d.remainingInterest)}</td>
-                      <td>{d.remaining > 0.005 && d.endDate ? fmtDate(d.endDate) : "erledigt"}</td>
-                      {compare && <td className={moved ? "" : "muted"}>{b ? (b.endDate ? fmtDate(b.endDate) : "–") : "neu im Planspiel"}</td>}
+                      <td>{d.remaining > 0.005 && d.endDate ? fmtDate(d.endDate) : t("w.planning.forecast.done")}</td>
+                      {compare && <td className={moved ? "" : "muted"}>{b ? (b.endDate ? fmtDate(b.endDate) : "–") : t("w.planning.forecast.newInScenario")}</td>}
                     </tr>
                   );
                 })}
@@ -392,7 +401,7 @@ export function Forecast({
                 .map((b) => (
                   <tr key={b.id} className="muted">
                     <td>{b.name}</td>
-                    <td colSpan={4}>im Planspiel entfernt</td>
+                    <td colSpan={4}>{t("w.planning.forecast.removedInScenario")}</td>
                     <td>{b.endDate ? fmtDate(b.endDate) : "–"}</td>
                   </tr>
                 ))}

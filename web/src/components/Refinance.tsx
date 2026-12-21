@@ -4,11 +4,12 @@ import { useContext, useMemo, useState } from "react";
 import { refinance } from "../core";
 import { PlanContext } from "../paperless";
 import type { Debt, Entry, Project, RefinanceInput } from "../types";
-import { addMonths, fmtDate, money, MONTHS_LONG, newId, todayIso, formatLocale } from "../util";
+import { addMonths, fmtDate, money, monthsLong, newId, todayIso, formatLocale } from "../util";
+import { t } from "../i18n";
 import { AmountInput, DateInput } from "./Fields";
 import { MonthChart } from "./Forecast";
 
-const monthName = (m: string | null) => (m ? `${MONTHS_LONG[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : "nie");
+const monthName = (m: string | null) => (m ? `${monthsLong()[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : t("w.planning.refi.never"));
 
 export function Refinance({ project, summaryRemaining, onClose }: { project: Project; summaryRemaining: Map<string, number>; onClose: () => void }) {
   const createScenarioFrom = useContext(PlanContext)?.createScenarioFrom;
@@ -22,7 +23,8 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
   const [fee, setFee] = useState<number | null>(0);
   const [feeFinanced, setFeeFinanced] = useState(true);
   const [penalties, setPenalties] = useState<Record<string, number | null>>({});
-  const [name, setName] = useState("Umschuldung");
+  const defaultName = t("w.planning.refi.defaultName");
+  const [name, setName] = useState(defaultName);
 
   const input: RefinanceInput | null =
     picked.size > 0 && interest !== null && (mode === "rate" ? !!rate : !!months)
@@ -57,15 +59,15 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
       extraPayments[payout] = Math.round(((extraPayments[payout] ?? 0) + o.balance) * 100) / 100;
       return { ...d, extraPayments };
     });
-    debts.push({ ...r.newDebt, id: newId(), name: name.trim() || "Umschuldung" });
+    debts.push({ ...r.newDebt, id: newId(), name: name.trim() || defaultName });
     let costs: Entry[] = project.costs;
     if (r.cashFee > 0) {
       costs = [
         ...costs,
-        { id: newId(), name: `Gebühr ${name.trim() || "Umschuldung"}`, amount: r.cashFee, interval: "once", startDate: payout, endDate: null, owner: r.newDebt.owner, category: "Kredite & Raten", note: "" },
+        { id: newId(), name: t("w.planning.refi.feeName", { name: name.trim() || defaultName }), amount: r.cashFee, interval: "once", startDate: payout, endDate: null, owner: r.newDebt.owner, category: "Kredite & Raten", note: "" },
       ];
     }
-    createScenarioFrom(name.trim() || "Umschuldung", { ...project, debts, costs });
+    createScenarioFrom(name.trim() || defaultName, { ...project, debts, costs });
     onClose();
   };
 
@@ -73,24 +75,24 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal sheet refinance" onMouseDown={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
-        <h2>Umschuldung prüfen</h2>
-        <p className="muted small">Ein neuer Kredit löst die gewählten Raten zum Stichtag ab. Nichts wird geändert, bis du es als Planspiel anlegst.</p>
+        <h2>{t("w.planning.refi.title")}</h2>
+        <p className="muted small">{t("w.planning.refi.intro")}</p>
 
-        <h4 className="form-h">Ablösen</h4>
-        {candidates.length === 0 && <p className="muted">Keine laufenden Kredite oder Raten.</p>}
+        <h4 className="form-h">{t("w.planning.refi.payOff")}</h4>
+        {candidates.length === 0 && <p className="muted">{t("w.planning.refi.noCandidates")}</p>}
         <ul className="refi-debts">
           {candidates.map((d) => (
             <li key={d.id}>
               <label className="inline-check">
                 <input type="checkbox" checked={picked.has(d.id)} onChange={() => toggle(d.id)} /> {d.name}{" "}
                 <span className="muted small">
-                  {d.provider} · Rest {money(summaryRemaining.get(d.id) ?? 0)}
-                  {d.kind === "loan" ? ` · ${d.interestRate.toLocaleString(formatLocale())} %` : " · Ratenkauf"}
+                  {d.provider} · {t("w.planning.refi.rest", { amount: money(summaryRemaining.get(d.id) ?? 0) })}
+                  {d.kind === "loan" ? ` · ${d.interestRate.toLocaleString(formatLocale())} %` : ` · ${t("w.planning.refi.instalmentPurchase")}`}
                 </span>
               </label>
               {picked.has(d.id) && (
                 <label className="field refi-penalty">
-                  <span>Vorfälligkeit (falls bekannt)</span>
+                  <span>{t("w.planning.refi.penalty")}</span>
                   <AmountInput allowEmpty value={penalties[d.id] ?? null} onChange={(v) => setPenalties({ ...penalties, [d.id]: v })} />
                 </label>
               )}
@@ -98,27 +100,27 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
           ))}
         </ul>
 
-        <h4 className="form-h">Neuer Kredit</h4>
+        <h4 className="form-h">{t("w.planning.refi.newLoan")}</h4>
         <div className="form-row">
           <label className="field">
-            <span>Bezeichnung</span>
+            <span>{t("w.planning.debt.name")}</span>
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <label className="field">
-            <span>Auszahlung / Ablösung am</span>
+            <span>{t("w.planning.refi.payoutOn")}</span>
             <DateInput value={payout} onChange={(v) => v && setPayout(v)} />
           </label>
         </div>
         <div className="form-row">
           <label className="field">
-            <span>Sollzins % p. a.</span>
+            <span>{t("w.planning.debt.interestRate")}</span>
             <AmountInput allowEmpty value={interest} onChange={setInterest} />
           </label>
           <label className="field">
             <span>
               <select className="inline-select" value={mode} onChange={(e) => setMode(e.target.value as "months" | "rate")}>
-                <option value="months">Laufzeit (Monate)</option>
-                <option value="rate">Monatsrate</option>
+                <option value="months">{t("w.planning.refi.termMonths")}</option>
+                <option value="rate">{t("w.planning.refi.monthlyRate")}</option>
               </select>
             </span>
             {mode === "months" ? (
@@ -130,11 +132,11 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
         </div>
         <div className="form-row">
           <label className="field">
-            <span>Gebühr</span>
+            <span>{t("w.planning.refi.fee")}</span>
             <AmountInput allowEmpty value={fee} onChange={setFee} />
           </label>
           <label className="inline-check small refi-fee">
-            <input type="checkbox" checked={feeFinanced} onChange={(e) => setFeeFinanced(e.target.checked)} /> mitfinanzieren
+            <input type="checkbox" checked={feeFinanced} onChange={(e) => setFeeFinanced(e.target.checked)} /> {t("w.planning.refi.financeFee")}
           </label>
         </div>
 
@@ -142,25 +144,27 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
           <>
             <div className="cards stat-row">
               <div className="card stat-tile">
-                <div className="muted small">Monatlich</div>
+                <div className="muted small">{t("w.planning.refi.monthly")}</div>
                 <strong className="stat-value">{money(r.monthlyNew)}</strong>
-                <div className={`small stat-delta ${r.monthlyNew < r.monthlyOld ? "pos" : r.monthlyNew > r.monthlyOld ? "neg" : ""}`}>statt {money(r.monthlyOld)}</div>
+                <div className={`small stat-delta ${r.monthlyNew < r.monthlyOld ? "pos" : r.monthlyNew > r.monthlyOld ? "neg" : ""}`}>{t("w.planning.refi.insteadOf", { amount: money(r.monthlyOld) })}</div>
               </div>
               <div className="card stat-tile">
-                <div className="muted small">Noch zu zahlen</div>
+                <div className="muted small">{t("w.planning.refi.stillToPay")}</div>
                 <strong className="stat-value">{money(r.newTotal)}</strong>
                 <div className={`small stat-delta ${r.saving > 0 ? "pos" : "neg"}`}>
-                  {r.saving >= 0 ? `${money(r.saving)} günstiger` : `${money(-r.saving)} teurer`} (statt {money(r.oldTotal)})
+                  {r.saving >= 0
+                    ? t("w.planning.refi.cheaper", { amount: money(r.saving), old: money(r.oldTotal) })
+                    : t("w.planning.refi.dearer", { amount: money(-r.saving), old: money(r.oldTotal) })}
                 </div>
               </div>
               <div className="card stat-tile">
-                <div className="muted small">{r.breakEven ? "Lohnt sich ab" : "Lohnt sich"}</div>
-                <strong className="stat-value">{r.breakEven ? monthName(r.breakEven) : "insgesamt nicht"}</strong>
+                <div className="muted small">{r.breakEven ? t("w.planning.refi.paysOffFrom") : t("w.planning.refi.paysOff")}</div>
+                <strong className="stat-value">{r.breakEven ? monthName(r.breakEven) : t("w.planning.refi.notOverall")}</strong>
                 {!r.breakEven && r.monthlyNew < r.monthlyOld && (
-                  <div className="small muted">dafür {money(r.monthlyOld - r.monthlyNew)} weniger im Monat</div>
+                  <div className="small muted">{t("w.planning.refi.butLess", { amount: money(r.monthlyOld - r.monthlyNew) })}</div>
                 )}
                 <div className="small muted">
-                  neuer Kredit: {money(r.newDebt.amount)}, fertig {r.newPlanEnd ? fmtDate(r.newPlanEnd) : "–"}
+                  {t("w.planning.refi.newLoanSummary", { amount: money(r.newDebt.amount), end: r.newPlanEnd ? fmtDate(r.newPlanEnd) : "–" })}
                 </div>
               </div>
             </div>
@@ -175,11 +179,11 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
             <table className="forecast-table small">
               <thead>
                 <tr>
-                  <th>Abgelöst</th>
-                  <th className="num">Restschuld</th>
-                  <th className="num">entfällt</th>
-                  <th className="num">davon Zinsen</th>
-                  <th>wäre fertig</th>
+                  <th>{t("w.planning.refi.colPaidOff")}</th>
+                  <th className="num">{t("w.planning.forecast.debt")}</th>
+                  <th className="num">{t("w.planning.refi.colDropped")}</th>
+                  <th className="num">{t("w.planning.refi.colInterest")}</th>
+                  <th>{t("w.planning.refi.colWouldEnd")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -194,7 +198,7 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
                 ))}
                 <tr>
                   <td>
-                    <strong>{name || "Umschuldung"}</strong>
+                    <strong>{name || defaultName}</strong>
                   </td>
                   <td className="num">{money(r.newDebt.amount)}</td>
                   <td className="num">{money(r.newPayments)}</td>
@@ -207,10 +211,10 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
             <MonthChart
               months={r.months.map((m) => m.month)}
               series={[
-                { label: "Ohne Umschuldung", cls: "series-1", values: r.months.map((m) => m.old) },
-                { label: "Mit Umschuldung", cls: "series-2", values: r.months.map((m) => m.new) },
+                { label: t("w.planning.refi.without"), cls: "series-1", values: r.months.map((m) => m.old) },
+                { label: t("w.planning.refi.with"), cls: "series-2", values: r.months.map((m) => m.new) },
               ]}
-              title="Monatliche Raten mit und ohne Umschuldung"
+              title={t("w.planning.refi.chartTitle")}
             />
           </>
         )}
@@ -218,10 +222,10 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
         <div className="actions">
           <span />
           <button type="button" onClick={onClose}>
-            Schließen
+            {t("w.planning.close")}
           </button>
           <button type="button" className="primary" disabled={!r || !createScenarioFrom} onClick={create}>
-            Als Planspiel anlegen
+            {t("w.planning.refi.createScenario")}
           </button>
         </div>
       </div>

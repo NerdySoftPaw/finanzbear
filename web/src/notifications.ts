@@ -1,4 +1,5 @@
 // Reminders on this device: web push (browser/PWA).
+import { t } from "./i18n";
 import { api } from "./sync/http";
 
 export interface Reminder {
@@ -44,8 +45,8 @@ export async function pushState(): Promise<PushState> {
 export async function enablePush(days: number): Promise<void> {
   setLeadDays(days);
   const { publicKey } = await api<{ publicKey: string | null }>("/api/push/config");
-  if (!publicKey) throw new Error("Der Server hat Push noch nicht eingerichtet.");
-  if ((await Notification.requestPermission()) !== "granted") throw new Error("Benachrichtigungen wurden nicht erlaubt.");
+  if (!publicKey) throw new Error(t("w.shell.push.notConfigured"));
+  if ((await Notification.requestPermission()) !== "granted") throw new Error(t("w.shell.push.notAllowed"));
   const reg = await navigator.serviceWorker.ready;
   const sub =
     (await reg.pushManager.getSubscription()) ??
@@ -65,5 +66,5 @@ export async function disablePush(): Promise<void> {
 
 export async function testPush(): Promise<string> {
   const r = await api<{ delivered: number }>("/api/push/test", { method: "POST", body: {} });
-  return r.delivered > 0 ? `Testnachricht an ${r.delivered} Gerät(e) geschickt.` : "Kein Gerät erreicht – bitte erneut aktivieren.";
+  return r.delivered > 0 ? t("w.shell.push.testSent", { count: r.delivered }) : t("w.shell.push.testNone");
 }

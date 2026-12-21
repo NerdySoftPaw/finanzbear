@@ -1,13 +1,14 @@
 // Taler, the finanzbear mascot. Images in public/mascot (WebP, trimmed, max. 640 px).
+import { t } from "../i18n";
 export type Pose = "wave" | "think" | "celebrate" | "sleep" | "coins" | "piggy";
 
-const ALT: Record<Pose, string> = {
-  wave: "Taler, der finanzbear, winkt",
-  think: "Taler denkt mit Checkliste nach",
-  celebrate: "Taler jubelt",
-  sleep: "Taler schläft",
-  coins: "Taler schaut hinter einem Münzstapel hervor",
-  piggy: "Taler mit Sparschwein",
+const ALT: Record<Pose, () => string> = {
+  wave: () => t("w.shell.mascot.wave"),
+  think: () => t("w.shell.mascot.think"),
+  celebrate: () => t("w.shell.mascot.celebrate"),
+  sleep: () => t("w.shell.mascot.sleep"),
+  coins: () => t("w.shell.mascot.coins"),
+  piggy: () => t("w.shell.mascot.piggy"),
 };
 
 /** `size` = height in px; decorative by default (alt only when `label`). */
@@ -16,7 +17,7 @@ export function Mascot({ pose, size = 120, label = false, className = "" }: { po
     <img
       className={`mascot ${className}`}
       src={`/mascot/${pose}.webp`}
-      alt={label ? ALT[pose] : ""}
+      alt={label ? ALT[pose]() : ""}
       aria-hidden={label ? undefined : true}
       style={{ height: size }}
       draggable={false}

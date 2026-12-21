@@ -19,3 +19,21 @@ describe("parseAmount", () => {
     expect(parseAmount("")).toBeNull();
   });
 });
+
+describe("parseAmount by region", () => {
+  it("reads amounts in a region with a decimal point", async () => {
+    const { i18n } = await import("@finanzbear/core");
+    i18n.setFormatLocale("en-US");
+    try {
+      expect(parseAmount("1,234.56")).toBe(1234.56);
+      expect(parseAmount("3,000")).toBe(3000);
+      expect(parseAmount("12,50")).toBe(12.5);
+      expect(parseAmount("1234.5")).toBe(1234.5);
+      expect(parseAmount("€ 9.99")).toBe(9.99);
+    } finally {
+      i18n.setFormatLocale("de-DE");
+    }
+    expect(parseAmount("1.234,56")).toBe(1234.56);
+    expect(parseAmount("3.000")).toBe(3000);
+  });
+});

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { compute } from "../core";
 import type { Project, Savings } from "../types";
-import { addMonths, MONTHS_LONG, money, newId, todayIso } from "../util";
+import { addMonths, money, newId, todayIso } from "../util";
+import { i18n, monthName as coreMonthName, type Lang } from "@finanzbear/core";
+import { lang, t } from "../i18n";
 import { AmountInput } from "./Fields";
 import { Mascot } from "./Mascot";
 
@@ -12,7 +14,8 @@ const dismissKey = (planId: string, month: string) => `finanzbear.rest.${planId}
 export function RestCard({ planId, project, onChange }: { planId: string; project: Project; onChange: (p: Partial<Project>) => void }) {
   const today = todayIso();
   const prev = addMonths(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
-  const monthName = MONTHS_LONG[Number(prev.slice(5, 7)) - 1];
+  const prevM = Number(prev.slice(5, 7));
+  const monthName = coreMonthName(prevM);
   const [rest, setRest] = useState<{ id: string; name: string; rest: number }[] | null>(null);
   const [hidden, setHidden] = useState(() => {
     try {
@@ -33,8 +36,11 @@ export function RestCard({ planId, project, onChange }: { planId: string; projec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, project.costs, project.incomes, project.debts, project.savings, project.transfers]);
   if (!active || !rest) return null;
-  const note = (name: string) => `Rest aus ${monthName} (${name})`;
-  const open = rest.filter((r) => r.rest >= 10 && !project.savings.some((s) => Object.values(s.transactions ?? {}).some((t) => t.note === note(r.name))));
+  // Note on the deposit; also how an already saved rest is recognised (in either language).
+  const noteIn = (l: Lang, name: string) => i18n.t(l, "w.planning.rest.note", { month: coreMonthName(prevM, l), name });
+  const note = (name: string) => noteIn(lang(), name);
+  const saved = (name: string) => [noteIn("de", name), noteIn("en", name)];
+  const open = rest.filter((r) => r.rest >= 10 && !project.savings.some((s) => Object.values(s.transactions ?? {}).some((tx) => saved(r.name).includes(tx.note))));
   if (open.length === 0) return null;
   const dismiss = () => {
     try {
@@ -49,10 +55,10 @@ export function RestCard({ planId, project, onChange }: { planId: string; projec
       <div className="mascot-row">
         <Mascot pose="piggy" size={56} />
         <div>
-          <h3>Rest aus dem {monthName}</h3>
-          <p className="muted small">Laut Plan ist etwas übrig geblieben – direkt aufs Sparkonto?</p>
+          <h3>{t("w.planning.rest.title", { month: monthName })}</h3>
+          <p className="muted small">{t("w.planning.rest.hint")}</p>
         </div>
-        <button className="icon" title="Diesen Monat nicht mehr anzeigen" onClick={dismiss}>
+        <button className="icon" title={t("w.planning.rest.dismiss")} onClick={dismiss}>
           ✕
         </button>
       </div>
@@ -84,7 +90,7 @@ function RestRow({ name, rest, savings, onSave }: { name: string; rest: number; 
   return (
     <div className="rest-row">
       <span>
-        <strong>{name}</strong> <span className="muted small">übrig {money(rest)}</span>
+        <strong>{name}</strong> <span className="muted small">{t("w.planning.rest.left", { amount: money(rest) })}</span>
       </span>
       <AmountInput value={amount} onChange={setAmount} />
       <select value={target} onChange={(e) => setTarget(e.target.value)}>
@@ -95,7 +101,7 @@ function RestRow({ name, rest, savings, onSave }: { name: string; rest: number; 
         ))}
       </select>
       <button className="primary small" disabled={!amount || amount <= 0} onClick={() => amount && onSave(target, amount)}>
-        Einzahlen
+        {t("w.planning.savings.deposit")}
       </button>
     </div>
   );

@@ -3,16 +3,14 @@ import { payoff, payoffSchedule } from "../core";
 import { PlanContext } from "../paperless";
 import type { PayoffResult, PayoffStrategy, Project } from "../types";
 import { money, formatLocale } from "../util";
+import { t } from "../i18n";
 import { AmountInput } from "./Fields";
 
-const LABELS: Record<PayoffStrategy, { title: string; hint: string }> = {
-  plan: { title: "Wie geplant", hint: "nur die regulären Raten" },
-  avalanche: { title: "Lawine", hint: "höchster Zins zuerst – spart am meisten Zinsen" },
-  snowball: { title: "Schneeball", hint: "kleinste Restschuld zuerst – schnelle Erfolge" },
-};
+const title = (s: PayoffStrategy) => t(`w.planning.payoff.${s}.title`);
+const hint = (s: PayoffStrategy) => t(`w.planning.payoff.${s}.hint`);
 
 const monthLabel = (m: string | null) => {
-  if (!m) return "über 50 Jahre";
+  if (!m) return t("w.planning.payoff.over50");
   const [y, mo] = m.split("-").map(Number);
   return new Date(y, mo - 1, 1).toLocaleDateString(formatLocale(), { month: "short", year: "numeric" });
 };
@@ -40,7 +38,7 @@ export function Payoff({ project }: { project: Project }) {
       for (const x of mine) extraPayments[x.date] = Math.round(((extraPayments[x.date] ?? 0) + x.amount) * 100) / 100;
       return { ...d, extraPayments };
     });
-    const name = `${LABELS[strategy].title}${extra ? ` + ${money(extra)}/Monat` : ""}`;
+    const name = extra ? t("w.planning.payoff.scenarioName", { title: title(strategy), amount: money(extra) }) : title(strategy);
     createScenarioFrom(name, { ...project, debts });
   };
   const [open, setOpen] = useState(false);
@@ -54,20 +52,19 @@ export function Payoff({ project }: { project: Project }) {
   return (
     <section className="payoff" data-tour="payoff">
       <button className="link" onClick={() => setOpen(!open)}>
-        {open ? "▾" : "▸"} Abbauplan: schneller schuldenfrei
+        {open ? "▾" : "▸"} {t("w.planning.payoff.toggle")}
       </button>
       {open && (
         <>
           <p className="muted small">
-            Rechnet alle laufenden Kredite und Ratenzahlungen Monat für Monat durch. Bei Lawine und Schneeball fließt der Zusatzbetrag
-            und jede frei gewordene Rate in die nächste Schuld.
+            {t("w.planning.payoff.intro")}
           </p>
           <label className="field payoff-extra">
-            <span>Zusätzlich pro Monat</span>
+            <span>{t("w.planning.payoff.extra")}</span>
             <AmountInput allowEmpty value={extra} onChange={setExtra} />
           </label>
           {count === 0 ? (
-            <p className="muted">Keine offenen Kredite oder Raten.</p>
+            <p className="muted">{t("w.planning.payoff.none")}</p>
           ) : (
             <div className="payoff-grid">
               {results.map((r) => (
@@ -86,25 +83,25 @@ function PayoffColumn({ r, base, onScenario }: { r: PayoffResult; base: PayoffRe
   const saved = Math.round((base.totalInterest - r.totalInterest) * 100) / 100;
   return (
     <div className="payoff-col">
-      <strong>{LABELS[r.strategy].title}</strong>
-      <span className="muted small">{LABELS[r.strategy].hint}</span>
+      <strong>{title(r.strategy)}</strong>
+      <span className="muted small">{hint(r.strategy)}</span>
       <div className="kv">
-        <span>Schuldenfrei</span>
+        <span>{t("w.planning.payoff.debtFree")}</span>
         <strong>{monthLabel(r.debtFree)}</strong>
       </div>
       <div className="kv">
-        <span>Zinsen</span>
+        <span>{t("w.planning.payoff.interest")}</span>
         <strong className="mono">{money(r.totalInterest)}</strong>
       </div>
       {r.strategy !== "plan" && (
         <p className="small">
-          {faster > 0 ? `${faster} Monate früher` : "nicht früher"}
-          {saved > 0 && ` · ${money(saved)} Zinsen gespart`}
+          {faster > 0 ? t("w.planning.forecast.monthsEarlier", { count: faster }) : t("w.planning.payoff.notEarlier")}
+          {saved > 0 && ` · ${t("w.planning.payoff.interestSaved", { amount: money(saved) })}`}
         </p>
       )}
       {onScenario && r.strategy !== "plan" && (
-        <button type="button" className="small" onClick={onScenario} title="Sondertilgungen der Strategie in einem Planspiel eintragen und mit der echten Planung vergleichen">
-          Als Planspiel anlegen
+        <button type="button" className="small" onClick={onScenario} title={t("w.planning.payoff.scenarioTitle")}>
+          {t("w.planning.refi.createScenario")}
         </button>
       )}
       <ol className="small payoff-order">

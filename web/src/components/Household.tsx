@@ -2,12 +2,14 @@
 // and net worth over time ("Vermögen").
 import { useMemo, useState } from "react";
 import { emergencyFund, netWorth, subscriptions } from "../core";
-import { INTERVALS, JOINT, type Project, type Savings } from "../types";
-import { fmtDate, money, MONTHS_LONG, ownerName, todayIso } from "../util";
+import { JOINT, type Project, type Savings } from "../types";
+import { fmtDate, money, monthsLong, ownerName, todayIso } from "../util";
+import { intervalLabel } from "@finanzbear/core";
+import { t } from "../i18n";
 import { MonthChart } from "./Forecast";
 import { newSavings } from "./SavingsList";
 
-const monthName = (iso: string) => `${MONTHS_LONG[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+const monthName = (iso: string) => `${monthsLong()[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
 /** Notgroschen: three months of expenses as target, progress of the fund. */
 export function EmergencyFundCard({ project, onChange }: { project: Project; onChange: (savings: Savings[]) => void }) {
@@ -17,17 +19,17 @@ export function EmergencyFundCard({ project, onChange }: { project: Project; onC
   const fund = project.savings.find((s) => s.id === f.fund);
   const adopt = () => {
     if (fund) onChange(project.savings.map((s) => (s.id === fund.id ? { ...s, goalAmount: f.target } : s)));
-    else onChange([...project.savings, { ...newSavings(project, JOINT), name: "Notgroschen", balance: 0, balanceDate: todayIso(), goalAmount: f.target }]);
+    // The name stays German: the core finds the emergency fund by its name ("notgroschen", …).
+    else onChange([...project.savings, { ...newSavings(project, JOINT), name: t("w.entries.household.fundName"), balance: 0, balanceDate: todayIso(), goalAmount: f.target }]);
   };
   return (
     <div className="card emergency-card">
-      <h3>Notgroschen-Ziel</h3>
+      <h3>{t("w.entries.household.fundTitle")}</h3>
       <p className="small muted">
-        {f.months} Monate Ausgaben: {money(f.monthlyNeed)} im Monat
-        {f.actualMonthly !== null && f.actualMonthly > f.plannedMonthly ? " (laut Bank, mehr als geplant)" : " (laut Plan)"}
+        {t(f.actualMonthly !== null && f.actualMonthly > f.plannedMonthly ? "w.entries.household.fundNeedBank" : "w.entries.household.fundNeedPlan", { count: f.months, amount: money(f.monthlyNeed) })}
       </p>
       <div className="result">
-        <span>Ziel</span>
+        <span>{t("w.entries.household.goal")}</span>
         <strong>{money(f.target)}</strong>
       </div>
       {fund ? (
@@ -36,22 +38,23 @@ export function EmergencyFundCard({ project, onChange }: { project: Project; onC
             <div style={{ width: `${Math.round(share * 100)}%` }} />
           </div>
           <p className="small">
-            „{f.fundName}“: {money(f.current)} ({Math.round(share * 100)} %)
+            {t("w.entries.household.fundProgress", { name: f.fundName, amount: money(f.current), percent: Math.round(share * 100) })}
+            {" · "}
             {f.reachedOn
-              ? ` · bei ${money(f.monthlyRate)}/Monat erreicht im ${monthName(f.reachedOn)}`
+              ? t("w.entries.household.reachedOn", { rate: money(f.monthlyRate), month: monthName(f.reachedOn) })
               : share >= 1
-                ? " · erreicht 🎉"
-                : " · ohne Sparrate noch kein Termin"}
+                ? t("w.entries.household.reached")
+                : t("w.entries.household.noDate")}
           </p>
           {fund.goalAmount !== f.target && (
             <button type="button" className="small" onClick={adopt}>
-              Als Sparziel von „{f.fundName}“ übernehmen
+              {t("w.entries.household.adoptGoal", { name: f.fundName })}
             </button>
           )}
         </>
       ) : (
         <button type="button" className="small" onClick={adopt}>
-          Notgroschen mit diesem Ziel anlegen
+          {t("w.entries.household.createFund")}
         </button>
       )}
     </div>
@@ -64,29 +67,28 @@ export function SubscriptionsCard({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
   if (list.length === 0) return null;
   const yearly = list.reduce((a, s) => a + s.yearly, 0);
-  const interval = (i: string) => INTERVALS.find((x) => x.value === i)?.label ?? i;
   const flagged = list.filter((s) => s.silent || s.bookedAverage !== null || s.noticeBy).length;
   return (
     <div className="card subs-card">
       <div className="card-head">
-        <h3>Abos & Mitgliedschaften</h3>
+        <h3>{t("w.entries.household.subsTitle")}</h3>
         <button type="button" className="link small" onClick={() => setOpen(!open)}>
-          {open ? "weniger" : `alle ${list.length}`}
+          {open ? t("w.entries.household.less") : t("w.entries.household.allN", { count: list.length })}
         </button>
       </div>
       <p className="small">
-        <strong>{money(yearly)}</strong> im Jahr · {money(yearly / 12)} im Monat
-        {flagged > 0 ? ` · ${flagged} mit Hinweis` : ""}
+        <strong>{money(yearly)}</strong> {t("w.entries.household.subsYearMonth", { monthly: money(yearly / 12) })}
+        {flagged > 0 ? ` · ${t("w.entries.household.flagged", { count: flagged })}` : ""}
       </p>
       <ul className="small rec-list subs-list">
         {(open ? list : list.filter((s) => s.silent || s.bookedAverage !== null || s.noticeBy).concat(list).slice(0, 5)).map((s, i, arr) =>
           arr.findIndex((x) => x.id === s.id) !== i ? null : (
             <li key={s.id}>
-              <strong>{s.name}</strong> · {money(s.amount)} {interval(s.interval).toLowerCase()} · {money(s.yearly)}/Jahr · {ownerName(project, s.owner)}
-              {s.lastBooking && <span className="muted"> · zuletzt {fmtDate(s.lastBooking)}</span>}
-              {s.silent && <span className="warn-text"> · seit Längerem nicht abgebucht – noch aktiv?</span>}
-              {s.bookedAverage !== null && <span className="warn-text"> · abgebucht Ø {money(s.bookedAverage)}</span>}
-              {s.noticeBy && <span> · kündbar bis {fmtDate(s.noticeBy)}</span>}
+              <strong>{s.name}</strong> · {money(s.amount)} {intervalLabel(s.interval).toLowerCase()} · {t("w.entries.household.perYear", { amount: money(s.yearly) })} · {ownerName(project, s.owner)}
+              {s.lastBooking && <span className="muted"> · {t("w.entries.household.lastDebit", { date: fmtDate(s.lastBooking) })}</span>}
+              {s.silent && <span className="warn-text"> · {t("w.entries.household.silent")}</span>}
+              {s.bookedAverage !== null && <span className="warn-text"> · {t("w.entries.household.bookedAverage", { amount: money(s.bookedAverage) })}</span>}
+              {s.noticeBy && <span> · {t("w.entries.contract.noticeBy", { date: fmtDate(s.noticeBy) })}</span>}
             </li>
           ),
         )}
@@ -106,32 +108,32 @@ export function NetWorthCard({ project }: { project: Project }) {
   const lastPast = past.length - 1;
   return (
     <div className="card networth-card">
-      <h3>Vermögen</h3>
-      <p className="small muted">Konten mit bekanntem Stand + Erspartes − Restschulden{now.accounts === null ? " (noch kein Kontostand eingetragen)" : ""}</p>
+      <h3>{t("w.entries.household.netWorth")}</h3>
+      <p className="small muted">{now.accounts === null ? t("w.entries.household.netWorthNoBalance") : t("w.entries.household.netWorthHint")}</p>
       <div className="networth-row">
         <div>
-          <div className="muted small">heute</div>
+          <div className="muted small">{t("w.entries.household.today")}</div>
           <strong className="stat-value">{money(now.net)}</strong>
         </div>
         <div>
-          <div className="muted small">seit {monthName(first.month)}</div>
+          <div className="muted small">{t("w.entries.household.since", { month: monthName(first.month) })}</div>
           <strong className={now.net >= first.net ? "pos-text" : "warn-text"}>
             {now.net >= first.net ? "+" : "−"}
             {money(Math.abs(now.net - first.net))}
           </strong>
         </div>
         <div>
-          <div className="muted small">{monthName(last.month)} (Plan)</div>
+          <div className="muted small">{t("w.entries.household.planMonth", { month: monthName(last.month) })}</div>
           <strong>{money(last.net)}</strong>
         </div>
       </div>
       <MonthChart
         months={pts.map((p) => p.month)}
         series={[
-          { label: "bisher", cls: "series-1", values: pts.map((p, i) => (i <= lastPast ? p.net : null)) },
-          { label: "laut Plan", cls: "series-2", values: pts.map((p, i) => (i >= lastPast ? p.net : null)) },
+          { label: t("w.entries.household.past"), cls: "series-1", values: pts.map((p, i) => (i <= lastPast ? p.net : null)) },
+          { label: t("w.entries.household.perPlan"), cls: "series-2", values: pts.map((p, i) => (i >= lastPast ? p.net : null)) },
         ]}
-        title="Vermögen bisher und laut Plan"
+        title={t("w.entries.household.chartTitle")}
       />
     </div>
   );

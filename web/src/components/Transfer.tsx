@@ -1,6 +1,7 @@
 // Monthly transfer to the joint account: done? (manual entry or detected from bookings)
 import { useState } from "react";
 import type { PersonSummary, Project, Transfer } from "../types";
+import { t } from "../i18n";
 import { currentMonth, fmtDate, money, todayIso } from "../util";
 import { AmountInput, DateInput } from "./Fields";
 
@@ -66,25 +67,25 @@ export function TransferStatus({
   if (done)
     return (
       <div className="transfer-status small transfer-done">
-        <span className="pos-text" title={done.auto ? "Aus den Buchungen des Gemeinschaftskontos erkannt" : "Von Hand eingetragen"}>
+        <span className="pos-text" title={done.auto ? t("w.accounts.transfer.autoTitle") : t("w.accounts.transfer.manualTitle")}>
           ✓ {money(done.amount)}
         </span>
         <span>
-          {done.auto ? "bis " : ""}
-          {fmtDate(done.date).slice(0, 6)}
-          {done.auto ? " · Bank" : ""}
+          {done.auto ? t("w.accounts.transfer.untilBank", { date: fmtDate(done.date).slice(0, 6) }) : fmtDate(done.date).slice(0, 6)}
         </span>
         {Math.abs(done.difference) >= 0.01 && (
           <span className={done.difference > 0 ? "error" : "pos-text"}>
             ·{" "}
             {done.difference > 0
               ? running
-                ? `noch ${money(done.difference)} offen`
-                : `${money(done.difference)} fehlen → Folgemonat`
-              : `${money(-done.difference)} zu viel${running ? "" : " → Folgemonat"}`}
+                ? t("w.accounts.transfer.stillOpen", { amount: money(done.difference) })
+                : t("w.accounts.transfer.missingCarry", { amount: money(done.difference) })
+              : running
+                ? t("w.accounts.transfer.tooMuch", { amount: money(-done.difference) })
+                : t("w.accounts.transfer.tooMuchCarry", { amount: money(-done.difference) })}
           </span>
         )}
-        <button className="icon reset-x" title="Zurücksetzen" onClick={() => onReset(id)}>
+        <button className="icon reset-x" title={t("w.accounts.transfer.reset")} onClick={() => onReset(id)}>
           ✕
         </button>
       </div>
@@ -99,7 +100,7 @@ export function TransferStatus({
           setEditing(true);
         }}
       >
-        Als überwiesen eintragen …
+        {t("w.accounts.transfer.markDone")}
       </button>
     </div>
   );

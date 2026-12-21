@@ -1,8 +1,10 @@
 import { confirmDialog } from "../platform";
 import { useState } from "react";
 import type { Debt, Project, Summary } from "../types";
-import { INTERVALS } from "../types";
+import { JOINT } from "../types";
+import { intervalLabel } from "@finanzbear/core";
 import { fmtDate, money, ownerOptions, formatLocale } from "../util";
+import { t } from "../i18n";
 import { DebtDialog, newDebt } from "./DebtDialog";
 import { PaymentPlan } from "./PaymentPlan";
 import { DocCount } from "./Documents";
@@ -59,19 +61,21 @@ export function DebtList({
   const totalLeft = all.reduce((a, d) => a + d.plan.remaining, 0);
   const interestLeft = all.reduce((a, d) => a + Math.max(0, d.plan.remainingPayable - d.plan.remaining), 0);
   const lastEnd = all.map((d) => d.plan.endDate).filter((x): x is string => !!x).sort().pop() ?? null;
-  const perInterval = (d: Debt) => `${money(d.rate)} ${INTERVALS.find((i) => i.value === d.interval)?.label ?? ""}`.trim();
+  const perInterval = (d: Debt) => `${money(d.rate)} ${d.interval ? intervalLabel(d.interval) : ""}`.trim();
+  const providerLabel = (p: string) => (p === "Sonstiges" ? t("w.planning.providerOther") : p);
+  const ownerLabel = (o: { value: string; label: string }) => (o.value === JOINT ? t("w.planning.joint") : o.label);
   const monthYear = (iso?: string | null) => (iso ? `${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "–");
 
   return (
     <div className="panel debts-view">
       {project.debts.length > 0 && summary && (
         <div className="page-hero tone-debt">
-          <div className="eyebrow">Restschuld gesamt</div>
+          <div className="eyebrow">{t("w.planning.debts.totalLeft")}</div>
           <div className="page-hero-value mono">{money(totalLeft)}</div>
           <div className="muted">
-            {money(summary.totalDebt)} pro Monat
-            {lastEnd && ` · schuldenfrei ${fmtDate(lastEnd)}`}
-            {interestLeft >= 0.01 && ` · noch ${money(interestLeft)} Zinsen`}
+            {t("w.planning.debts.perMonth", { amount: money(summary.totalDebt) })}
+            {lastEnd && ` · ${t("w.planning.debts.debtFree", { date: fmtDate(lastEnd) })}`}
+            {interestLeft >= 0.01 && ` · ${t("w.planning.debts.interestLeft", { amount: money(interestLeft) })}`}
           </div>
         </div>
       )}
@@ -79,39 +83,41 @@ export function DebtList({
       <div className="panel-head" data-tour="debt-add">
         <div className="chips">
           <button className={ownerFilter === "all" ? "chip active" : "chip"} onClick={() => setOwnerFilter("all")}>
-            Alle
+            {t("w.planning.all")}
           </button>
           {owners.map((o) => (
             <button key={o.value} className={ownerFilter === o.value ? "chip active" : "chip"} onClick={() => setOwnerFilter(o.value)}>
-              {o.label}
+              {ownerLabel(o)}
             </button>
           ))}
           {providers.length > 1 && (
             <select className="chip-select" value={providerFilter} onChange={(e) => setProviderFilter(e.target.value)}>
-              <option value="all">Alle Anbieter</option>
+              <option value="all">{t("w.planning.debts.allProviders")}</option>
               {providers.map((p) => (
-                <option key={p}>{p}</option>
+                <option key={p} value={p}>
+                  {providerLabel(p)}
+                </option>
               ))}
             </select>
           )}
         </div>
         <div className="row-buttons">
-          <button onClick={() => setAffording(true)} title="Geplanten Ratenkauf gegen die Vorhersage rechnen">
-            Kann ich mir das leisten?
+          <button onClick={() => setAffording(true)} title={t("w.planning.debts.affordTitle")}>
+            {t("w.planning.debts.afford")}
           </button>
           {project.debts.length > 0 && summary && (
-            <button onClick={() => setRefinancing(true)} title="Neuer Kredit löst bestehende ab – Vergleich und Planspiel">
-              Umschulden …
+            <button onClick={() => setRefinancing(true)} title={t("w.planning.debts.refinanceTitle")}>
+              {t("w.planning.debts.refinance")}
             </button>
           )}
           <button className="primary" onClick={() => setEditing(newDebt(project, ownerFilter !== "all" ? ownerFilter : undefined))}>
-            + Kredit / Rate
+            {t("w.planning.debts.add")}
           </button>
         </div>
       </div>
 
       {groups.length === 0 && (
-        <EmptyState>Keine Kredite oder Raten. Hier kommen Bankkredite, PayPal-/Klarna-Raten, „später bezahlen“ usw. rein.</EmptyState>
+        <EmptyState>{t("w.planning.debts.empty")}</EmptyState>
       )}
 
       {affording && (
@@ -139,9 +145,9 @@ export function DebtList({
         return (
           <section key={g.value} className="debt-group">
             <div className="group-head">
-              <span className="eyebrow">{g.label}</span>
+              <span className="eyebrow">{ownerLabel(g)}</span>
               <span className="muted small">
-                {money(sum.due)} im Stichmonat · <strong className="mono">{money(sum.left)}</strong> offen
+                {t("w.planning.debts.inRefMonth", { amount: money(sum.due) })} · <strong className="mono">{money(sum.left)}</strong> {t("w.planning.debts.open")}
               </span>
             </div>
             {g.debts.map((d) => {
@@ -153,11 +159,11 @@ export function DebtList({
               const status = !plan
                 ? null
                 : done
-                  ? { cls: "ok", text: "abbezahlt" }
+                  ? { cls: "ok", text: t("w.planning.debts.paidOff") }
                   : plan.warning
                     ? { cls: "bad", text: plan.warning }
                     : plan.openCount <= 3
-                      ? { cls: "ok", text: "bald abbezahlt" }
+                      ? { cls: "ok", text: t("w.planning.debts.soonPaidOff") }
                       : null;
               return (
                 <div key={d.id} className={`debt-card ${done ? "done" : ""} ${isOpen ? "open" : ""}`} data-tour={d.id === groups[0]?.debts[0]?.id ? "debt-card" : undefined}>
@@ -173,14 +179,14 @@ export function DebtList({
                     </span>
                     <span className="debt-line muted small">
                       <span>
-                        {[d.provider || "Sonstiges", perInterval(d), d.interestRate > 0 ? `${d.interestRate.toLocaleString(formatLocale())} %` : s?.kindLabel].filter(Boolean).join(" · ")}
+                        {[providerLabel(d.provider || "Sonstiges"), perInterval(d), d.interestRate > 0 ? `${d.interestRate.toLocaleString(formatLocale())} %` : s?.kindLabel].filter(Boolean).join(" · ")}
                       </span>
-                      <span>bis {monthYear(plan?.endDate)}</span>
+                      <span>{t("w.planning.debts.until", { date: monthYear(plan?.endDate) })}</span>
                     </span>
                     <span className="debt-line small">
                       <span className="debt-status">
                         {status && <span className={`badge ${status.cls}`}>{status.text}</span>}
-                        {plan?.nextDue && <span className="muted">nächste Rate {fmtDate(plan.nextDue)}</span>}
+                        {plan?.nextDue && <span className="muted">{t("w.planning.debts.nextRate", { date: fmtDate(plan.nextDue) })}</span>}
                       </span>
                       <span className="chev">{isOpen ? "▾" : "›"}</span>
                     </span>
@@ -189,35 +195,35 @@ export function DebtList({
                     <div className="debt-detail">
                       <div className="kv-grid">
                         <div className="kv">
-                          <span>Im Stichmonat</span>
+                          <span>{t("w.planning.debts.refMonth")}</span>
                           <strong className="mono">{money(s?.refMonthPayment ?? 0)}</strong>
                         </div>
                         <div className="kv">
-                          <span>Offene Raten</span>
+                          <span>{t("w.planning.debts.openRates")}</span>
                           <strong>
                             {plan?.openCount ?? 0} / {plan?.payments.length ?? 0}
                           </strong>
                         </div>
                         <div className="kv">
-                          <span>Ende</span>
+                          <span>{t("w.planning.debts.end")}</span>
                           <strong>{fmtDate(plan?.endDate)}</strong>
                         </div>
                         {d.kind === "loan" && (
                           <div className="kv">
-                            <span>Zinsen gesamt</span>
+                            <span>{t("w.planning.debts.totalInterest")}</span>
                             <strong className="mono">{money(plan?.totalInterest ?? 0)}</strong>
                           </div>
                         )}
                       </div>
                       <div className="debt-actions">
-                        <button onClick={() => setEditing(d)}>Bearbeiten</button>
+                        <button onClick={() => setEditing(d)}>{t("w.planning.edit")}</button>
                         <button
                           className="danger-button"
                           onClick={async () => {
-                            if (await confirmDialog(`„${d.name}“ mit Zahlungsplan löschen?`)) onChange(project.debts.filter((x) => x.id !== d.id));
+                            if (await confirmDialog(t("w.planning.debts.confirmDelete", { name: d.name }))) onChange(project.debts.filter((x) => x.id !== d.id));
                           }}
                         >
-                          Löschen
+                          {t("w.planning.delete")}
                         </button>
                       </div>
                       {plan && (

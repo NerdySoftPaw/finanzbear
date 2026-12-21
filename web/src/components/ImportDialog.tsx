@@ -29,6 +29,8 @@ import {
   accountOptions,
   todayIso,
 } from "../util";
+import { intervalLabel } from "@finanzbear/core";
+import { t } from "../i18n";
 import { AmountInput, OwnerSelect } from "./Fields";
 import { ReconcilePanel } from "./ReconcilePanel";
 import { accountByIban } from "../import/bookings";
@@ -41,9 +43,9 @@ interface Row extends Suggestion {
 }
 
 const KIND_LABEL = {
-  cost: "Kosten",
-  income: "Einkommen",
-  debt: "Rate",
+  cost: "w.accounts.kind.cost",
+  income: "w.accounts.kind.income",
+  debt: "w.accounts.kind.debt",
 } as const;
 
 /** Bank statement → suggested recurring costs, incomes and instalments (all parsed locally). */
@@ -85,9 +87,7 @@ export function ImportDialog({
     const byIban = accountByIban(project, text);
     if (byIban) setAccount(byIban);
     if (!p) {
-      setError(
-        "Das Format wurde nicht erkannt. Ist es ein CSV-Export der Umsätze?",
-      );
+      setError(t("w.accounts.import.unknownFormat"));
       return;
     }
     setParsed(p);
@@ -142,7 +142,7 @@ export function ImportDialog({
           interval: r.interval,
           firstDueDate: nextOccurrence(r.lastDate, r.interval, today),
           currentBalance: r.remaining,
-          note: "aus Kontoauszug",
+          note: t("w.accounts.import.note"),
           overrides: {},
         });
       } else {
@@ -155,7 +155,7 @@ export function ImportDialog({
           endDate: null,
           owner,
           category: r.category,
-          note: "aus Kontoauszug",
+          note: t("w.accounts.import.note"),
         };
         (r.kind === "income" ? add.incomes : add.costs).push(entry);
       }
@@ -181,7 +181,7 @@ export function ImportDialog({
         <option value={-1}>–</option>
         {parsed!.header.map((h, i) => (
           <option key={i} value={i}>
-            {h || `Spalte ${i + 1}`}
+            {h || t("w.accounts.import.column", { n: i + 1 })}
           </option>
         ))}
       </select>
@@ -195,28 +195,23 @@ export function ImportDialog({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="sheet-handle" />
-        <h2>Kontoauszug</h2>
+        <h2>{t("w.accounts.import.title")}</h2>
         <div className="chips">
           <button
             className={`chip ${mode === "reconcile" ? "active" : ""}`}
             onClick={() => setMode("reconcile")}
           >
-            Mit Plan abgleichen
+            {t("w.accounts.import.reconcile")}
           </button>
           <button
             className={`chip ${mode === "find" ? "active" : ""}`}
             onClick={() => setMode("find")}
           >
-            Neue Einträge finden
+            {t("w.accounts.import.find")}
           </button>
         </div>
         <p className="muted small">
-          CSV-Export der Umsätze (Sparkasse, Volksbank, ING, DKB, Comdirect,
-          N26, Revolut, C24, PayPal …). Die Datei wird auf diesem Gerät
-          ausgewertet. Beim Abgleich mit „Buchungen speichern“ landen die
-          Umsätze im gewählten Konto (Buchungsliste und Kontostand), sonst
-          nur die Einträge, die du übernimmst. Tipp: mindestens 3 Monate
-          exportieren.
+          {t("w.accounts.import.intro")}
         </p>
         <input
           type="file"
@@ -228,7 +223,7 @@ export function ImportDialog({
         {parsed && mode === "reconcile" && (
           <div className="form-row keep-row">
             <label className="inline-check">
-              <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Buchungen speichern auf
+              <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> {t("w.accounts.import.storeOn")}
             </label>
             <select value={account} disabled={!keep} onChange={(e) => setAccount(e.target.value)}>
               {accountOptions(project).map((o) => (
@@ -253,23 +248,23 @@ export function ImportDialog({
         {parsed && mode === "find" && (
           <>
             <p className="small">
-              Erkannt: <strong>{parsed.source}</strong> · {txs.length} Umsätze
+              {t("w.accounts.import.detected")} <strong>{parsed.source}</strong> · {t("w.accounts.import.transactions", { count: txs.length })}
               {dates.length > 0 &&
                 ` · ${fmtDate(dates[0])} – ${fmtDate(dates[dates.length - 1])}`}
             </p>
             <details className="small">
-              <summary>Spaltenzuordnung prüfen</summary>
+              <summary>{t("w.accounts.import.checkColumns")}</summary>
               <div className="form-row">
-                {col("Datum", parsed.mapping.date, "date")}
-                {col("Betrag", parsed.mapping.amount, "amount")}
+                {col(t("w.accounts.import.colDate"), parsed.mapping.date, "date")}
+                {col(t("w.accounts.import.colAmount"), parsed.mapping.amount, "amount")}
               </div>
               <div className="form-row">
-                {col("Empfänger", parsed.mapping.payee[0] ?? -1, "payee")}
-                {col("Verwendungszweck", parsed.mapping.purpose, "purpose")}
+                {col(t("w.accounts.import.colPayee"), parsed.mapping.payee[0] ?? -1, "payee")}
+                {col(t("w.accounts.import.colPurpose"), parsed.mapping.purpose, "purpose")}
               </div>
             </details>
             <label className="field">
-              <span>Das Konto gehört</span>
+              <span>{t("w.accounts.import.owner")}</span>
               <OwnerSelect
                 value={owner}
                 options={ownerOptions(project)}
@@ -279,8 +274,7 @@ export function ImportDialog({
 
             {rows.length === 0 ? (
               <p className="muted">
-                Keine regelmäßigen Zahlungen gefunden – ein längerer Zeitraum
-                hilft.
+                {t("w.accounts.import.noneFound")}
               </p>
             ) : (
               <div className="import-list">
@@ -305,11 +299,11 @@ export function ImportDialog({
                       />
                       <span className="muted small">
                         <span className={`badge kind-${r.kind}`}>
-                          {KIND_LABEL[r.kind]}
+                          {t(KIND_LABEL[r.kind])}
                         </span>{" "}
-                        {r.count}× · zuletzt {fmtDate(r.lastDate)}
+                        {t("w.accounts.import.lastSeen", { count: r.count, date: fmtDate(r.lastDate) })}
                         {r.duplicate && (
-                          <span className="badge"> schon vorhanden?</span>
+                          <span className="badge"> {t("w.accounts.import.duplicate")}</span>
                         )}
                       </span>
                     </div>
@@ -329,7 +323,7 @@ export function ImportDialog({
                         {INTERVALS.filter((i) => i.value !== "once").map(
                           (i) => (
                             <option key={i.value} value={i.value}>
-                              {i.label}
+                              {intervalLabel(i.value)}
                             </option>
                           ),
                         )}
@@ -338,7 +332,7 @@ export function ImportDialog({
                         <AmountInput
                           allowEmpty
                           value={r.remaining}
-                          placeholder="Restbetrag"
+                          placeholder={t("w.accounts.import.remaining")}
                           onChange={(v) =>
                             update(r.key, {
                               remaining: v,
@@ -349,7 +343,7 @@ export function ImportDialog({
                       ) : r.kind === "cost" ? (
                         <input
                           value={r.category}
-                          placeholder="Kategorie"
+                          placeholder={t("w.accounts.import.category")}
                           onChange={(e) =>
                             update(r.key, { category: e.target.value })
                           }
@@ -367,13 +361,13 @@ export function ImportDialog({
 
         {!(parsed && mode === "reconcile") && (
           <div className="actions sheet-actions">
-            <button onClick={onClose}>Abbrechen</button>
+            <button onClick={onClose}>{t("w.accounts.cancel")}</button>
             <button
               className="primary"
               disabled={chosen.length === 0}
               onClick={apply}
             >
-              {chosen.length} übernehmen
+              {t("w.accounts.import.take", { count: chosen.length })}
               {chosen.length > 0 &&
                 ` (${money(chosen.filter((r) => r.kind !== "income").reduce((a, r) => a + r.amount, 0))})`}
             </button>

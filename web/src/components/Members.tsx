@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useCallback, useEffect, useState } from "react";
 import { confirmDialog } from "../platform";
 import { logout } from "./Session";
@@ -10,6 +11,19 @@ interface MembersResponse {
   /** Passkey servers: the sign-up link for a newly invited person (to pass on). */
   link?: string;
 }
+
+/** Placeholder marker: the translated sentence is split there to put a bold value in. */
+const MARK = "\u0001";
+const withBold = (text: string, value: string) => {
+  const [a, b = ""] = text.split(MARK);
+  return (
+    <>
+      {a}
+      <b>{value}</b>
+      {b}
+    </>
+  );
+};
 
 /** Who has access to the plan (app users, not the persons of the plan). */
 export function Members({
@@ -53,10 +67,10 @@ export function Members({
   };
   const share = async () => {
     if (!invite) return;
-    const text = `Du bist zu „${plan.name}“ in finanzbear eingeladen. Leg hier deinen Zugang an: ${invite.link}`;
+    const text = t("w.shell.members.shareText", { plan: plan.name, link: invite.link });
     if (navigator.share) {
       try {
-        await navigator.share({ title: "Einladung zu finanzbear", text });
+        await navigator.share({ title: t("w.shell.members.shareTitle"), text });
         return;
       } catch {
         /* cancelled → copy instead */
@@ -71,7 +85,7 @@ export function Members({
   }, [base, run]);
 
   const leave = async () => {
-    if (!(await confirmDialog(`„${plan.name}“ verlassen? Du verlierst den Zugriff auf diesen Plan.`))) return;
+    if (!(await confirmDialog(t("w.shell.members.leaveConfirm", { plan: plan.name })))) return;
     try {
       await api(`${base}/members/${me.id}`, { method: "DELETE" });
       onLeft();
@@ -82,14 +96,13 @@ export function Members({
 
   return (
     <div className="panel narrow members" data-tour="members">
-      <h3>Zugriff auf diesen Plan</h3>
+      <h3>{t("w.shell.members.title")}</h3>
       <p className="muted small">
-        Wer hier eingetragen ist, sieht und bearbeitet den Plan in Echtzeit.
-        {" Neue Leute bekommen einen Einladungslink, mit dem sie ihren Zugang anlegen."}
+        {t("w.shell.members.intro")}
       </p>
       {error && <p className="error">{error}</p>}
       {!data ? (
-        <p className="muted">Lade … (nur online verfügbar)</p>
+        <p className="muted">{t("w.shell.members.loading")}</p>
       ) : (
         <table className="grid">
           <tbody>
@@ -97,17 +110,17 @@ export function Members({
               <tr key={m.userId}>
                 <td>
                   <strong>{m.name}</strong>
-                  {m.userId === me.id && <span className="muted"> (du)</span>}
+                  {m.userId === me.id && <span className="muted">{t("w.shell.members.you")}</span>}
                   <div className="muted small">{m.email}</div>
                 </td>
-                <td>{m.role === "owner" ? "Besitzer" : "Mitglied"}</td>
+                <td>{m.role === "owner" ? t("w.shell.members.owner") : t("w.shell.members.member")}</td>
                 <td className="r">
                   {isOwner && m.userId !== me.id && (
                     <button
                       className="icon danger"
-                      title="Entfernen"
+                      title={t("w.shell.members.remove")}
                       onClick={async () => {
-                        if (await confirmDialog(`${m.name} den Zugriff entziehen?`))
+                        if (await confirmDialog(t("w.shell.members.removeConfirm", { name: m.name })))
                           void run(api(`${base}/members/${m.userId}`, { method: "DELETE" }));
                       }}
                     >
@@ -122,23 +135,23 @@ export function Members({
                 <td>
                   {e}
                   <div className="muted small">
-                    eingeladen – wird beim ersten Login hinzugefügt
+                    {t("w.shell.members.invited")}
                     {isOwner && (
                       <>
                         {" · "}
                         <button type="button" className="link" onClick={() => void sendInvite(e)}>
-                          neuer Link
+                          {t("w.shell.members.newLink")}
                         </button>
                       </>
                     )}
                   </div>
                 </td>
-                <td>Einladung</td>
+                <td>{t("w.shell.members.invite")}</td>
                 <td className="r">
                   {isOwner && (
                     <button
                       className="icon danger"
-                      title="Einladung zurückziehen"
+                      title={t("w.shell.members.revoke")}
                       onClick={() => void run(api(`${base}/invites/${encodeURIComponent(e)}`, { method: "DELETE" }))}
                     >
                       ✕
@@ -159,27 +172,27 @@ export function Members({
             void sendInvite(email.trim()).then(() => setEmail(""));
           }}
         >
-          <input type="email" value={email} placeholder="E-Mail-Adresse einladen" onChange={(e) => setEmail(e.target.value)} />
+          <input type="email" value={email} placeholder={t("w.shell.members.emailPlaceholder")} onChange={(e) => setEmail(e.target.value)} />
           <button className="primary" type="submit" disabled={!email.includes("@")}>
-            Einladen
+            {t("w.shell.members.inviteButton")}
           </button>
         </form>
       )}
       {invite && (
         <div className="invite-link">
           <p className="small">
-            Schick diesen Link an <b>{invite.email}</b> – er ist 7 Tage gültig und nur einmal nutzbar:
+            {withBold(t("w.shell.members.sendLink", { email: MARK }), invite.email)}
           </p>
           <div className="add-row">
-            <input readOnly value={invite.link} onFocus={(e) => e.target.select()} aria-label="Einladungslink" />
+            <input readOnly value={invite.link} onFocus={(e) => e.target.select()} aria-label={t("w.shell.members.inviteLink")} />
             <button type="button" className="primary" onClick={() => void share()}>
-              {copied ? "Kopiert" : "Teilen"}
+              {copied ? t("w.shell.members.copied") : t("w.shell.members.share")}
             </button>
           </div>
         </div>
       )}
 
-      <h3 className="spaced">Dein Anzeigename</h3>
+      <h3 className="spaced">{t("w.shell.members.displayName")}</h3>
       <form
         className="add-row"
         onSubmit={async (e) => {
@@ -193,23 +206,23 @@ export function Members({
       >
         <input value={myName} onChange={(e) => setMyName(e.target.value)} />
         <button type="submit" disabled={!myName.trim() || myName.trim() === me.name}>
-          Speichern
+          {t("w.shell.save")}
         </button>
       </form>
-      <p className="muted small">So sehen dich die anderen, wenn du gerade im Plan bist.</p>
+      <p className="muted small">{t("w.shell.members.displayNameHint")}</p>
 
       <div className="spaced">
         <button className="link danger-link" onClick={leave}>
-          Plan verlassen
+          {t("w.shell.members.leave")}
         </button>{" "}
         ·{" "}
         <button
           className="link"
           onClick={async () => {
-            if (await confirmDialog("Auf diesem Gerät abmelden? Noch nicht synchronisierte Änderungen gehen verloren.")) await logout();
+            if (await confirmDialog(t("w.shell.members.logoutConfirm"))) await logout();
           }}
         >
-          Abmelden ({me.email})
+          {t("w.shell.members.logout", { email: me.email })}
         </button>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { setOverride } from "../debt";
 import { api } from "../sync/http";
 import type { Booking, Expected, Project, Rule } from "../types";
+import { t } from "../i18n";
 import { fmtDate, money } from "../util";
 import { talerSetup } from "../import/candidates";
 import { moveOwner } from "../import/hints";
@@ -142,38 +143,37 @@ export function TalerMatch({
   };
   const accountName = (id: string) => accountLabel(project, id);
   const label = (b: Booking) =>
-    `${fmtDate(b.date)} · ${money(b.amount)} · ${(b.payee || b.purpose || "–").slice(0, 40)}} · ${accountName(b.account)}`;
+    `${fmtDate(b.date)} · ${money(b.amount)} · ${(b.payee || b.purpose || "–").slice(0, 40)} · ${accountName(b.account)}`;
   const matchedName = (m: string | null) => {
     const [kind, rest = ""] = (m ?? "").split(/:(.*)/s);
     const id = rest.replace(/:[^:]*$/, "");
     const list = kind === "cost" ? project.costs : kind === "income" ? project.incomes : kind === "debt" ? project.debts : [];
-    return list.find((x) => x.id === id)?.name ?? "anderes";
+    return list.find((x) => x.id === id)?.name ?? t("w.accounts.taler.other");
   };
 
   return (
-    <Sheet title="Taler ordnet zu" submit={`${picks.size} übernehmen`} valid={picks.size > 0} onClose={onClose} onSubmit={apply}>
+    <Sheet title={t("w.accounts.taler.title")} submit={t("w.accounts.taler.submit", { count: picks.size })} valid={picks.size > 0} onClose={onClose} onSubmit={apply}>
       {rows.length === 0 && suggestions !== null ? (
         <div className="mascot-row">
           <Mascot pose="sleep" size={64} />
           <p className="muted">
             {payments.length === 0
-              ? "Für diese Konten gibt es im Zeitraum keine offenen geplanten Zahlungen. Gehören die Kosten im Plan vielleicht einer anderen Person bzw. dem Gemeinschaftskonto?"
-              : `Zu den ${payments.length} offenen geplanten Zahlungen gibt es keine Buchung mit ähnlichem Betrag (±30 %) und Datum (±12 Tage) auf dem Konto. Stimmen Betrag, Fälligkeit oder Konto im Plan?`}
+              ? t("w.accounts.taler.noPayments")
+              : t("w.accounts.taler.noCandidates", { count: payments.length })}
           </p>
         </div>
       ) : (
         <>
           <p className="muted small">
-            Offene geplante Zahlungen mit möglichen Buchungen (ähnlicher Betrag und Datum, gleiches Konto). Wähle die passende Buchung –{" "}
-            <strong>★</strong> ist Talers Vorschlag. Was du bestätigst, erkennt finanzbear künftig von selbst.
+            {t("w.accounts.taler.intro")}
           </p>
           {suggestions === null ? (
             <div className="mascot-row">
               <Mascot pose="think" size={48} />
-              <p className="muted small">Taler denkt nach … du kannst schon selbst auswählen.</p>
+              <p className="muted small">{t("w.accounts.taler.thinking")}</p>
             </div>
           ) : (
-            error && <p className="muted small">Taler ist gerade nicht erreichbar ({error}) – du kannst selbst auswählen.</p>
+            error && <p className="muted small">{t("w.accounts.taler.unreachable", { error })}</p>
           )}
           {rows.map(({ e, c, more, taken }) => {
             const k = key(e);
@@ -183,12 +183,12 @@ export function TalerMatch({
               <div key={k} className={`taler-row ${picks.has(k) ? "picked" : ""}`}>
                 <div className="rec-main">
                   <span>
-                    <strong>{e.name}</strong> <span className="muted small">fällig {fmtDate(e.date)} · {money(e.amount)}</span>
+                    <strong>{e.name}</strong> <span className="muted small">{t("w.accounts.reconcile.due", { date: fmtDate(e.date), amount: money(e.amount) })}</span>
                   </span>
                   <select value={picks.get(k) ?? ""} onChange={(ev) => pick(k, ev.target.value)}>
-                    <option value="">– nicht zuordnen –</option>
+                    <option value="">{t("w.accounts.taler.dontAssign")}</option>
                     {c.length > 0 && (
-                      <optgroup label="Passend (ähnlicher Betrag und Datum)">
+                      <optgroup label={t("w.accounts.taler.matching")}>
                         {byDate(c).map((b) => (
                           <option key={b.id} value={b.id} disabled={takenElsewhere.has(b.id)}>
                             {s?.booking === b.id ? "★ " : ""}
@@ -198,16 +198,16 @@ export function TalerMatch({
                       </optgroup>
                     )}
                     {taken.length > 0 && (
-                      <optgroup label="Schon anders zugeordnet (wird umgehängt)">
+                      <optgroup label={t("w.accounts.taler.taken")}>
                         {byDate(taken).map((b) => (
                           <option key={b.id} value={b.id} disabled={takenElsewhere.has(b.id)}>
-                            {label(b)} → jetzt: {matchedName(b.matched)}
+                            {t("w.accounts.taler.now", { booking: label(b), name: matchedName(b.matched) })}
                           </option>
                         ))}
                       </optgroup>
                     )}
                     {more.length > 0 && (
-                      <optgroup label="Weitere Buchungen (±45 Tage)">
+                      <optgroup label={t("w.accounts.taler.more")}>
                         {byDate(more).map((b) => (
                           <option key={b.id} value={b.id} disabled={takenElsewhere.has(b.id)}>
                             {label(b)}
@@ -218,7 +218,7 @@ export function TalerMatch({
                   </select>
                   {s && (
                     <span className="muted small">
-                      ★ Taler: {s.sure ? "sicher" : "vermutlich"} · {s.reason}
+                      ★ Taler: {s.sure ? t("w.accounts.taler.sure") : t("w.accounts.taler.likely")} · {s.reason}
                     </span>
                   )}
                   {(() => {
@@ -237,7 +237,7 @@ export function TalerMatch({
                             setAlways(n);
                           }}
                         />{" "}
-                        Künftig immer so zuordnen{rule.iban ? " (gleiche IBAN)" : ` („${rule.payee}“)`}
+                        {rule.iban ? t("w.accounts.alwaysIban") : t("w.accounts.alwaysPayee", { payee: rule.payee })}
                       </label>
                     );
                   })()}
@@ -256,7 +256,7 @@ export function TalerMatch({
                             setMoves(n);
                           }}
                         />{" "}
-                        läuft über {accountName(chosen.account)} – im Plan umstellen (statt {accountName(e.account)})
+                        {t("w.accounts.taler.move", { account: accountName(chosen.account), planned: accountName(e.account) })}
                       </label>
                     );
                   })()}
@@ -277,7 +277,7 @@ export function TalerMatch({
                             setAdopt(n);
                           }}
                         />{" "}
-                        Neuen Betrag {money(booked)} im Plan übernehmen (statt {money(e.amount)})
+                        {t("w.accounts.taler.adopt", { amount: money(booked), planned: money(e.amount) })}
                       </label>
                     );
                   })()}
@@ -289,8 +289,8 @@ export function TalerMatch({
       )}
       {without.length > 0 && (
         <details className="small">
-          <summary>Ohne passende Buchung ({without.length})</summary>
-          <p className="muted">Keine offene Buchung auf dem Konto innerhalb von ±45 Tagen (andere Person bzw. anderes Konto im Plan?):</p>
+          <summary>{t("w.accounts.taler.without", { count: without.length })}</summary>
+          <p className="muted">{t("w.accounts.taler.withoutHint")}</p>
           {without.map((e) => (
             <div key={key(e)} className="settled-row">
               <span>{fmtDate(e.date)}</span>

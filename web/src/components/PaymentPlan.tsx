@@ -3,6 +3,16 @@ import { simulateExtra } from "../core";
 import { resetShifts, setOverride, shiftFollowing, type ShiftUnit } from "../debt";
 import type { Debt, DebtPlan, Payment } from "../types";
 import { fmtDate, money, parseAmount, todayIso } from "../util";
+import { t } from "../i18n";
+
+/** t() with the given params shown bold. */
+function tb(key: string, params: Record<string, string | number>, bold: string[]) {
+  const p: Record<string, string | number> = { ...params };
+  bold.forEach((k, i) => (p[k] = `\u0001${i}\u0001`));
+  return t(key, p)
+    .split("\u0001")
+    .map((s, i) => (i % 2 ? <strong key={i}>{params[bold[Number(s)]]}</strong> : s));
+}
 
 type PaidState = "auto" | "paid" | "open";
 
@@ -33,11 +43,11 @@ export function PaymentPlan({
     onChange(setOverride(debt, p.originalDate, { paid: s === "auto" ? null : s === "paid" }));
 
   const status = (p: Payment) => {
-    if (p.extra) return <span className="badge kind-extra">{p.paid ? "Sondertilgung ✓" : "Sondertilgung"}</span>;
-    if (matched?.has(p.originalDate)) return <span className="badge ok" title="Im Kontoauszug gefunden">✓ Konto</span>;
-    if (p.paid) return <span className="badge ok">bezahlt</span>;
-    if (p.date < today) return <span className="badge bad">überfällig</span>;
-    return <span className="badge">offen</span>;
+    if (p.extra) return <span className="badge kind-extra">{p.paid ? t("w.planning.plan.extraPaid") : t("w.planning.plan.extra")}</span>;
+    if (matched?.has(p.originalDate)) return <span className="badge ok" title={t("w.planning.plan.foundInStatement")}>{t("w.planning.plan.account")}</span>;
+    if (p.paid) return <span className="badge ok">{t("w.planning.plan.paid")}</span>;
+    if (p.date < today) return <span className="badge bad">{t("w.planning.plan.overdue")}</span>;
+    return <span className="badge">{t("w.planning.plan.open")}</span>;
   };
 
   return (
@@ -45,11 +55,11 @@ export function PaymentPlan({
       {plan.warning && <p className="error">{plan.warning}</p>}
       <div className="plan-head">
         <span className="muted small">
-          Datum ändern = einzelne Zahlung verschieben · Status „automatisch“ = bezahlt, sobald das Datum vorbei ist
+          {t("w.planning.plan.hint")}
         </span>
         {hasShifts && (
           <button className="link" onClick={() => onChange(resetShifts(debt))}>
-            Alle Verschiebungen zurücksetzen
+            {t("w.planning.plan.resetShifts")}
           </button>
         )}
       </div>
@@ -58,15 +68,15 @@ export function PaymentPlan({
         <table className="grid compact">
           <thead>
             <tr>
-              <th>Nr.</th>
-              <th>Fällig</th>
-              <th className="r">Betrag</th>
-              {isLoan && <th className="r">Zins</th>}
-              {isLoan && <th className="r">Tilgung</th>}
-              <th className="r">Rest danach</th>
-              <th>Status</th>
-              <th>Bezahlt?</th>
-              <th>Notiz</th>
+              <th>{t("w.planning.plan.no")}</th>
+              <th>{t("w.planning.plan.due")}</th>
+              <th className="r">{t("w.planning.amount")}</th>
+              {isLoan && <th className="r">{t("w.planning.plan.interest")}</th>}
+              {isLoan && <th className="r">{t("w.planning.plan.principal")}</th>}
+              <th className="r">{t("w.planning.plan.restAfter")}</th>
+              <th>{t("w.planning.plan.status")}</th>
+              <th>{t("w.planning.plan.paidQ")}</th>
+              <th>{t("w.planning.note")}</th>
               <th />
             </tr>
           </thead>
@@ -85,8 +95,8 @@ export function PaymentPlan({
                   />
                   )}
                   {p.shifted && (
-                    <span className="shifted" title={`ursprünglich ${fmtDate(p.originalDate)}`}>
-                      ↷ verschoben (war {fmtDate(p.originalDate)})
+                    <span className="shifted" title={t("w.planning.plan.originally", { date: fmtDate(p.originalDate) })}>
+                      {t("w.planning.plan.shifted", { date: fmtDate(p.originalDate) })}
                     </span>
                   )}
                 </td>
@@ -97,12 +107,12 @@ export function PaymentPlan({
                 <td className="c-status">{status(p)}</td>
                 <td className="c-paid">
                   {p.extra ? (
-                    <span className="muted small">{p.paid ? "bezahlt" : "geplant"}</span>
+                    <span className="muted small">{p.paid ? t("w.planning.plan.paid") : t("w.planning.plan.planned")}</span>
                   ) : (
                   <select value={paidState(p)} onChange={(e) => setPaid(p, e.target.value as PaidState)}>
-                    <option value="auto">automatisch</option>
-                    <option value="paid">bezahlt</option>
-                    <option value="open">offen</option>
+                    <option value="auto">{t("w.planning.plan.auto")}</option>
+                    <option value="paid">{t("w.planning.plan.paid")}</option>
+                    <option value="open">{t("w.planning.plan.open")}</option>
                   </select>
                   )}
                 </td>
@@ -110,7 +120,7 @@ export function PaymentPlan({
                   {!p.extra && (
                   <input
                     value={debt.overrides[p.originalDate]?.note ?? ""}
-                    placeholder="Notiz"
+                    placeholder={t("w.planning.note")}
                     onChange={(e) => onChange(setOverride(debt, p.originalDate, { note: e.target.value }))}
                   />
                   )}
@@ -118,14 +128,14 @@ export function PaymentPlan({
                 <td className="c-action">
                   {p.extra ? (
                     <button className="link danger" onClick={() => onChange(removeExtra(debt, p.originalDate))}>
-                      entfernen
+                      {t("w.planning.plan.remove")}
                     </button>
                   ) : shiftFrom === p.index ? (
                     <span className="shift-box">
                       <input className="tiny" type="number" value={amount} onChange={(e) => setAmount(Math.round(Number(e.target.value)))} />
                       <select value={unit} onChange={(e) => setUnit(e.target.value as ShiftUnit)}>
-                        <option value="days">Tage</option>
-                        <option value="months">Monate</option>
+                        <option value="days">{t("w.planning.plan.days")}</option>
+                        <option value="months">{t("w.planning.plan.months")}</option>
                       </select>
                       <button
                         className="primary"
@@ -134,15 +144,15 @@ export function PaymentPlan({
                           setShiftFrom(null);
                         }}
                       >
-                        OK
+                        {t("w.planning.ok")}
                       </button>
                       <button onClick={() => setShiftFrom(null)}>✕</button>
                     </span>
                   ) : (
                     !p.paid && (
-                      <button className="link" onClick={() => setShiftFrom(p.index)} title="Diese und alle folgenden Zahlungen verschieben">
-                        <span className="shift-long">ab hier schieben…</span>
-                        <span className="shift-short">schieben…</span>
+                      <button className="link" onClick={() => setShiftFrom(p.index)} title={t("w.planning.plan.shiftTitle")}>
+                        <span className="shift-long">{t("w.planning.plan.shiftFromHere")}</span>
+                        <span className="shift-short">{t("w.planning.plan.shift")}</span>
                       </button>
                     )
                   )}
@@ -174,7 +184,7 @@ function ExtraPayment({ debt, allowance, onChange }: { debt: Debt; allowance: nu
     return (
       <div className="plan-head">
         <button className="link" onClick={() => setOpen(true)}>
-          Sondertilgung simulieren…
+          {t("w.planning.plan.simulateExtra")}
         </button>
       </div>
     );
@@ -183,11 +193,11 @@ function ExtraPayment({ debt, allowance, onChange }: { debt: Debt; allowance: nu
     <div className="extra-box">
       <div className="form-row">
         <label className="field">
-          <span>Sondertilgung</span>
-          <input inputMode="decimal" className="r" value={text} placeholder="Betrag" onChange={(e) => setText(e.target.value)} />
+          <span>{t("w.planning.plan.extra")}</span>
+          <input inputMode="decimal" className="r" value={text} placeholder={t("w.planning.amount")} onChange={(e) => setText(e.target.value)} />
         </label>
         <label className="field">
-          <span>am</span>
+          <span>{t("w.planning.savings.at")}</span>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
@@ -200,8 +210,8 @@ function ExtraPayment({ debt, allowance, onChange }: { debt: Debt; allowance: nu
         const over = (amount ?? 0) > left + 0.005;
         return (
           <p className={`small ${over ? "error" : "muted"}`}>
-            Laut Vertrag kostenlos {money(allowance)} pro Jahr · {year} noch frei: {money(left)}
-            {over && " – darüber können Kosten anfallen (siehe Vertrag & Fristen)."}
+            {t("w.planning.plan.allowance", { amount: money(allowance), year, left: money(left) })}
+            {over && ` – ${t("w.planning.plan.allowanceOver")}`}
           </p>
         );
       })()}
@@ -209,20 +219,24 @@ function ExtraPayment({ debt, allowance, onChange }: { debt: Debt; allowance: nu
         <p className="small">
           {isLoan && (
             <>
-              Spart <strong>{money(effect.interestSaved)}</strong> Zinsen ·{" "}
+              {tb("w.planning.plan.savesInterest", { amount: money(effect.interestSaved) }, ["amount"])} ·{" "}
             </>
           )}
           {effect.paymentsSaved > 0 ? (
             <>
-              <strong>{effect.paymentsSaved}</strong> Raten weniger · fertig am <strong>{fmtDate(effect.endAfter)}</strong> statt {fmtDate(effect.endBefore)}
+              {tb(
+                "w.planning.plan.fewerPayments",
+                { count: effect.paymentsSaved, n: effect.paymentsSaved, after: fmtDate(effect.endAfter), before: fmtDate(effect.endBefore) },
+                ["n", "after"],
+              )}
             </>
           ) : (
-            <>Ende bleibt {fmtDate(effect.endAfter)} – die letzte Rate wird kleiner.</>
+            <>{t("w.planning.plan.endStays", { date: fmtDate(effect.endAfter) })}</>
           )}
         </p>
       )}
       <div className="actions">
-        <button onClick={() => setOpen(false)}>Schließen</button>
+        <button onClick={() => setOpen(false)}>{t("w.planning.close")}</button>
         <button
           className="primary"
           disabled={!effect}
@@ -232,7 +246,7 @@ function ExtraPayment({ debt, allowance, onChange }: { debt: Debt; allowance: nu
             setOpen(false);
           }}
         >
-          Verbindlich eintragen
+          {t("w.planning.plan.commit")}
         </button>
       </div>
     </div>

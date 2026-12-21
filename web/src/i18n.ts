@@ -4,13 +4,24 @@
 import { i18n, normLang, type Lang } from "@finanzbear/core";
 import { de } from "./i18n/de";
 import { en } from "./i18n/en";
+import * as accounts from "./i18n/accounts";
+import * as entries from "./i18n/entries";
+import * as fuel from "./i18n/fuel";
+import * as planning from "./i18n/planning";
+import * as shell from "./i18n/shell";
 
 export type Catalog = i18n.Catalog;
 export type { Lang };
 export type LangPref = "auto" | Lang;
 
+/** Area catalogs (src/i18n/<area>.ts), keys "w.<area>.…". */
+export const AREAS = { accounts, entries, fuel, planning, shell };
 i18n.register("de", de);
 i18n.register("en", en);
+for (const a of Object.values(AREAS)) {
+  i18n.register("de", a.de);
+  i18n.register("en", a.en);
+}
 
 const KEY = "finanzbear.lang";
 

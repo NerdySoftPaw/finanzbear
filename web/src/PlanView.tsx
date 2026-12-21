@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { assemble, compute, explode, exportXlsx } from "./core";
 import { DebtDialog, newDebt } from "./components/DebtDialog";
@@ -47,7 +48,7 @@ import { PlanContext } from "./paperless";
 import { useTours } from "./tour/useTours";
 import { FuelView } from "./fuel/FuelView";
 import { VideoModal } from "./components/VideoModal";
-import { currentMonth, MONTHS_LONG, newId, nextOccurrence, todayIso } from "./util";
+import { currentMonth, monthsLong, newId, nextOccurrence, todayIso } from "./util";
 
 /** Shortcut link parameters, read once at start-up and kept until the form was used
  * (the plan view may mount more than once while loading). */
@@ -108,7 +109,7 @@ export function PlanView(props: PlanViewProps) {
     setStore(s);
     return () => s.dispose();
   }, [plan.id, me.id]);
-  if (!store || store.planId !== plan.id) return <div className="center-screen muted">Lade …</div>;
+  if (!store || store.planId !== plan.id) return <div className="center-screen muted">{t("w.shell.app.loading")}</div>;
   return (
     <PlanContext.Provider value={{ planId: plan.id }}>
       <PlanViewInner {...props} store={store} />
@@ -274,7 +275,7 @@ function PlanViewInner({
       const sc = scenarioId ? scenariosOf(live).find((s) => s.id === scenarioId) : undefined;
       if (scenarioId && !sc) {
         // Planning mode, but the scenario is not loaded (yet): never fall back to real data.
-        setToast("Planspiel wird noch geladen – Änderung nicht gespeichert");
+        setToast(t("w.shell.plan.scenarioLoadingToast"));
         window.setTimeout(() => setToast(null), 4000);
       } else if (sc) {
         // Facts (bookings, assignments, paid marks …) stay real even in planning mode.
@@ -298,7 +299,7 @@ function PlanViewInner({
     const { next, scenarioFields } = applySelected(realMap, scenario, keys);
     store.update(next);
     store.write([scenarioOp(scenario.id, scenarioFields)]);
-    setToast(`${keys.size} ${keys.size === 1 ? "Änderung" : "Änderungen"} in die echten Daten übernommen`);
+    setToast(t("w.shell.plan.applied", { count: keys.size }));
     window.setTimeout(() => setToast(null), 4000);
   };
 
@@ -322,7 +323,9 @@ function PlanViewInner({
   useEffect(() => {
     if (!bankResult) return;
     setPage("accounts");
-    setToast(bankResult.ok ? "Bank verbunden – Kontostand und Buchungen werden abgerufen" : `Bank nicht verbunden: ${bankResult.detail || "abgebrochen"}`);
+    setToast(
+      bankResult.ok ? t("w.shell.plan.bankOk") : t("w.shell.plan.bankFailed", { detail: bankResult.detail || t("w.shell.plan.bankCancelled") }),
+    );
     window.setTimeout(() => setToast(null), 6000);
   }, []);
 
@@ -368,15 +371,15 @@ function PlanViewInner({
     try {
       const ok = await saveFile(
         await exportXlsx(project),
-        `${snap.name ?? plan.name} ${MONTHS_LONG[m - 1]} ${y}.xlsx`,
+        `${snap.name ?? plan.name} ${monthsLong()[m - 1]} ${y}.xlsx`,
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       );
       if (ok) {
-        setToast("Excel exportiert");
+        setToast(t("w.shell.plan.exported"));
         window.setTimeout(() => setToast(null), 3000);
       }
     } catch (e) {
-      setToast(`Export fehlgeschlagen: ${e}`);
+      setToast(t("w.shell.plan.exportFailed", { error: String(e) }));
     }
   };
 
@@ -416,7 +419,7 @@ function PlanViewInner({
         if (!scenario) return;
         const stale = changes.filter((c) => c.type === "stale");
         store.write([scenarioOp(scenario.id, Object.fromEntries(stale.map((c) => [entryField(c.kind, c.id), null])))]);
-        setToast(`${stale.length} veraltete Einträge aus dem Planspiel entfernt`);
+        setToast(t("w.shell.plan.staleRemoved", { count: stale.length }));
         window.setTimeout(() => setToast(null), 3000);
       }}
     />
@@ -433,11 +436,11 @@ function PlanViewInner({
           counts={counts}
           onSelect={setPage}
           footer={
-            <button className="side-item" onClick={exportFile} title="Plan als Excel-Datei mit Formeln">
+            <button className="side-item" onClick={exportFile} title={t("w.shell.plan.exportTitle")}>
               <svg className="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6" />
               </svg>
-              <span>Excel-Export</span>
+              <span>{t("w.shell.more.export")}</span>
             </button>
           }
         />
@@ -453,8 +456,8 @@ function PlanViewInner({
 
       {scenarioMissing && !scenarioDeleted && (
         <div className="banner scenario-banner" role="status">
-          Planspiel wird geladen … Änderungen sind so lange gesperrt.
-          <button onClick={() => setScenarioId(null)}>Planmodus beenden</button>
+          {t("w.shell.plan.scenarioLoading")}
+          <button onClick={() => setScenarioId(null)}>{t("w.shell.plan.exitPlanning")}</button>
         </div>
       )}
       {scenario && (
@@ -467,7 +470,7 @@ function PlanViewInner({
       )}
       {snap.status === "unauthorized" && (
         <div className="banner">
-          Deine Anmeldung ist abgelaufen. Änderungen bleiben auf diesem Gerät gespeichert.
+          {t("w.shell.plan.sessionExpired")}
           <button
             className="primary"
             onClick={async () => {
@@ -475,21 +478,21 @@ function PlanViewInner({
               store.reconnect();
             }}
           >
-            Neu anmelden
+            {t("w.shell.plan.signInAgain")}
           </button>
         </div>
       )}
       {snap.status === "gone" && (
         <div className="banner">
-          Dieser Plan wurde gelöscht oder du hast keinen Zugriff mehr.
-          <button onClick={onLeft}>Anderen Plan wählen</button>
+          {t("w.shell.plan.gone")}
+          <button onClick={onLeft}>{t("w.shell.plan.pickOther")}</button>
         </div>
       )}
 
       <main>
         {isMobile && (info.parent ? <PageBack page={page} onSelect={setPage} /> : page !== "overview" && <h1 className="page-h1">{info.label}</h1>)}
         {!snap.loaded ? (
-          <div className="empty">Lade Plan …</div>
+          <div className="empty">{t("w.shell.plan.loadingPlan")}</div>
         ) : (
           <>
             {page === "overview" && (
@@ -610,8 +613,8 @@ function PlanViewInner({
       {importing && scenario && (
         <div className="modal-backdrop" onMouseDown={() => setImporting(false)}>
           <div className="modal small-modal" onMouseDown={(e) => e.stopPropagation()}>
-            <h2>Im Planspiel nicht verfügbar</h2>
-            <p>Kontoauszüge und Abgleich arbeiten mit echten Buchungen. Beende das Planspiel, um zu importieren.</p>
+            <h2>{t("w.shell.plan.notInScenario")}</h2>
+            <p>{t("w.shell.plan.notInScenarioText")}</p>
             <div className="actions">
               <span />
               <button className="primary" onClick={() => setImporting(false)}>
@@ -628,7 +631,7 @@ function PlanViewInner({
           onReconcile={(next, summary) => {
             update(next);
             setImporting(false);
-            setToast(`Kontoabgleich: ${summary}`);
+            setToast(t("w.shell.plan.reconciled", { summary }));
             window.setTimeout(() => setToast(null), 4000);
           }}
           onImport={(add) => {
@@ -640,7 +643,7 @@ function PlanViewInner({
             });
             setImporting(false);
             const n = add.costs.length + add.incomes.length + add.debts.length;
-            setToast(`${n} Einträge aus dem Kontoauszug übernommen`);
+            setToast(t("w.shell.plan.imported", { count: n }));
             window.setTimeout(() => setToast(null), 3000);
           }}
         />

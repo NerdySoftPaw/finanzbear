@@ -8,7 +8,8 @@ import type { Reminder } from "../notifications";
 import { PlanContext } from "../paperless";
 import { api } from "../sync/http";
 import { JOINT, type Liquidity, type Project, type Summary } from "../types";
-import { currentMonth, fmtDate, money, MONTHS_LONG, percent, todayIso } from "../util";
+import { currentMonth, fmtDate, money, monthsLong, percent, todayIso } from "../util";
+import { t } from "../i18n";
 import { MonthClose, previousMonth } from "./MonthClose";
 import { MonthReport } from "./MonthReport";
 import { RestCard } from "./RestCard";
@@ -51,83 +52,83 @@ const C = {
 function heroFor(requested: View, s: Summary, month: string, me: string | null): Hero {
   // A person that is not (yet) in the summary – e.g. right after loading – falls back to the household.
   const view = requested === JOINT || requested === ALL || s.persons.some((x) => x.id === requested) ? requested : ALL;
-  const monthName = MONTHS_LONG[Number(month.slice(5, 7)) - 1];
+  const monthName = monthsLong()[Number(month.slice(5, 7)) - 1];
   const running = month === currentMonth();
   const today = new Date();
   const daysLeft = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate();
-  const left = running ? ` · noch ${daysLeft} ${daysLeft === 1 ? "Tag" : "Tage"}` : "";
+  const ofIncome = (income: number) => (running ? t("w.entries.home.ofIncomeLeft", { income: money(income), count: daysLeft }) : t("w.entries.home.ofIncome", { income: money(income) }));
   const nz = <T extends { amount: number }>(xs: T[]) => xs.filter((x) => Math.abs(x.amount) >= 0.005);
 
   if (view === JOINT) {
     const j = s.joint;
     return {
-      eyebrow: `Gemeinschaftskonto · ${monthName}`,
+      eyebrow: t("w.entries.home.jointEyebrow", { month: monthName }),
       value: j.net,
       valueClass: "",
-      sub: "monatlich einzahlen – deckt alle gemeinsamen Ausgaben",
+      sub: t("w.entries.home.jointSub"),
       segments: nz([
-        { label: "Gemeinsame Kosten", amount: j.costs, color: C.costs },
-        { label: "Gemeinsame Raten & Kredite", amount: j.debt, color: C.debt },
-        { label: "Gemeinsames Sparen", amount: j.savings, color: C.savings },
+        { label: t("w.entries.home.jointCosts"), amount: j.costs, color: C.costs },
+        { label: t("w.entries.home.jointDebt"), amount: j.debt, color: C.debt },
+        { label: t("w.entries.home.jointSavings"), amount: j.savings, color: C.savings },
       ]),
       details: nz([
-        ...s.persons.map((p) => ({ label: `Einzahlung ${p.name} (${percent(p.share)})`, amount: p.transferDue })),
-        { label: "Gemeinsames Einkommen", amount: j.income },
-        { label: "Kosten", amount: -j.costs },
-        { label: "Raten & Kredite", amount: -j.debt },
-        { label: "Sparen", amount: -j.savings },
+        ...s.persons.map((p) => ({ label: t("w.entries.home.deposit", { name: p.name, share: percent(p.share) }), amount: p.transferDue })),
+        { label: t("w.entries.home.jointIncome"), amount: j.income },
+        { label: t("w.entries.home.costs"), amount: -j.costs },
+        { label: t("w.entries.home.debt"), amount: -j.debt },
+        { label: t("w.entries.home.savings"), amount: -j.savings },
       ]),
-      note: j.debtRemaining > 0 ? `Restschulden gemeinsam: ${money(j.debtRemaining)}` : undefined,
+      note: j.debtRemaining > 0 ? t("w.entries.home.jointDebtRemaining", { amount: money(j.debtRemaining) }) : undefined,
     };
   }
   if (view === ALL) {
     return {
-      eyebrow: `Frei verfügbar · Haushalt · ${monthName}`,
+      eyebrow: t("w.entries.home.householdEyebrow", { month: monthName }),
       value: s.balance,
       valueClass: s.balance < 0 ? "neg" : "pos",
-      sub: `von ${money(s.totalIncome)} Einkommen${left}`,
+      sub: ofIncome(s.totalIncome),
       segments: nz([
-        { label: "Frei verfügbar", amount: Math.max(0, s.balance), color: C.free },
-        { label: "Kosten", amount: s.totalCosts, color: C.costs },
-        { label: "Raten & Kredite", amount: s.totalDebt, color: C.debt },
-        { label: "Sparen", amount: s.totalSavings, color: C.savings },
+        { label: t("w.entries.home.free"), amount: Math.max(0, s.balance), color: C.free },
+        { label: t("w.entries.home.costs"), amount: s.totalCosts, color: C.costs },
+        { label: t("w.entries.home.debt"), amount: s.totalDebt, color: C.debt },
+        { label: t("w.entries.home.savings"), amount: s.totalSavings, color: C.savings },
       ]),
       details: [
         ...nz([
-          { label: "Einkommen", amount: s.totalIncome },
-          { label: "Kosten", amount: -s.totalCosts },
-          { label: "Raten & Kredite", amount: -s.totalDebt },
-          { label: "Sparen", amount: -s.totalSavings },
+          { label: t("w.entries.home.income"), amount: s.totalIncome },
+          { label: t("w.entries.home.costs"), amount: -s.totalCosts },
+          { label: t("w.entries.home.debt"), amount: -s.totalDebt },
+          { label: t("w.entries.home.savings"), amount: -s.totalSavings },
         ]),
-        { label: s.balance < 0 ? "Fehlbetrag" : "Überschuss", amount: s.balance, total: true },
+        { label: s.balance < 0 ? t("w.entries.home.shortfall") : t("w.entries.home.surplus"), amount: s.balance, total: true },
       ],
     };
   }
   const p = s.persons.find((x) => x.id === view)!;
-  const hidden = [p.ownCosts === 0 && "eigene Kosten", p.ownDebt === 0 && "Raten", p.ownSavings === 0 && "Sparbeträge"].filter(Boolean) as string[];
+  const hidden = [p.ownCosts === 0 && t("w.entries.home.hiddenCosts"), p.ownDebt === 0 && t("w.entries.home.hiddenDebt"), p.ownSavings === 0 && t("w.entries.home.hiddenSavings")].filter(Boolean) as string[];
   return {
-    eyebrow: `Frei verfügbar · ${monthName}${p.id === me ? "" : ` · ${p.name}`}`,
+    eyebrow: p.id === me ? t("w.entries.home.personEyebrowMe", { month: monthName }) : t("w.entries.home.personEyebrow", { month: monthName, name: p.name }),
     value: p.rest,
     valueClass: p.rest < 0 ? "neg" : "pos",
-    sub: p.rest < 0 ? `Plan geht nicht auf: ${money(-p.rest)} mehr aus als rein` : `von ${money(p.income)} Einkommen${left}`,
+    sub: p.rest < 0 ? t("w.entries.home.planShort", { amount: money(-p.rest) }) : ofIncome(p.income),
     segments: nz([
-      { label: "Frei verfügbar", amount: Math.max(0, p.rest), color: C.free },
-      { label: `Anteil Gemeinschaftskonto (${percent(p.share)})`, amount: p.transferDue, color: C.joint },
-      { label: "Eigene Kosten", amount: p.ownCosts, color: C.costs },
-      { label: "Eigene Raten & Kredite", amount: p.ownDebt, color: C.debt },
-      { label: "Eigenes Sparen", amount: p.ownSavings, color: C.savings },
+      { label: t("w.entries.home.free"), amount: Math.max(0, p.rest), color: C.free },
+      { label: t("w.entries.home.jointShare", { share: percent(p.share) }), amount: p.transferDue, color: C.joint },
+      { label: t("w.entries.home.ownCosts"), amount: p.ownCosts, color: C.costs },
+      { label: t("w.entries.home.ownDebt"), amount: p.ownDebt, color: C.debt },
+      { label: t("w.entries.home.ownSavings"), amount: p.ownSavings, color: C.savings },
     ]),
     details: [
       ...nz([
-        { label: "Einkommen", amount: p.income },
-        { label: p.carryOver !== 0 ? `Überweisung aufs Gem.-Konto (inkl. Vortrag ${money(p.carryOver)})` : "Überweisung aufs Gemeinschaftskonto", amount: -p.transferDue },
-        { label: "Eigene Kosten", amount: -p.ownCosts },
-        { label: "Eigene Raten & Kredite", amount: -p.ownDebt },
-        { label: "Eigenes Sparen", amount: -p.ownSavings },
+        { label: t("w.entries.home.income"), amount: p.income },
+        { label: p.carryOver !== 0 ? t("w.entries.home.transferCarry", { amount: money(p.carryOver) }) : t("w.entries.home.transferJoint"), amount: -p.transferDue },
+        { label: t("w.entries.home.ownCosts"), amount: -p.ownCosts },
+        { label: t("w.entries.home.ownDebt"), amount: -p.ownDebt },
+        { label: t("w.entries.home.ownSavings"), amount: -p.ownSavings },
       ]),
-      { label: p.rest < 0 ? "Fehlt" : "Bleibt übrig", amount: p.rest, total: true },
+      { label: p.rest < 0 ? t("w.entries.home.missing") : t("w.entries.home.leftOver"), amount: p.rest, total: true },
     ],
-    note: hidden.length ? `Keine ${hidden.join(", ")} – deshalb ausgeblendet.` : undefined,
+    note: hidden.length ? t("w.entries.home.hiddenNote", { list: hidden.join(", ") }) : undefined,
   };
 }
 
@@ -187,7 +188,7 @@ export function Home({
   const hasBank = project.bookings.some((b) => b.source !== "manual");
   const health = useMemo(() => (hasBank && !planning ? monthHealth(project, closeMonth) : null), [project, closeMonth, hasBank, planning]);
 
-  if (!summary) return <div className="panel">Berechne …</div>;
+  if (!summary) return <div className="panel">{t("w.entries.home.calculating")}</div>;
   const s = summary;
   const hero = heroFor(view, s, project.referenceMonth, me);
   const household = heroFor(ALL, s, project.referenceMonth, me);
@@ -200,10 +201,10 @@ export function Home({
       key: "close",
       tone: "pos",
       icon: ICON.check,
-      title: `${MONTHS_LONG[Number(closeMonth.slice(5)) - 1]} abschließen`,
-      sub: `Plan-Gesundheit ${Math.round(health.ratio * 100)} % · ${open} ${open === 1 ? "Punkt" : "Punkte"} offen`,
-      action: { label: "Öffnen", run: () => setClosing(true) },
-      extra: { label: "Monatsbericht", run: () => setReportOpen(true) },
+      title: t("w.entries.home.closeMonth", { month: monthsLong()[Number(closeMonth.slice(5)) - 1] }),
+      sub: t("w.entries.home.closeSub", { ratio: Math.round(health.ratio * 100), count: open }),
+      action: { label: t("w.entries.home.open"), run: () => setClosing(true) },
+      extra: { label: t("w.entries.home.monthReport"), run: () => setReportOpen(true) },
     });
   } else if (!hasBank && !planning && s.reconcile && s.reconcile.missing.length > 0) {
     const n = s.reconcile.missing.length;
@@ -211,9 +212,9 @@ export function Home({
       key: "reconcile",
       tone: "warn",
       icon: ICON.doc,
-      title: `${n} ${n === 1 ? "Zahlung fehlt" : "Zahlungen fehlen"} im Kontoauszug`,
-      sub: `Umsätze bis ${fmtDate(s.reconcile.coveredUntil)}`,
-      action: { label: "Abgleichen", run: onReconcile },
+      title: t("w.entries.home.paymentsMissing", { count: n }),
+      sub: t("w.entries.home.coveredUntil", { date: fmtDate(s.reconcile.coveredUntil) }),
+      action: { label: t("w.entries.home.reconcile"), run: onReconcile },
     });
   }
   const open = planning ? [] : openBookings(project, from, last, null);
@@ -222,9 +223,9 @@ export function Home({
       key: "book",
       tone: "accent",
       icon: ICON.link,
-      title: `${open.length} ${open.length === 1 ? "Buchung" : "Buchungen"} zuordnen`,
-      sub: "Taler und Regeln haben sie nicht sicher erkannt",
-      action: { label: "Zuordnen", run: () => onOpen("accounts") },
+      title: t("w.entries.home.assignBookings", { count: open.length }),
+      sub: t("w.entries.home.assignSub"),
+      action: { label: t("w.entries.home.assign"), run: () => onOpen("accounts") },
     });
   if (project.referenceMonth === currentMonth()) {
     const handlers = transferHandlers(project, onChange);
@@ -236,21 +237,21 @@ export function Home({
         key: `transfer:${p.id}`,
         tone: "warn",
         icon: ICON.send,
-        title: me ? "Überweisung aufs Gemeinschaftskonto" : `Überweisung ${p.name} → Gemeinschaftskonto`,
-        sub: done ? `noch ${money(done.difference)} offen` : `${money(p.transferDue)} für ${MONTHS_LONG[Number(project.referenceMonth.slice(5)) - 1]}`,
+        title: me ? t("w.entries.home.transferJoint") : t("w.entries.home.transferPerson", { name: p.name }),
+        sub: done ? t("w.entries.home.stillOpen", { amount: money(done.difference) }) : t("w.entries.home.amountFor", { amount: money(p.transferDue), month: monthsLong()[Number(project.referenceMonth.slice(5)) - 1] }),
         expand: <TransferStatus person={p} month={project.referenceMonth} {...handlers} />,
       });
     }
   }
   if (s.ledger.openCount > 0 && s.ledger.transfers.length > 0) {
-    const t = s.ledger.transfers[0];
+    const tr = s.ledger.transfers[0];
     todos.push({
       key: "ledger",
       tone: "accent",
       icon: ICON.people,
-      title: "Auslagen ausgleichen",
-      sub: `${t.fromName} schuldet ${t.toName} ${money(t.amount)}${s.ledger.transfers.length > 1 ? " …" : ""}`,
-      action: { label: "Ansehen", run: () => onOpen("expenses") },
+      title: t("w.entries.home.settleExpenses"),
+      sub: t("w.entries.home.owes", { from: tr.fromName, to: tr.toName, amount: money(tr.amount) }) + (s.ledger.transfers.length > 1 ? " …" : ""),
+      action: { label: t("w.entries.home.view"), run: () => onOpen("expenses") },
     });
   }
 
@@ -262,12 +263,12 @@ export function Home({
         icon: "M4 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M3 20h11M6 8h5M13 10h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V8l-3-3",
         title: k.title,
         sub: k.sub,
-        action: { label: "Ansehen", run: () => onOpen("fuel") },
+        action: { label: t("w.entries.home.view"), run: () => onOpen("fuel") },
       });
 
   const views: { id: View; label: string }[] = [
-    ...[...project.persons].sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : 0)).map((p) => ({ id: p.id, label: p.id === me ? `${p.name} (ich)` : p.name })),
-    { id: JOINT, label: "Gemeinsam" },
+    ...[...project.persons].sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : 0)).map((p) => ({ id: p.id, label: p.id === me ? t("w.entries.home.me", { name: p.name }) : p.name })),
+    { id: JOINT, label: t("w.entries.home.joint") },
   ];
 
   return (
@@ -284,44 +285,44 @@ export function Home({
       <RestCard planId={planId} project={project} onChange={onChange} />
 
       <div className="section-head home-group">
-        <h2>Haushalt</h2>
+        <h2>{t("w.entries.home.household")}</h2>
       </div>
       <div className="home-tiles">
         <HeroCard hero={household} tour="hero" onOpen={onOpen} />
         <DebtsSavingsTile s={s} onOpen={onOpen} />
         <section className="home-section" data-tour="todo">
           <div className="section-head">
-            <h2>Zu tun</h2>
+            <h2>{t("w.entries.home.todo")}</h2>
             {todos.length > 0 && <span className="pill-count">{todos.length}</span>}
           </div>
           {todos.length === 0 ? (
-            <div className="all-done">✓ Alles erledigt – nichts offen.</div>
+            <div className="all-done">{t("w.entries.home.allDone")}</div>
           ) : (
             <div className="todo-list">
-              {todos.map((t) => (
-                <div key={t.key} className="todo">
+              {todos.map((td) => (
+                <div key={td.key} className="todo">
                   <div className="todo-row">
-                    <span className={`tone-tile tone-${t.tone}`}>
+                    <span className={`tone-tile tone-${td.tone}`}>
                       <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d={t.icon} />
+                        <path d={td.icon} />
                       </svg>
                     </span>
                     <span className="grow">
-                      <strong>{t.title}</strong>
-                      {t.sub && <span className="muted small">{t.sub}</span>}
-                      {t.extra && (
-                        <button className="link small todo-extra" onClick={t.extra.run}>
-                          {t.extra.label} ›
+                      <strong>{td.title}</strong>
+                      {td.sub && <span className="muted small">{td.sub}</span>}
+                      {td.extra && (
+                        <button className="link small todo-extra" onClick={td.extra.run}>
+                          {td.extra.label} ›
                         </button>
                       )}
                     </span>
-                    {t.action && (
-                      <button className="soft" onClick={t.action.run}>
-                        {t.action.label}
+                    {td.action && (
+                      <button className="soft" onClick={td.action.run}>
+                        {td.action.label}
                       </button>
                     )}
                   </div>
-                  {t.expand && <div className="todo-expand">{t.expand}</div>}
+                  {td.expand && <div className="todo-expand">{td.expand}</div>}
                 </div>
               ))}
             </div>
@@ -372,8 +373,8 @@ function Upcoming({ planId, project }: { planId: string; project: Project }) {
   return (
     <section className="home-section" data-tour="upcoming">
       <div className="section-head">
-        <h2>Demnächst</h2>
-        <span className="muted small">nächste 14 Tage</span>
+        <h2>{t("w.entries.home.upcoming")}</h2>
+        <span className="muted small">{t("w.entries.home.next14")}</span>
       </div>
       <div className="list-card">
         {items.map((r) => {
@@ -383,11 +384,11 @@ function Upcoming({ planId, project }: { planId: string; project: Project }) {
             <div key={r.key} className="list-row">
               <span className={`date-tile ${now ? "now" : ""}`}>
                 {now ? (
-                  <strong>jetzt</strong>
+                  <strong>{t("w.entries.home.now")}</strong>
                 ) : (
                   <>
                     <strong>{dd}</strong>
-                    <span>{MONTHS_LONG[Number(mm) - 1].slice(0, 3).toUpperCase()}</span>
+                    <span>{monthsLong()[Number(mm) - 1].slice(0, 3).toUpperCase()}</span>
                   </>
                 )}
               </span>
@@ -433,7 +434,7 @@ function HeroCard({ hero, tour, onOpen }: { hero: Hero; tour?: string; onOpen: (
         </>
       )}
       <button className="link hero-more" onClick={() => setDetails((d) => !d)}>
-        {details ? "Weniger anzeigen" : "So setzt sich das zusammen"}
+        {details ? t("w.entries.home.showLess") : t("w.entries.home.breakdown")}
       </button>
       {details && (
         <div className="hero-details">
@@ -447,7 +448,7 @@ function HeroCard({ hero, tour, onOpen }: { hero: Hero; tour?: string; onOpen: (
           ))}
           {hero.note && <p className="muted small">{hero.note}</p>}
           <button className="link small" onClick={() => onOpen("analysis")}>
-            Ausführlich in der Auswertung ›
+            {t("w.entries.home.moreInAnalysis")} ›
           </button>
         </div>
       )}
@@ -457,31 +458,31 @@ function HeroCard({ hero, tour, onOpen }: { hero: Hero; tour?: string; onOpen: (
 
 /** What is really on the Girokonten today; PayPal, credit cards and cash below, separately. */
 function LiquidCard({ l, onOpen }: { l: Liquidity; onOpen: (page: Page) => void }) {
-  const stand = (d: string | null) => (d ? `Stand ${fmtDate(d)}` : "Stand fehlt");
+  const stand = (d: string | null) => (d ? t("w.entries.home.asOf", { date: fmtDate(d) }) : t("w.entries.home.asOfMissing"));
   return (
     <section className="hero liquid">
-      <div className="eyebrow accent-text">Jetzt verfügbar · Girokonten</div>
+      <div className="eyebrow accent-text">{t("w.entries.home.liquidEyebrow")}</div>
       <div className="liquid-values">
         <div>
           <div className="hero-value mono">{money(l.available)}</div>
-          <div className="muted small">{l.withOverdraft != null ? "ohne Dispo" : "Guthaben"}</div>
+          <div className="muted small">{l.withOverdraft != null ? t("w.entries.home.withoutOverdraft") : t("w.entries.home.balance")}</div>
         </div>
         {l.withOverdraft != null && (
           <div className="liquid-dispo">
             <div className={`hero-value mono ${l.withOverdraft < 0 ? "neg" : ""}`}>{signed(l.withOverdraft)}</div>
-            <div className="muted small">mit Dispo</div>
+            <div className="muted small">{t("w.entries.home.withOverdraft")}</div>
           </div>
         )}
       </div>
-      <div className="muted">{l.complete ? "echter Kontostand inkl. aller Buchungen bis heute" : "ohne Konten, deren Stand noch fehlt"}</div>
+      <div className="muted">{l.complete ? t("w.entries.home.liquidComplete") : t("w.entries.home.liquidIncomplete")}</div>
       <div className="list-card liquid-list">
         {l.giro.map((a) => (
           <button key={a.id} className="list-row" onClick={() => onOpen("accounts")}>
             <span className="grow">
               <span className="row-title">{a.name}</span>
               <span className="muted small">
-                {a.balance != null && a.balance < 0 && <span className="warn-text strong">im Dispo · </span>}
-                {a.limit != null ? `Dispo ${money(a.limit)}${a.free != null ? ` · noch ${money(a.free)} verfügbar` : ""}` : stand(a.balanceDate)}
+                {a.balance != null && a.balance < 0 && <span className="warn-text strong">{t("w.entries.home.inOverdraft")} · </span>}
+                {a.limit != null ? (a.free != null ? t("w.entries.home.overdraftFree", { limit: money(a.limit), free: money(a.free) }) : t("w.entries.home.overdraft", { limit: money(a.limit) })) : stand(a.balanceDate)}
               </span>
             </span>
             <span className={`mono strong ${a.balance != null && a.balance < 0 ? "neg" : ""}`}>{a.balance == null ? "–" : signed(a.balance)}</span>
@@ -495,7 +496,7 @@ function LiquidCard({ l, onOpen }: { l: Liquidity; onOpen: (page: Page) => void 
               <span className="grow">
                 <span className="row-title">{a.name}</span>
                 <span className="muted small">
-                  {a.limit != null ? `Limit ${money(a.limit)}${a.free != null ? ` · noch ${money(a.free)} frei` : ""}` : stand(a.balanceDate)}
+                  {a.limit != null ? (a.free != null ? t("w.entries.home.limitFree", { limit: money(a.limit), free: money(a.free) }) : t("w.entries.home.limit", { limit: money(a.limit) })) : stand(a.balanceDate)}
                 </span>
               </span>
               <span className={`mono strong ${a.balance != null && a.balance < 0 ? "neg" : ""}`}>{a.balance == null ? "–" : signed(a.balance)}</span>
@@ -512,13 +513,13 @@ function RecentBookings({ l, onOpen }: { l: Liquidity; onOpen: (page: Page) => v
   return (
     <section className="home-section">
       <div className="section-head">
-        <h2>Letzte Buchungen</h2>
+        <h2>{t("w.entries.home.recent")}</h2>
         <button className="link" onClick={() => onOpen("accounts")}>
-          Alle ›
+          {t("w.entries.home.all")} ›
         </button>
       </div>
       {l.recent.length === 0 ? (
-        <div className="all-done">Noch keine Buchungen – Bank verbinden oder Kontoauszug importieren.</div>
+        <div className="all-done">{t("w.entries.home.noBookings")}</div>
       ) : (
         <div className="list-card">
           {l.recent.map((r) => {
@@ -527,10 +528,10 @@ function RecentBookings({ l, onOpen }: { l: Liquidity; onOpen: (page: Page) => v
               <div key={r.id} className="list-row">
                 <span className="date-tile">
                   <strong>{dd}</strong>
-                  <span>{MONTHS_LONG[Number(mm) - 1].slice(0, 3).toUpperCase()}</span>
+                  <span>{monthsLong()[Number(mm) - 1].slice(0, 3).toUpperCase()}</span>
                 </span>
                 <span className="grow">
-                  <span className="row-title">{r.name || "Buchung"}</span>
+                  <span className="row-title">{r.name || t("w.entries.home.booking")}</span>
                   <span className="muted small">{[r.accountName, r.detail].filter(Boolean).join(" · ")}</span>
                 </span>
                 <span className={`mono strong ${r.amount < 0 ? "" : "pos"}`}>{r.amount < 0 ? `−${money(-r.amount)}` : `+${money(r.amount)}`}</span>
@@ -550,21 +551,21 @@ function DebtsSavingsTile({ s, onOpen }: { s: Summary; onOpen: (page: Page) => v
   return (
     <section className="home-section">
       <div className="section-head">
-        <h2>Schulden &amp; Sparen</h2>
+        <h2>{t("w.entries.home.debtsSavings")}</h2>
       </div>
       <div className="list-card">
         <button className="list-row" onClick={() => onOpen("debts")}>
           <span className="grow">
-            <span className="row-title">Restschuld</span>
-            <span className="muted small">{debt > 0.005 ? (s.debtFreeOn ? `schuldenfrei ${fmtDate(s.debtFreeOn)}` : "laut Plan") : "keine Schulden"}</span>
+            <span className="row-title">{t("w.entries.home.remainingDebt")}</span>
+            <span className="muted small">{debt > 0.005 ? (s.debtFreeOn ? t("w.entries.home.debtFreeOn", { date: fmtDate(s.debtFreeOn) }) : t("w.entries.home.perPlan")) : t("w.entries.home.noDebt")}</span>
           </span>
           <span className="mono strong">{money(debt)}</span>
           <span className="chev">›</span>
         </button>
         <button className="list-row" onClick={() => onOpen("savings")}>
           <span className="grow">
-            <span className="row-title">Gespart</span>
-            <span className="muted small">{s.savings.length} {s.savings.length === 1 ? "Sparziel" : "Sparziele"}</span>
+            <span className="row-title">{t("w.entries.home.saved")}</span>
+            <span className="muted small">{t("w.entries.home.goals", { count: s.savings.length })}</span>
           </span>
           <span className="mono strong pos">{money(saved)}</span>
           <span className="chev">›</span>

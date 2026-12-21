@@ -3,6 +3,8 @@ import { INTERVALS, type Interval } from "../types";
 import { formatAmount, parseAmount } from "../util";
 import { accountName, accountOf, accountOptions, furtherAccounts } from "../util";
 import type { Project } from "../types";
+import { intervalLabel } from "@finanzbear/core";
+import { t } from "../i18n";
 
 /** Money/number input that accepts German formatting and commits on blur/Enter. */
 export function AmountInput({
@@ -69,7 +71,7 @@ export function IntervalSelect({
     <select value={value} onChange={(e) => onChange(e.target.value as Interval)}>
       {INTERVALS.filter((i) => !recurringOnly || i.value !== "once").map((i) => (
         <option key={i.value} value={i.value}>
-          {i.label}
+          {intervalLabel(i.value)}
         </option>
       ))}
     </select>
@@ -103,7 +105,7 @@ export function AccountField({
   owner,
   value,
   onChange,
-  label = "Läuft über Konto",
+  label,
 }: {
   project: Project;
   owner: string;
@@ -115,9 +117,9 @@ export function AccountField({
   const main = accountOf(project, owner, null);
   return (
     <label className="field">
-      <span>{label}</span>
+      <span>{label ?? t("w.entries.fields.account")}</span>
       <select value={value && value !== main ? value : ""} onChange={(e) => onChange(e.target.value || null)}>
-        <option value="">Hauptkonto ({accountName(project, main)})</option>
+        <option value="">{t("w.entries.fields.mainAccount", { name: accountName(project, main) })}</option>
         {accountOptions(project)
           .filter((o) => o.value !== main)
           .map((o) => (
@@ -145,7 +147,7 @@ export function DateInput({
   if (optional && !value && !editing) {
     return (
       <button type="button" className="link small" onClick={() => setEditing(true)}>
-        + festlegen
+        + {t("w.entries.fields.set")}
       </button>
     );
   }
@@ -162,7 +164,7 @@ export function DateInput({
         onBlur={() => setEditing(false)}
       />
       {optional && value && (
-        <button type="button" className="icon small" title="Entfernen" onClick={() => onChange(null)}>
+        <button type="button" className="icon small" title={t("w.entries.persons.removeTitle")} onClick={() => onChange(null)}>
           ✕
         </button>
       )}

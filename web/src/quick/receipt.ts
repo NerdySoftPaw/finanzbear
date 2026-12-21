@@ -2,6 +2,7 @@
 import { apiRaw } from "../sync/http";
 import type { DocRef } from "../types";
 import { todayIso } from "../util";
+import { t } from "../i18n";
 
 export interface ReceiptResult {
   values: { merchant: string | null; date: string | null; total: number | null; category: string | null; description: string | null } | null;
@@ -40,11 +41,10 @@ export function receiptPrefill(r: ReceiptResult) {
   const v = r.values;
   const documents: Record<string, DocRef> | undefined = r.doc ? { [String(r.doc.id)]: { title: r.doc.title, added: todayIso() } } : undefined;
   const date = v?.date && /^\d{4}-\d{2}-\d{2}$/.test(v.date) && v.date <= todayIso() ? v.date : undefined;
-  const missing = v ? [v.total == null && "Betrag", !date && "Datum"].filter(Boolean) : [];
-  const hint = [
-    ...r.warnings,
-    ...(missing.length ? [`${missing.join(" und ")} konnte ich nicht lesen – bitte ergänzen.`] : []),
-  ].join(" ");
+  const noAmount = !!v && v.total == null;
+  const noDate = !!v && !date;
+  const missing = noAmount && noDate ? "w.entries.receipt.missingBoth" : noAmount ? "w.entries.receipt.missingAmount" : noDate ? "w.entries.receipt.missingDate" : null;
+  const hint = [...r.warnings, ...(missing ? [t(missing)] : [])].join(" ");
   return {
     amount: v?.total && v.total > 0 ? v.total : undefined,
     category: v?.category ?? undefined,

@@ -4,6 +4,7 @@ import { applySuggestions, suggestions, type Extracted, type ExtractTarget } fro
 import { docBlobUrl, extractDoc, paperlessLink, searchDocs, uploadDoc, usePaperless, type DocInfo, type PaperlessConfig } from "../paperless";
 import { openExternal, saveFile } from "../platform";
 import type { Debt, DocRef, Entry, Savings } from "../types";
+import { t } from "../i18n";
 import { fmtDate, todayIso } from "../util";
 
 type Docs = Record<string, DocRef> | undefined;
@@ -61,28 +62,28 @@ export function Documents<T extends Item>({
 
   return (
     <div className="field span2 documents">
-      <span>Dokumente</span>
+      <span>{t("w.accounts.docs.title")}</span>
       <div className="doc-list">
         {docs.map(([id, d]) => (
           <div key={id} className="doc-chip">
-            <button type="button" className="doc-open" onClick={() => setViewing(id)} title="Anzeigen">
+            <button type="button" className="doc-open" onClick={() => setViewing(id)} title={t("w.accounts.docs.show")}>
               <Thumb planId={planId} id={id} />
-              <span className="doc-title">{d.title || `Dokument ${id}`}</span>
+              <span className="doc-title">{d.title || t("w.accounts.docs.doc", { id })}</span>
             </button>
             <span className="doc-actions">
               {extract && config.extract && (
-                <button type="button" className="link small" disabled={reading !== null} onClick={() => read(id)} title="Vertragsdaten per KI auslesen">
-                  {reading === id ? "liest …" : "Auslesen"}
+                <button type="button" className="link small" disabled={reading !== null} onClick={() => read(id)} title={t("w.accounts.docs.extractTitle")}>
+                  {reading === id ? t("w.accounts.docs.reading") : t("w.accounts.docs.extract")}
                 </button>
               )}
-              <button type="button" className="icon" title="Verknüpfung lösen" onClick={() => unlink(id)}>
+              <button type="button" className="icon" title={t("w.accounts.docs.unlink")} onClick={() => unlink(id)}>
                 ✕
               </button>
             </span>
           </div>
         ))}
         <button type="button" className="doc-add" onClick={() => setPicking(true)}>
-          + Dokument
+          {t("w.accounts.docs.add")}
         </button>
       </div>
       {error && <p className="error small">{error}</p>}
@@ -145,7 +146,7 @@ function Picker({
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       searchDocs(planId, q)
         .then((r) => {
           setHits(r);
@@ -153,7 +154,7 @@ function Picker({
         })
         .catch((e) => setError(String(e.message ?? e)));
     }, 300);
-    return () => window.clearTimeout(t);
+    return () => window.clearTimeout(timer);
   }, [planId, q]);
 
   const upload = async (file: File) => {
@@ -170,11 +171,11 @@ function Picker({
 
   return (
     <Modal onClose={onClose}>
-      <h2>Dokument verknüpfen</h2>
-      <input autoFocus placeholder="In Paperless suchen …" value={q} onChange={(e) => setQ(e.target.value)} />
+      <h2>{t("w.accounts.docs.link")}</h2>
+      <input autoFocus placeholder={t("w.accounts.docs.search")} value={q} onChange={(e) => setQ(e.target.value)} />
       {error && <p className="error">{error}</p>}
       <div className="doc-results">
-        {hits?.length === 0 && <p className="muted small">Nichts gefunden.</p>}
+        {hits?.length === 0 && <p className="muted small">{t("w.accounts.docs.nothing")}</p>}
         {hits?.map((d) => (
           <button type="button" key={d.id} className="doc-result" disabled={String(d.id) in linked} onClick={() => onPick(d)}>
             <span>{d.title}</span>
@@ -184,11 +185,11 @@ function Picker({
       </div>
       <label className="upload-btn">
         <input type="file" accept="application/pdf,image/*" disabled={uploading} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-        {uploading ? "Wird in Paperless verarbeitet …" : "Neue Datei hochladen (landet in Paperless)"}
+        {uploading ? t("w.accounts.docs.processing") : t("w.accounts.docs.upload")}
       </label>
       <div className="actions sheet-actions">
         <button type="button" onClick={onClose}>
-          Schließen
+          {t("w.accounts.close")}
         </button>
       </div>
     </Modal>
@@ -207,29 +208,29 @@ export function Viewer({ planId, config, id, title, onClose }: { planId: string;
   const download = async () => {
     if (!src) return;
     const bytes = new Uint8Array(await (await fetch(src)).arrayBuffer());
-    await saveFile(bytes, `${title || `Dokument ${id}`}.pdf`, "application/pdf");
+    await saveFile(bytes, `${title || t("w.accounts.docs.doc", { id })}.pdf`, "application/pdf");
   };
   return (
     <Modal onClose={onClose} wide>
-      <h2>{title || `Dokument ${id}`}</h2>
+      <h2>{title || t("w.accounts.docs.doc", { id })}</h2>
       {error ? (
-        <p className="error">{error === "Nicht gefunden" ? "Erst speichern, dann lässt sich das Dokument anzeigen." : error}</p>
+        <p className="error">{error === "Nicht gefunden" || error === "Not found" ? t("w.accounts.docs.saveFirst") : error}</p>
       ) : src ? (
         <iframe className="doc-frame" src={src} title={title} />
       ) : (
-        <p className="muted">Lade …</p>
+        <p className="muted">{t("w.accounts.loading")}</p>
       )}
       <div className="actions sheet-actions">
         {external && (
           <button type="button" onClick={() => openExternal(external)}>
-            In Paperless öffnen
+            {t("w.accounts.docs.openPaperless")}
           </button>
         )}
         <button type="button" disabled={!src} onClick={download}>
-          Herunterladen
+          {t("w.accounts.docs.download")}
         </button>
         <button type="button" className="primary" onClick={onClose}>
-          Schließen
+          {t("w.accounts.close")}
         </button>
       </div>
     </Modal>
@@ -240,7 +241,7 @@ export function Viewer({ planId, config, id, title, onClose }: { planId: string;
 export function DocCount({ docs }: { docs: Docs }) {
   const n = Object.keys(docs ?? {}).length;
   return n > 0 ? (
-    <span className="doc-count muted small" title={`${n} Dokument${n === 1 ? "" : "e"}`}>
+    <span className="doc-count muted small" title={t("w.accounts.docs.count", { count: n })}>
       📎{n > 1 ? n : ""}
     </span>
   ) : null;
@@ -258,10 +259,10 @@ function Review<T extends Item>({ extract, doc, values, onClose }: { extract: Ex
     });
   return (
     <Modal onClose={onClose}>
-      <h2>Aus dem Vertrag gelesen</h2>
-      <p className="muted small">Bitte prüfen – übernommen wird nur, was angehakt ist. Gespeichert wird erst mit „Speichern“ im Eintrag.</p>
+      <h2>{t("w.accounts.docs.reviewTitle")}</h2>
+      <p className="muted small">{t("w.accounts.docs.reviewHint")}</p>
       {rows.length === 0 ? (
-        <p>Im Dokument wurden keine passenden Angaben gefunden.</p>
+        <p>{t("w.accounts.docs.reviewNone")}</p>
       ) : (
         <div className="extract-rows">
           {rows.map((r) => (
@@ -269,14 +270,14 @@ function Review<T extends Item>({ extract, doc, values, onClose }: { extract: Ex
               <input type="checkbox" checked={chosen.has(r.key)} onChange={() => toggle(r.key)} />
               <span className="extract-label">{r.label}</span>
               <span className="extract-next">{r.next}</span>
-              {r.changed && r.current !== "–" && <span className="extract-current muted small">bisher {r.current}</span>}
+              {r.changed && r.current !== "–" && <span className="extract-current muted small">{t("w.accounts.docs.previous", { value: r.current })}</span>}
             </label>
           ))}
         </div>
       )}
       <div className="actions sheet-actions">
         <button type="button" onClick={onClose}>
-          Verwerfen
+          {t("w.accounts.docs.discard")}
         </button>
         <button
           type="button"
@@ -287,7 +288,7 @@ function Review<T extends Item>({ extract, doc, values, onClose }: { extract: Ex
             onClose();
           }}
         >
-          {chosen.size} übernehmen
+          {t("w.accounts.docs.take", { count: chosen.size })}
         </button>
       </div>
     </Modal>

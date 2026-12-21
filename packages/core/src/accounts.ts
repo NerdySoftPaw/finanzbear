@@ -48,7 +48,7 @@ export function emptyAccount(id: string): Account {
 export function accounts(p: Project): [Account, string][] {
   const stored = (id: string) => p.accounts.find((a) => a.id === id) ?? emptyAccount(id);
   const out: [Account, string][] = p.persons.map((x) => [stored(x.id), x.name]);
-  out.push([stored(JOINT), JOINT_NAME]);
+  out.push([stored(JOINT), getLang() === "de" ? JOINT_NAME : msg(getLang(), "joint")]);
   const further = p.accounts
     .filter((a) => !a.archived && !isMainAccount(p, a.id))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || cmpStr(a.name ?? "", b.name ?? "") || cmpStr(a.id, b.id));

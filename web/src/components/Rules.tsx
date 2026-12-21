@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { applyRules, ruleHits } from "../core";
 import { targetName } from "../import/rules";
 import type { Project, Rule } from "../types";
+import { t } from "../i18n";
 import { newId } from "../util";
 import { Sheet } from "./SavingsList";
 import { accountName as accountLabel, accountOptions } from "../util";
@@ -28,20 +29,19 @@ export function Rules({ project, onChange, onNotice }: { project: Project; onCha
   const applyNow = () => {
     const before = project.bookings.filter((b) => b.matched).length;
     const next = applyRules(project);
-    if (!next) return onNotice("Keine offene Buchung passt zu einer Regel");
+    if (!next) return onNotice(t("w.accounts.rules.noneMatch"));
     onChange(next);
     const n = next.bookings.filter((b) => b.matched).length - before;
-    onNotice(`${n} Buchung${n === 1 ? "" : "en"} per Regel zugeordnet`);
+    onNotice(t("w.accounts.rules.applied", { count: n }));
   };
 
   return (
     <details className="card rules-card">
       <summary>
-        <strong>Zuordnungsregeln</strong> <span className="muted small">{rules.length ? `${rules.length} aktiv` : "noch keine"}</span>
+        <strong>{t("w.accounts.rules.title")}</strong> <span className="muted small">{rules.length ? t("w.accounts.rules.active", { count: rules.length }) : t("w.accounts.rules.none")}</span>
       </summary>
       <p className="muted small">
-        Buchungen eines Empfängers gehören immer zu einem Planeintrag. Neue Bankbuchungen werden damit sofort beim Abruf zugeordnet – auch wenn
-        niemand die App offen hat. Regeln entstehen beim Zuordnen über „Künftig immer so zuordnen“.
+        {t("w.accounts.rules.intro")}
       </p>
       {rules.length > 0 && (
         <ul className="rules-list">
@@ -52,11 +52,11 @@ export function Rules({ project, onChange, onNotice }: { project: Project; onCha
               <li key={r.id}>
                 <button type="button" className="rule-row" onClick={() => setEditing(r)}>
                   <span>
-                    <strong>{r.iban ? `IBAN ${r.iban}` : `„${r.payee}“`}</strong>
-                    {r.purpose ? <span className="muted"> + Zweck „{r.purpose}“</span> : null} → {targetName(project, r.target)}
+                    <strong>{r.iban ? t("w.accounts.rules.iban", { iban: r.iban }) : t("w.accounts.rules.payee", { payee: r.payee })}</strong>
+                    {r.purpose ? <span className="muted"> {t("w.accounts.rules.purpose", { purpose: r.purpose })}</span> : null} → {targetName(project, r.target)}
                   </span>
                   <span className="muted small">
-                    {r.account ? accountName(r.account) : "alle Konten"} · ±{Math.round(r.tolerance * 100)} % · {hits.get(r.id) ?? 0} Buchungen
+                    {r.account ? accountName(r.account) : t("w.accounts.rules.allAccounts")} · ±{Math.round(r.tolerance * 100)} % · {t("w.accounts.bookings", { count: hits.get(r.id) ?? 0 })}
                   </span>
                 </button>
               </li>
@@ -65,11 +65,11 @@ export function Rules({ project, onChange, onNotice }: { project: Project; onCha
       )}
       <div className="row-buttons">
         <button type="button" onClick={() => setEditing(emptyRule())}>
-          + Regel
+          {t("w.accounts.rules.add")}
         </button>
         {rules.length > 0 && (
           <button type="button" onClick={applyNow}>
-            Jetzt anwenden
+            {t("w.accounts.rules.applyNow")}
           </button>
         )}
       </div>
@@ -109,42 +109,42 @@ function RuleDialog({
   const set = (patch: Partial<Rule>) => setR((x) => ({ ...x, ...patch }));
   const valid = !!r.target && (!!r.payee.trim() || r.iban.replace(/\s/g, "").length >= 15);
   const targets: { value: string; label: string }[] = [
-    ...project.costs.filter((e) => e.interval !== "once").map((e) => ({ value: `cost:${e.id}`, label: `Kosten · ${e.name}` })),
-    ...project.incomes.map((e) => ({ value: `income:${e.id}`, label: `Einkommen · ${e.name}` })),
-    ...project.debts.map((d) => ({ value: `debt:${d.id}`, label: `Rate · ${d.name}` })),
+    ...project.costs.filter((e) => e.interval !== "once").map((e) => ({ value: `cost:${e.id}`, label: t("w.accounts.target.cost", { name: e.name }) })),
+    ...project.incomes.map((e) => ({ value: `income:${e.id}`, label: t("w.accounts.target.income", { name: e.name }) })),
+    ...project.debts.map((d) => ({ value: `debt:${d.id}`, label: t("w.accounts.target.debt", { name: d.name }) })),
   ];
   const accounts = accountOptions(project).map((o) => o.value);
   return (
-    <Sheet title={isNew ? "Neue Zuordnungsregel" : "Zuordnungsregel"} submit="Speichern" valid={valid} onClose={onClose} onSubmit={() => onSave({ ...r, payee: r.payee.trim(), iban: r.iban.replace(/\s/g, "").toUpperCase(), purpose: r.purpose.trim() })}>
+    <Sheet title={isNew ? t("w.accounts.rules.new") : t("w.accounts.rules.edit")} submit={t("w.accounts.save")} valid={valid} onClose={onClose} onSubmit={() => onSave({ ...r, payee: r.payee.trim(), iban: r.iban.replace(/\s/g, "").toUpperCase(), purpose: r.purpose.trim() })}>
       <label className="field">
-        <span>Gehört immer zu</span>
+        <span>{t("w.accounts.rules.belongsTo")}</span>
         <select value={r.target} onChange={(e) => set({ target: e.target.value })}>
-          <option value="">– Planeintrag wählen –</option>
-          <option value="none">gehört zu nichts im Plan (z. B. Umbuchung, Aufladung)</option>
-          {targets.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
+          <option value="">{t("w.accounts.rules.chooseEntry")}</option>
+          <option value="none">{t("w.accounts.rules.nothing")}</option>
+          {targets.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
             </option>
           ))}
         </select>
       </label>
       <label className="field">
-        <span>Empfänger enthält</span>
-        <input value={r.payee} placeholder="z. B. Hausverwaltung" onChange={(e) => set({ payee: e.target.value })} />
+        <span>{t("w.accounts.rules.payeeContains")}</span>
+        <input value={r.payee} placeholder={t("w.accounts.rules.payeePlaceholder")} onChange={(e) => set({ payee: e.target.value })} />
       </label>
       <label className="field">
-        <span>oder IBAN</span>
+        <span>{t("w.accounts.rules.orIban")}</span>
         <input value={r.iban} placeholder="DE…" onChange={(e) => set({ iban: e.target.value })} />
       </label>
       <label className="field">
-        <span>Verwendungszweck enthält (optional)</span>
+        <span>{t("w.accounts.rules.purposeContains")}</span>
         <input value={r.purpose} onChange={(e) => set({ purpose: e.target.value })} />
       </label>
       <div className="form-row">
         <label className="field">
-          <span>Konto</span>
+          <span>{t("w.accounts.account")}</span>
           <select value={r.account} onChange={(e) => set({ account: e.target.value })}>
-            <option value="">alle Konten</option>
+            <option value="">{t("w.accounts.rules.allAccounts")}</option>
             {accounts.map((a) => (
               <option key={a} value={a}>
                 {accountName(a)}
@@ -153,11 +153,11 @@ function RuleDialog({
           </select>
         </label>
         <label className="field">
-          <span>Betrag darf abweichen</span>
+          <span>{t("w.accounts.rules.tolerance")}</span>
           <select value={String(r.tolerance)} onChange={(e) => set({ tolerance: Number(e.target.value) })}>
-            {[0.05, 0.1, 0.3, 0.5, 1].map((t) => (
-              <option key={t} value={String(t)}>
-                ±{Math.round(t * 100)} %
+            {[0.05, 0.1, 0.3, 0.5, 1].map((v) => (
+              <option key={v} value={String(v)}>
+                ±{Math.round(v * 100)} %
               </option>
             ))}
           </select>
@@ -165,7 +165,7 @@ function RuleDialog({
       </div>
       {!isNew && (
         <button type="button" className="link danger-link" onClick={() => onDelete(r)}>
-          Regel löschen
+          {t("w.accounts.rules.delete")}
         </button>
       )}
     </Sheet>

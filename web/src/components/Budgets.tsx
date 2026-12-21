@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Budget, BudgetStatus, Project } from "../types";
-import { money, newId } from "../util";
+import { money, newId, categoryLabel } from "../util";
+import { t } from "../i18n";
 import { AmountInput } from "./Fields";
 
 const level = (b: BudgetStatus) => (b.ratio > 1 ? "over" : b.ratio >= 0.8 ? "near" : "ok");
@@ -21,18 +22,18 @@ export function BudgetCard({
   return (
     <div className="card budgets" data-tour="budgets">
       <div className="card-head">
-        <h3>Budgets {monthName}</h3>
+        <h3>{t("w.planning.budget.title", { month: monthName })}</h3>
         <button className="link" onClick={() => setEditing(true)}>
-          {budgets.length ? "bearbeiten" : "+ Budget festlegen"}
+          {budgets.length ? t("w.planning.budget.edit") : t("w.planning.budget.add")}
         </button>
       </div>
       {budgets.length === 0 && (
-        <p className="muted small">Lege fest, wie viel pro Monat z. B. für Einkauf oder Ausgehen drin ist – die Ausgaben laufen automatisch dagegen.</p>
+        <p className="muted small">{t("w.planning.budget.empty")}</p>
       )}
       {budgets.map((b) => (
         <div key={b.id} className={`budget-row ${level(b)}`}>
           <div className="budget-line">
-            <span>{b.category}</span>
+            <span>{categoryLabel(b.category)}</span>
             <span className="mono small">
               {money(b.spent)} / {money(b.budget)}
             </span>
@@ -41,7 +42,7 @@ export function BudgetCard({
             <div style={{ width: `${Math.min(100, b.ratio * 100)}%` }} />
           </div>
           <div className="small budget-rest">
-            {b.remaining >= 0 ? `noch ${money(b.remaining)} übrig` : `${money(-b.remaining)} überschritten`}
+            {b.remaining >= 0 ? t("w.planning.budget.left", { amount: money(b.remaining) }) : t("w.planning.budget.over", { amount: money(-b.remaining) })}
           </div>
         </div>
       ))}
@@ -66,19 +67,19 @@ function BudgetDialog({ project, onSave, onClose }: { project: Project; onSave: 
         }}
       >
         <div className="sheet-handle" />
-        <h2>Budgets pro Monat</h2>
-        <p className="muted small">Gilt für den ganzen Haushalt. Es zählen alle Kosten der Kategorie im Monat – einmalige mit ihrem Datum, laufende anteilig.</p>
+        <h2>{t("w.planning.budget.dialogTitle")}</h2>
+        <p className="muted small">{t("w.planning.budget.dialogHint")}</p>
         {rows.map((r, i) => (
           <div key={r.id} className="budget-edit">
             <input
               list="budget-categories"
               value={r.category}
-              placeholder="Kategorie, z. B. Einkauf"
+              placeholder={t("w.planning.budget.categoryPlaceholder")}
               autoFocus={i === rows.length - 1 && !r.category}
               onChange={(e) => setRows(rows.map((x) => (x.id === r.id ? { ...x, category: e.target.value } : x)))}
             />
             <AmountInput value={r.amount} onChange={(v) => setRows(rows.map((x) => (x.id === r.id ? { ...x, amount: v ?? 0 } : x)))} />
-            <button type="button" className="icon danger" title="Entfernen" onClick={() => setRows(rows.filter((x) => x.id !== r.id))}>
+            <button type="button" className="icon danger" title={t("w.planning.budget.remove")} onClick={() => setRows(rows.filter((x) => x.id !== r.id))}>
               ✕
             </button>
           </div>
@@ -89,14 +90,14 @@ function BudgetDialog({ project, onSave, onClose }: { project: Project; onSave: 
           ))}
         </datalist>
         <button type="button" className="link" onClick={() => setRows([...rows, { id: newId(), category: "", amount: 0 }])}>
-          + weiteres Budget
+          {t("w.planning.budget.another")}
         </button>
         <div className="actions sheet-actions">
           <button type="button" onClick={onClose}>
-            Abbrechen
+            {t("w.planning.cancel")}
           </button>
           <button className="primary" type="submit" disabled={!valid}>
-            Speichern
+            {t("w.planning.save")}
           </button>
         </div>
       </form>
@@ -109,6 +110,6 @@ export function budgetHint(budgets: BudgetStatus[] | undefined, category: string
   const b = budgets?.find((x) => x.category.trim().toLowerCase() === category.trim().toLowerCase());
   if (!b) return null;
   return b.remaining >= 0
-    ? `Budget „${b.category}“: noch ${money(b.remaining)} von ${money(b.budget)} übrig im Stichmonat`
-    : `Budget „${b.category}“ ist um ${money(-b.remaining)} überschritten`;
+    ? t("w.planning.budget.hintLeft", { category: b.category, amount: money(b.remaining), budget: money(b.budget) })
+    : t("w.planning.budget.hintOver", { category: b.category, amount: money(-b.remaining) });
 }

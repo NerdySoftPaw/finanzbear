@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { monthActuals } from "../core";
 import { api } from "../sync/http";
 import type { Project } from "../types";
-import { money, MONTHS_LONG } from "../util";
+import { money, monthsLong, categoryLabel } from "../util";
+import { t } from "../i18n";
 import { uncategorized } from "../import/internal";
 import { accountName, accountOptions, isMainAccount } from "../util";
 
@@ -40,7 +41,7 @@ export function ActualsCard({
       });
       const byId = new Map(res.map((r) => [r.booking, r.category]));
       onChange({ ...project, bookings: project.bookings.map((b) => (byId.has(b.id) ? { ...b, category: byId.get(b.id)! } : b)) });
-      setMsg(`${res.length} Buchung${res.length === 1 ? "" : "en"} einsortiert – ändern lässt sich die Kategorie an jeder Buchung.`);
+      setMsg(t("w.planning.actuals.sorted", { count: res.length }));
     } catch (e) {
       setMsg(String(e instanceof Error ? e.message : e));
     } finally {
@@ -51,16 +52,16 @@ export function ActualsCard({
   return (
     <details className="card actuals-card" data-tour="actuals">
       <summary>
-        <strong>Ist vs. Plan · {MONTHS_LONG[Number(month.slice(5, 7)) - 1]}</strong>
-        <span className="muted small"> – was laut Bank wirklich ausgegeben wurde</span>
+        <strong>{t("w.planning.actuals.title", { month: monthsLong()[Number(month.slice(5, 7)) - 1] })}</strong>
+        <span className="muted small"> – {t("w.planning.actuals.subtitle")}</span>
       </summary>
       {a.rows.map((r) => {
         const limit = r.budget ?? r.plan;
         const ratio = limit > 0 ? r.actual / limit : r.actual > 0 ? 1.2 : 0;
         return (
           <div key={r.category} className="actual-row">
-            <span>{r.category}</span>
-            <div className="bar" title={`${money(r.actual)} von ${money(limit)}${r.budget !== null ? " Budget" : " laut Plan"}`}>
+            <span>{categoryLabel(r.category)}</span>
+            <div className="bar" title={t(r.budget !== null ? "w.planning.actuals.ofBudget" : "w.planning.actuals.ofPlan", { actual: money(r.actual), limit: money(limit) })}>
               <div className={ratio > 1.05 ? "bar-over" : ratio > 0.9 ? "bar-warn" : "bar-ok"} style={{ width: `${Math.min(1, ratio) * 100}%` }} />
             </div>
             <span className="mono">
@@ -72,15 +73,15 @@ export function ActualsCard({
       <p className="muted small">
         {a.uncategorizedCount > 0 && (
           <>
-            Ohne Kategorie: {money(a.uncategorized)} ({a.uncategorizedCount} Buchung{a.uncategorizedCount === 1 ? "" : "en"}){" "}
+            {t("w.planning.actuals.uncategorized", { amount: money(a.uncategorized), count: a.uncategorizedCount })}{" "}
             <button className="link small" disabled={busy} onClick={suggest}>
-              {busy ? "Taler sortiert …" : "Taler sortiert ein"}
+              {busy ? t("w.planning.actuals.sorting") : t("w.planning.actuals.sort")}
             </button>
             <br />
           </>
         )}
-        {a.internal > 0 && `Zwischen euren Konten verschoben (nicht gezählt): ${money(a.internal)}. `}
-        {missing.length > 0 && `Ohne Bankdaten in diesem Monat: ${missing.map(name).join(", ")}.`}
+        {a.internal > 0 && `${t("w.planning.actuals.internal", { amount: money(a.internal) })} `}
+        {missing.length > 0 && t("w.planning.actuals.noData", { accounts: missing.map(name).join(", ") })}
       </p>
       {msg && <p className="small">{msg}</p>}
     </details>

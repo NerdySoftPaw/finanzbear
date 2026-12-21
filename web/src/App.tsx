@@ -8,7 +8,7 @@ import { cache } from "./sync/cache";
 import { api, HttpError } from "./sync/http";
 import type { PlanInfo, User } from "./sync/types";
 import { Mascot } from "./components/Mascot";
-import { lang } from "./i18n";
+import { lang, t } from "./i18n";
 import type { Project } from "./types";
 
 const PLAN_KEY = "finanzbear.plan";
@@ -34,7 +34,7 @@ async function loadSession(): Promise<Boot> {
     // Offline: continue with the cached state.
     const [me, plans] = await Promise.all([cache.getMe(), cache.getPlans()]);
     if (me && plans) return { state: "ready", me, plans, offline: true };
-    return { state: "error", message: "Server nicht erreichbar und noch keine Daten auf diesem Gerät." };
+    return { state: "error", message: t("w.shell.app.noServer") };
   }
 }
 
@@ -56,19 +56,19 @@ export default function App() {
     else localStorage.removeItem(PLAN_KEY);
   };
 
-  if (boot.state === "loading") return <div className="center-screen muted">Lade …</div>;
+  if (boot.state === "loading") return <div className="center-screen muted">{t("w.shell.app.loading")}</div>;
   if (boot.state === "login") return <LoginScreen message={boot.message} />;
   if (boot.state === "error")
     return (
       <div className="center-screen">
         <div className="card start">
-          <h2>Keine Verbindung</h2>
+          <h2>{t("w.shell.app.noConnection")}</h2>
           <p className="muted">{boot.message}</p>
           <div className="actions column">
             <button className="primary" onClick={reload}>
-              Erneut versuchen
+              {t("w.shell.app.retry")}
             </button>
-            <button onClick={() => void logout()}>Abmelden / Server ändern</button>
+            <button onClick={() => void logout()}>{t("w.shell.app.logoutServer")}</button>
           </div>
         </div>
       </div>
@@ -107,7 +107,7 @@ export default function App() {
       const project = JSON.parse(file.text) as Project;
       await createFromProject(project, file.name.replace(/\.(kostenplan|json)$/i, ""));
     } catch (e) {
-      setError(`Datei konnte nicht gelesen werden: ${e}`);
+      setError(t("w.shell.app.fileUnreadable", { error: String(e) }));
     }
   };
 
@@ -124,19 +124,19 @@ export default function App() {
             {boot.offline && <Mascot pose="sleep" size={100} />}
             {boot.offline && (
               <p className="error">
-                Offline – zum Anlegen eines Plans wird eine Verbindung benötigt.{" "}
+                {t("w.shell.app.offlineNewPlan")}{" "}
                 <button className="link" onClick={reload}>
-                  Erneut verbinden
+                  {t("w.shell.app.reconnect")}
                 </button>{" "}
                 ·{" "}
                 <button className="link" onClick={() => void logout()}>
-                  Abmelden
+                  {t("w.shell.app.logout")}
                 </button>
               </p>
             )}
             {error && <p className="error">{error}</p>}
             <button className="link" onClick={importFile}>
-              oder bestehende .kostenplan-Datei importieren
+              {t("w.shell.app.importExisting")}
             </button>
           </>
         }
@@ -168,10 +168,10 @@ export default function App() {
       />
       {dialog === "rename" && (
         <TextPrompt
-          title="Plan umbenennen"
-          label="Name"
+          title={t("w.shell.app.renameTitle")}
+          label={t("w.shell.app.name")}
           initial={current.name}
-          confirm="Umbenennen"
+          confirm={t("w.shell.app.rename")}
           onClose={() => setDialog(null)}
           onSubmit={async (name) => {
             await api(`/api/plans/${current.id}`, { method: "PATCH", body: { name } });

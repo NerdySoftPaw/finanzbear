@@ -5,6 +5,7 @@ import { missingReceipts } from "../core";
 import { dismiss } from "../import/assign";
 import { uploadDoc, usePaperless } from "../paperless";
 import type { Project } from "../types";
+import { t } from "../i18n";
 import { accountName, fmtDate, money, todayIso } from "../util";
 
 export function MissingReceipts({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
@@ -30,7 +31,7 @@ export function MissingReceipts({ project, onChange }: { project: Project; onCha
   return (
     <details className="card receipts-card" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary>
-        <strong>Belege fehlen</strong> <span className="muted small">{list.length} Käufe ab 100 € ohne Beleg (Garantie, Steuer)</span>
+        <strong>{t("w.accounts.receipts.title")}</strong> <span className="muted small">{t("w.accounts.receipts.count", { count: list.length })}</span>
       </summary>
       <ul className="close-list">
         {list.map((b) => (
@@ -41,11 +42,11 @@ export function MissingReceipts({ project, onChange }: { project: Project; onCha
             </div>
             <div className="row-buttons">
               <label className={`button small ${busy === b.id ? "disabled" : ""}`}>
-                {busy === b.id ? "Lädt …" : "Beleg hochladen"}
+                {busy === b.id ? t("w.accounts.receipts.uploading") : t("w.accounts.receipts.upload")}
                 <input type="file" accept="image/*,application/pdf" hidden onChange={(e) => e.target.files?.[0] && void upload(b.id, e.target.files[0])} />
               </label>
               <button type="button" className="small" onClick={() => onChange(dismiss(project, b.account, `receipt:${b.id}`))}>
-                Kein Beleg nötig
+                {t("w.accounts.receipts.notNeeded")}
               </button>
             </div>
           </li>

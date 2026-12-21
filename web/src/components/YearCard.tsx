@@ -5,6 +5,7 @@ import { api } from "../sync/http";
 import type { Booking, Project } from "../types";
 import { money } from "../util";
 import { accountName as accountLabel } from "../util";
+import { t } from "../i18n";
 
 const BATCH = 200;
 // Moved between own accounts, or a returned debit and its return (no spending, nothing for taxes).
@@ -36,7 +37,7 @@ export function YearCard({ planId, project, year, onChange }: { planId: string; 
     const [kind, rest = ""] = (b.matched ?? "").split(/:(.*)/s);
     const id = rest.replace(/:[^:]*$/, "");
     const list = kind === "cost" ? project.costs : kind === "income" ? project.incomes : kind === "debt" ? project.debts : [];
-    return list.find((e) => e.id === id)?.name ?? (kind === "transfer" ? "Überweisung Gemeinschaftskonto" : kind === "expense" ? "Auslage" : "");
+    return list.find((e) => e.id === id)?.name ?? (kind === "transfer" ? t("w.planning.year.transferJoint") : kind === "expense" ? t("w.planning.scenario.kind.expense") : "");
   };
   const category = (b: Booking) => {
     if (b.category) return b.category;
@@ -50,7 +51,7 @@ export function YearCard({ planId, project, year, onChange }: { planId: string; 
     const result = new Map<string, string>();
     try {
       for (let i = 0; i < todo.length; i += BATCH) {
-        setBusy(`Taler prüft … ${Math.min(i + BATCH, todo.length)} / ${todo.length}`);
+        setBusy(t("w.planning.year.checking", { done: Math.min(i + BATCH, todo.length), total: todo.length }));
         const batch = todo.slice(i, i + BATCH);
         const res = await api<{ booking: string; tax: string }[]>(`/api/plans/${planId}/bank/tax`, {
           method: "POST",
@@ -58,7 +59,7 @@ export function YearCard({ planId, project, year, onChange }: { planId: string; 
         });
         for (const r of res) result.set(r.booking, r.tax);
       }
-      setMsg(`${result.size} Buchungen geprüft, ${[...result.values()].filter(Boolean).length} davon steuerlich interessant.`);
+      setMsg(t("w.planning.year.checked", { count: result.size, relevant: [...result.values()].filter(Boolean).length }));
     } catch (e) {
       setMsg(String(e instanceof Error ? e.message : e));
     } finally {
@@ -73,37 +74,54 @@ export function YearCard({ planId, project, year, onChange }: { planId: string; 
   const exportAll = () =>
     saveFile(
       toCsv([
-        ["Datum", "Konto", "Empfänger/Absender", "Verwendungszweck", "Betrag", "Kategorie", "Planeintrag", "Quelle", "Steuer"],
+        [
+          t("w.planning.date"),
+          t("w.planning.year.col.account"),
+          t("w.planning.year.col.payeePayer"),
+          t("w.planning.year.col.purpose"),
+          t("w.planning.amount"),
+          t("w.planning.scenario.field.category"),
+          t("w.planning.year.col.planEntry"),
+          t("w.planning.year.col.source"),
+          t("w.planning.year.col.tax"),
+        ],
         ...inYear
           .slice()
           .sort((a, b) => a.date.localeCompare(b.date))
           .map((b) => [b.date, accountName(b.account), b.payee, b.purpose, b.amount, category(b), planName(b), b.source, b.tax ?? ""]),
       ]),
-      `finanzbear Buchungen ${year}.csv`,
+      t("w.planning.year.fileAll", { year }),
       "text/csv",
     );
   const exportTax = () =>
     saveFile(
       toCsv([
-        ["Steuerkategorie", "Datum", "Konto", "Empfänger", "Verwendungszweck", "Betrag"],
+        [
+          t("w.planning.year.col.taxCategory"),
+          t("w.planning.date"),
+          t("w.planning.year.col.account"),
+          t("w.planning.year.col.payee"),
+          t("w.planning.year.col.purpose"),
+          t("w.planning.amount"),
+        ],
         ...relevant
           .slice()
           .sort((a, b) => (a.tax ?? "").localeCompare(b.tax ?? "") || a.date.localeCompare(b.date))
           .map((b) => [b.tax ?? "", b.date, accountName(b.account), b.payee, b.purpose, -b.amount]),
       ]),
-      `finanzbear Steuer ${year}.csv`,
+      t("w.planning.year.fileTax", { year }),
       "text/csv",
     );
 
   return (
     <details className="card year-card" data-tour="year">
       <summary>
-        <strong>Jahr {year}: Steuer &amp; Export</strong>
-        <span className="muted small"> – {inYear.length} Buchungen</span>
+        <strong>{t("w.planning.year.title", { year })}</strong>
+        <span className="muted small"> – {t("w.planning.year.bookings", { count: inYear.length })}</span>
       </summary>
-      <h4 className="form-h">Für die Steuererklärung</h4>
+      <h4 className="form-h">{t("w.planning.year.forTax")}</h4>
       {totals.size === 0 ? (
-        <p className="muted small">Noch nichts markiert.</p>
+        <p className="muted small">{t("w.planning.year.nothingMarked")}</p>
       ) : (
         [...totals.entries()]
           .sort((a, b) => b[1] - a[1])
@@ -117,15 +135,15 @@ export function YearCard({ planId, project, year, onChange }: { planId: string; 
       )}
       <div className="actions">
         {unchecked.length > 0 && (
-          <button disabled={!!busy} onClick={check} title="Empfänger, Verwendungszweck und Betrag gehen an OpenAI (gpt-5-nano)">
-            {busy ?? `Taler prüft ${unchecked.length} Buchungen`}
+          <button disabled={!!busy} onClick={check} title={t("w.planning.year.checkTitle")}>
+            {busy ?? t("w.planning.year.check", { count: unchecked.length })}
           </button>
         )}
-        {relevant.length > 0 && <button onClick={exportTax}>Steuerliste (CSV)</button>}
-        <button onClick={exportAll}>Alle Buchungen {year} (CSV)</button>
+        {relevant.length > 0 && <button onClick={exportTax}>{t("w.planning.year.exportTax")}</button>}
+        <button onClick={exportAll}>{t("w.planning.year.exportAll", { year })}</button>
       </div>
       <p className="muted small">
-        Der Plan selbst lässt sich oben über „Excel“ exportieren. Steuerkategorien sind Vorschläge – an jeder Buchung änderbar, keine Steuerberatung.
+        {t("w.planning.year.footer")}
       </p>
       {msg && <p className="small">{msg}</p>}
     </details>

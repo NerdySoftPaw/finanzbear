@@ -17,7 +17,7 @@ export const FUND_MONTHS = 3;
 
 const isFundName = (name: string) => {
   const n = name.toLowerCase();
-  return ["notgroschen", "notfall", "puffer", "notreserve"].some((w) => n.includes(w));
+  return ["notgroschen", "notfall", "puffer", "notreserve", "emergency"].some((w) => n.includes(w));
 };
 
 export function emergencyFund(p: Project, today: IsoDate): EmergencyFund {

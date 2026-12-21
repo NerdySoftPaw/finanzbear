@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Summary } from "../types";
-import { fmtDate, MONTHS, MONTHS_LONG, money, formatLocale } from "../util";
+import { fmtDate, months as monthNames, monthsLong, money, formatLocale } from "../util";
+import { t as tr } from "../i18n";
 
 const W = 640;
 const H = 220;
@@ -21,7 +22,7 @@ function ticks(min: number, max: number, count = 4): number[] {
 }
 
 const short = (v: number) =>
-  Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} T€` : `${Math.round(v)} €`;
+  Math.abs(v) >= 1000 ? tr("w.planning.forecast.thousands", { n: (v / 1000).toLocaleString(formatLocale(), { maximumFractionDigits: 1 }) }) : `${Math.round(v)} €`;
 
 /** Monthly household balance (income − costs − instalments − savings) of the plan year. */
 export function BalanceChart({ summary }: { summary: Summary }) {
@@ -46,7 +47,7 @@ export function BalanceChart({ summary }: { summary: Summary }) {
 
   return (
     <div className="chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Monatssaldo ${summary.planYear}`} onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr("w.planning.analysis.monthBalance", { year: summary.planYear })} onMouseLeave={() => setHover(null)}>
         {t.map((v) => (
           <g key={v}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} className={v === 0 ? "axis-zero" : "grid"} />
@@ -70,7 +71,7 @@ export function BalanceChart({ summary }: { summary: Summary }) {
               <rect x={PAD.left + i * slot} y={PAD.top} width={slot} height={innerH} fill="transparent" />
               {Math.abs(m.bal) >= 0.5 && <path d={d} className={`bar-mark ${m.bal < 0 ? "neg" : "pos"} ${hover === i ? "hl" : ""}`} />}
               <text x={x + bw / 2} y={H - 8} className="tick" textAnchor="middle">
-                {MONTHS[i]}
+                {monthNames()[i]}
               </text>
               {i === extreme && m.bal < 0 && (
                 <text x={x + bw / 2} y={y(m.bal) + 14} className="value-label" textAnchor="middle">
@@ -84,11 +85,11 @@ export function BalanceChart({ summary }: { summary: Summary }) {
       {hover !== null && (
         <div className="chart-tip" style={{ left: `${((PAD.left + hover * slot + slot / 2) / W) * 100}%` }}>
           <strong>
-            {MONTHS_LONG[hover]} {summary.planYear}
+            {monthsLong()[hover]} {summary.planYear}
           </strong>
-          <span>Einnahmen {money(months[hover].inc)}</span>
-          <span>Ausgaben {money(months[hover].out)}</span>
-          <span className={months[hover].bal < 0 ? "error" : ""}>Saldo {money(months[hover].bal)}</span>
+          <span>{tr("w.planning.charts.income", { amount: money(months[hover].inc) })}</span>
+          <span>{tr("w.planning.charts.spending", { amount: money(months[hover].out) })}</span>
+          <span className={months[hover].bal < 0 ? "error" : ""}>{tr("w.planning.charts.balance", { amount: money(months[hover].bal) })}</span>
         </div>
       )}
     </div>
@@ -107,7 +108,7 @@ export function OutlookChart({ summary }: { summary: Summary }) {
   const path = (key: "savings" | "debt") => pts.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p[key])}`).join(" ");
   const label = (m: string) => {
     const [yy, mm] = m.split("-").map(Number);
-    return mm === 1 || m === pts[0].month ? `${MONTHS[mm - 1]} ${String(yy).slice(2)}` : MONTHS[mm - 1];
+    return mm === 1 || m === pts[0].month ? `${monthNames()[mm - 1]} ${String(yy).slice(2)}` : monthNames()[mm - 1];
   };
   const last = pts[pts.length - 1];
   const showDebt = pts.some((p) => p.debt > 0);
@@ -118,19 +119,19 @@ export function OutlookChart({ summary }: { summary: Summary }) {
       <div className="chart-legend">
         {showSavings && (
           <span>
-            <i className="key series-1" /> Sparguthaben
+            <i className="key series-1" /> {tr("w.planning.savingsBalance")}
           </span>
         )}
         {showDebt && (
           <span>
-            <i className="key series-2" /> Restschulden
+            <i className="key series-2" /> {tr("w.planning.debtRemaining")}
           </span>
         )}
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label="Ausblick Sparguthaben und Restschulden"
+        aria-label={tr("w.planning.charts.outlookLabel")}
         onMouseLeave={() => setHover(null)}
         onMouseMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
@@ -186,14 +187,14 @@ export function OutlookChart({ summary }: { summary: Summary }) {
       </svg>
       {hover !== null && (
         <div className="chart-tip" style={{ left: `${(x(hover) / W) * 100}%` }}>
-          <strong>Ende {MONTHS_LONG[Number(pts[hover].month.slice(5)) - 1]} {pts[hover].month.slice(0, 4)}</strong>
-          {showSavings && <span>Sparguthaben {money(pts[hover].savings)}</span>}
-          {showDebt && <span>Restschulden {money(pts[hover].debt)}</span>}
+          <strong>{tr("w.planning.charts.endOf", { month: `${monthsLong()[Number(pts[hover].month.slice(5)) - 1]} ${pts[hover].month.slice(0, 4)}` })}</strong>
+          {showSavings && <span>{tr("w.planning.charts.savingsValue", { amount: money(pts[hover].savings) })}</span>}
+          {showDebt && <span>{tr("w.planning.charts.debtValue", { amount: money(pts[hover].debt) })}</span>}
         </div>
       )}
       {summary.debtFreeOn && (
         <p className="chart-note">
-          Schuldenfrei voraussichtlich am <strong>{fmtDate(summary.debtFreeOn)}</strong>
+          {tr("w.planning.charts.debtFreeOn")} <strong>{fmtDate(summary.debtFreeOn)}</strong>
         </p>
       )}
     </div>

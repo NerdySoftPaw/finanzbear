@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import { disablePush, enablePush, leadDays, pushState, testPush, type PushState } from "../notifications";
 import type { PlanInfo } from "../sync/types";
@@ -27,56 +28,58 @@ export function NotificationSettings({ plan }: { plan: PlanInfo }) {
     }
   };
 
-  const where = "auf diesem Gerät";
+  const where = t("w.shell.push.where");
+  const [installA, installB = ""] = t("w.shell.push.needsInstall", { steps: "\u0001" }).split("\u0001");
   return (
     <div className="panel narrow members" data-tour="notifications">
-      <h3>Erinnerungen (Push)</h3>
+      <h3>{t("w.shell.push.title")}</h3>
       <p className="muted small">
-        Du bekommst Erinnerungen zu deinen eigenen Raten, Kosten, Sparzielen und deiner Monatsüberweisung – und zu allem Gemeinsamen.
+        {t("w.shell.push.intro")}
       </p>
 
-      {state === "unsupported" && <p className="hint">Dieser Browser unterstützt keine Push-Benachrichtigungen.</p>}
+      {state === "unsupported" && <p className="hint">{t("w.shell.push.unsupported")}</p>}
       {state === "needs-install" && (
         <p className="hint">
-          Am iPhone gibt es Benachrichtigungen nur für die installierte App: in Safari <strong>Teilen → Zum Home-Bildschirm</strong>, dann
-          finanzbear vom Home-Bildschirm öffnen und hier aktivieren.
+          {installA}
+          <strong>{t("w.shell.push.needsInstallSteps")}</strong>
+          {installB}
         </p>
       )}
-      {state === "denied" && <p className="hint">Benachrichtigungen sind in den Browser-/Systemeinstellungen blockiert.</p>}
+      {state === "denied" && <p className="hint">{t("w.shell.push.denied")}</p>}
 
       {(state === "off" || state === "on") && (
         <>
           <div className="form-row">
             <label className="field">
-              <span>Vorlauf</span>
+              <span>{t("w.shell.push.lead")}</span>
               <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
                 {[0, 1, 2, 3, 5, 7].map((n) => (
                   <option key={n} value={n}>
-                    {n === 0 ? "am Tag selbst" : n === 1 ? "1 Tag vorher" : `${n} Tage vorher`}
+                    {t("w.shell.push.leadDays", { count: n })}
                   </option>
                 ))}
               </select>
             </label>
             <div className="field">
-              <span>Status {where}</span>
-              <strong className={state === "on" ? "pos-text" : "muted"}>{state === "on" ? "aktiv" : "aus"}</strong>
+              <span>{t("w.shell.push.status", { where })}</span>
+              <strong className={state === "on" ? "pos-text" : "muted"}>{state === "on" ? t("w.shell.push.on") : t("w.shell.push.off")}</strong>
             </div>
           </div>
           <div className="row-buttons">
             {state === "off" ? (
               <button className="primary" disabled={busy} onClick={() => run(() => enablePush(days))}>
-                Benachrichtigungen aktivieren
+                {t("w.shell.push.enable")}
               </button>
             ) : (
               <>
-                <button disabled={busy} onClick={() => run(() => enablePush(days).then(() => "Gespeichert."))}>
-                  Vorlauf speichern
+                <button disabled={busy} onClick={() => run(() => enablePush(days).then(() => t("w.shell.push.saved")))}>
+                  {t("w.shell.push.saveLead")}
                 </button>
                 <button disabled={busy} onClick={() => run(testPush)}>
-                  Test senden
+                  {t("w.shell.push.test")}
                 </button>
                 <button disabled={busy} onClick={() => run(disablePush)}>
-                  Deaktivieren
+                  {t("w.shell.push.disable")}
                 </button>
               </>
             )}

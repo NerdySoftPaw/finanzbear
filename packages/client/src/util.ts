@@ -1,4 +1,4 @@
-import { formatLocale } from "@finanzbear/core";
+import { accountKindLabel, formatLocale, i18n } from "@finanzbear/core";
 
 export { formatLocale };
 import { JOINT, JOINT_NAME, type AccountKind, type Project } from "./types";
@@ -16,6 +16,12 @@ export const money = (v: number) => fmt("eur", (l) => new Intl.NumberFormat(l, {
 export const percent = (v: number) => fmt("pct", (l) => new Intl.NumberFormat(l, { style: "percent", maximumFractionDigits: 1 })).format(v);
 
 export const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS_LONG_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** Short month names (0-based) in the device language. */
+export const months = (): string[] => (i18n.getLang() === "en" ? MONTHS_EN : MONTHS);
+/** Long month names (0-based) in the device language. */
+export const monthsLong = (): string[] => (i18n.getLang() === "en" ? MONTHS_LONG_EN : MONTHS_LONG);
 export const MONTHS_LONG = [
   "Januar", "Februar", "März", "April", "Mai", "Juni",
   "Juli", "August", "September", "Oktober", "November", "Dezember",
@@ -68,30 +74,54 @@ export function nextOccurrence(start: string, interval: string, from: string): s
   return from;
 }
 
-/** Accepts "1.234,56", "1234,56", "3.000" (thousands) and "1234.56". */
+/** Decimal separator of the device region ("," in Germany, "." in the US/UK). */
+const decimalSep = () => fmt("dec", (l) => new Intl.NumberFormat(l)).formatToParts(1.5).find((x) => x.type === "decimal")?.value ?? ",";
+
+/**
+ * Amount typed by the user, read in the device region. German region: "1.234,56", "1234,56",
+ * "3.000" (thousands) and "1234.56". Regions with a decimal point: "1,234.56", "1234.56",
+ * "3,000" (thousands) – and "12,50" (a comma with one or two decimals) still as 12.5.
+ */
 export const parseAmount = (s: string): number | null => {
   const t = s.replace(/\s|€/g, "");
   if (!t) return null;
-  const normalized = t.includes(",")
-    ? t.replace(/\./g, "").replace(",", ".")
-    : /^-?\d{1,3}(\.\d{3})+$/.test(t)
-      ? t.replace(/\./g, "")
-      : t;
+  let normalized: string;
+  if (decimalSep() === ",")
+    normalized = t.includes(",")
+      ? t.replace(/\./g, "").replace(",", ".")
+      : /^-?\d{1,3}(\.\d{3})+$/.test(t)
+        ? t.replace(/\./g, "")
+        : t;
+  else normalized = /^-?\d+,\d{1,2}$/.test(t) ? t.replace(",", ".") : t.replace(/,/g, "");
   const n = Number(normalized);
   return Number.isFinite(n) ? n : null;
 };
 
-// Input fields stay German ("1234,56") until the parser follows the region too (i18n phase I3).
+/** Amount for an input field in the device region ("1.234,56" / "1,234.56"). */
 export const formatAmount = (n: number) =>
-  n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  n.toLocaleString(formatLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Category names the app itself uses (stored in German) → display text in the device language. */
+const SYSTEM_CATEGORIES_EN: Record<string, string> = {
+  "Kredite & Raten": "Loans & instalments",
+  Sparen: "Savings",
+  Sonstiges: "Other",
+  Umbuchung: "Internal transfer",
+  Mobilität: "Mobility",
+};
+/** A category for display: the app's own German categories in English when needed; user categories as they are. */
+export const categoryLabel = (c: string) => (i18n.getLang() === "en" ? (SYSTEM_CATEGORIES_EN[c] ?? c) : c);
+
+/** "Gemeinsam" / "Joint" in the device language (the stored owner id stays JOINT). */
+export const jointLabel = () => (i18n.getLang() === "en" ? i18n.t("en", "joint") : JOINT_NAME);
 
 export const ownerOptions = (p: Project) => [
   ...p.persons.map((x) => ({ value: x.id, label: x.name })),
-  { value: JOINT, label: JOINT_NAME },
+  { value: JOINT, label: jointLabel() },
 ];
 
 export const ownerName = (p: Project, owner: string) =>
-  p.persons.find((x) => x.id === owner)?.name ?? JOINT_NAME;
+  p.persons.find((x) => x.id === owner)?.name ?? jointLabel();
 
 // ---------- accounts (mirrors Project helpers in packages/core/src/model.ts) ----------
 
@@ -131,6 +161,10 @@ export function accountOf(p: Project, owner: string, account?: string | null): s
 export function accountName(p: Project, id: string): string {
   const a = p.accounts.find((x) => x.id === id);
   if (a?.name?.trim()) return a.name.trim();
+  if (i18n.getLang() === "en") {
+    if (id === JOINT) return "Joint account";
+    return `${ownerName(p, accountOwner(p, id))}'s ${accountKindLabel(a?.kind ?? "giro", "en").toLowerCase()}`;
+  }
   if (id === JOINT) return "Gemeinschaftskonto";
   const owner = ownerName(p, accountOwner(p, id));
   const kind = ACCOUNT_KINDS.find((k) => k.value === (a?.kind ?? "giro"))?.label ?? "Konto";

@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { confirmDialog } from "../platform";
-import { INTERVALS, type ContractStatus, type Project, type Savings, type SavingsSummary, type Summary } from "../types";
+import { JOINT, type ContractStatus, type Project, type Savings, type SavingsSummary, type Summary } from "../types";
 import { fmtDate, money, newId, ownerOptions, todayIso, formatLocale } from "../util";
+import { intervalLabel } from "@finanzbear/core";
+import { t } from "../i18n";
 import { Documents } from "./Documents";
 import { DocCount } from "./Documents";
 import { ContractSection } from "./ContractSection";
@@ -35,7 +37,7 @@ export function SavingsList({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const byId = new Map(summary?.savings.map((s) => [s.id, s]) ?? []);
-  const intervalLabel = (i: string) => INTERVALS.find((x) => x.value === i)?.label ?? i;
+  const ownerLabel = (o: { value: string; label: string }) => (o.value === JOINT ? t("w.planning.joint") : o.label);
 
   const save = (acc: Savings) => {
     const exists = project.savings.some((x) => x.id === acc.id);
@@ -62,10 +64,10 @@ export function SavingsList({
     <div className="panel savings-view">
       {project.savings.length > 0 && summary && (
         <div className="page-hero tone-saving">
-          <div className="eyebrow">Erspartes gesamt</div>
+          <div className="eyebrow">{t("w.planning.savings.totalSaved")}</div>
           <div className="page-hero-value mono">{money(totalSaved)}</div>
           <div className="muted">
-            + {money(summary.totalSavings)} pro Monat · {project.savings.length} {project.savings.length === 1 ? "Sparkonto" : "Sparkonten"}
+            {t("w.planning.savings.heroSub", { amount: money(summary.totalSavings) })} · {t("w.planning.savings.accounts", { count: project.savings.length })}
           </div>
         </div>
       )}
@@ -73,11 +75,11 @@ export function SavingsList({
       <div className="panel-head" data-tour="saving-add">
         <div className="chips">
           <button className={filter === "all" ? "chip active" : "chip"} onClick={() => setFilter("all")}>
-            Alle
+            {t("w.planning.all")}
           </button>
           {owners.map((o) => (
             <button key={o.value} className={filter === o.value ? "chip active" : "chip"} onClick={() => setFilter(o.value)}>
-              {o.label}
+              {ownerLabel(o)}
             </button>
           ))}
         </div>
@@ -85,13 +87,13 @@ export function SavingsList({
           className="primary"
           onClick={() => setDialog({ kind: "edit", account: newSavings(project, filter !== "all" ? filter : undefined), isNew: true })}
         >
-          + Sparkonto anlegen
+          {t("w.planning.savings.add")}
         </button>
       </div>
 
       {groups.length === 0 && (
         <EmptyState pose="piggy">
-          Noch keine Sparkonten. Zum Beispiel Notgroschen, Urlaub, Auto – pro Person oder gemeinsam, mit Sparrate und Ziel.
+          {t("w.planning.savings.empty")}
         </EmptyState>
       )}
 
@@ -101,9 +103,9 @@ export function SavingsList({
         return (
           <section key={g.value} className="debt-group">
             <div className="group-head">
-              <span className="eyebrow">{g.label}</span>
+              <span className="eyebrow">{ownerLabel(g)}</span>
               <span className="muted small">
-                <strong className="mono">{money(total)}</strong> · {money(monthly)} im Stichmonat
+                <strong className="mono">{money(total)}</strong> · {t("w.planning.debts.inRefMonth", { amount: money(monthly) })}
               </span>
             </div>
             <div className="savings-grid">
@@ -117,37 +119,37 @@ export function SavingsList({
                         <strong>{acc.name}</strong> <DocCount docs={acc.documents} />
                         <div className="muted small">
                           {acc.rate > 0
-                            ? `${money(acc.rate)} ${acc.interval === "once" ? "einmalig" : intervalLabel(acc.interval)}`
-                            : "keine Sparrate"}
-                          {acc.endDate && ` bis ${fmtDate(acc.endDate)}`}
-                          {(acc.interestRate ?? 0) > 0 && ` · ${acc.interestRate!.toLocaleString(formatLocale())} % Zinsen`}
+                            ? `${money(acc.rate)} ${intervalLabel(acc.interval)}`
+                            : t("w.planning.savings.noRate")}
+                          {acc.endDate && ` ${t("w.planning.debts.until", { date: fmtDate(acc.endDate) })}`}
+                          {(acc.interestRate ?? 0) > 0 && ` · ${t("w.planning.savings.interestPct", { rate: acc.interestRate!.toLocaleString(formatLocale()) })}`}
                         </div>
                       </div>
                       <div className="savings-balance">
                         <strong className="mono">{money(s?.balanceNow ?? acc.balance)}</strong>
-                        <span className="muted small">Stand heute</span>
+                        <span className="muted small">{t("w.planning.savings.balanceToday")}</span>
                       </div>
                     </div>
                     {s?.goal && <Goal summary={s} />}
                     <div className="savings-actions">
-                      <button onClick={() => setDialog({ kind: "tx", account: acc, sign: 1 })}>Einzahlen</button>
-                      <button onClick={() => setDialog({ kind: "tx", account: acc, sign: -1 })}>Auszahlen</button>
-                      <button onClick={() => setDialog({ kind: "balance", account: acc })}>Stand</button>
+                      <button onClick={() => setDialog({ kind: "tx", account: acc, sign: 1 })}>{t("w.planning.savings.deposit")}</button>
+                      <button onClick={() => setDialog({ kind: "tx", account: acc, sign: -1 })}>{t("w.planning.savings.withdraw")}</button>
+                      <button onClick={() => setDialog({ kind: "balance", account: acc })}>{t("w.planning.savings.balance")}</button>
                     </div>
                     <div className="savings-foot">
                       <button className="link" onClick={() => toggle(acc.id)}>
-                        {open.has(acc.id) ? "▾" : "▸"} Verlauf ({txs.length})
+                        {open.has(acc.id) ? "▾" : "▸"} {t("w.planning.savings.history", { n: txs.length })}
                       </button>
                       <span className="muted small">
-                        Ende {summary?.planYear}: {money(s?.balanceYearEnd ?? 0)}
+                        {t("w.planning.savings.yearEnd", { year: summary?.planYear ?? "", amount: money(s?.balanceYearEnd ?? 0) })}
                       </span>
                       <span className="spacer" />
-                      <button onClick={() => setDialog({ kind: "edit", account: acc, isNew: false })}>Bearbeiten</button>
+                      <button onClick={() => setDialog({ kind: "edit", account: acc, isNew: false })}>{t("w.planning.edit")}</button>
                       <button
                         className="icon danger"
-                        title="Löschen"
+                        title={t("w.planning.delete")}
                         onClick={async () => {
-                          if (await confirmDialog(`Sparkonto „${acc.name}“ mit Verlauf löschen?`))
+                          if (await confirmDialog(t("w.planning.savings.confirmDelete", { name: acc.name })))
                             onChange(project.savings.filter((x) => x.id !== acc.id));
                         }}
                       >
@@ -158,22 +160,22 @@ export function SavingsList({
                       <div className="tx-list">
                         <div className="tx-row muted small">
                           <span>{fmtDate(acc.balanceDate)}</span>
-                          <span>Stand eingetragen</span>
+                          <span>{t("w.planning.savings.balanceEntered")}</span>
                           <span className="mono">{money(acc.balance)}</span>
                           <span />
                         </div>
-                        {txs.length === 0 && <div className="muted small">Noch keine Ein- oder Auszahlungen.</div>}
-                        {txs.map(([id, t]) => (
-                          <div key={id} className={`tx-row ${t.date < acc.balanceDate ? "dim-text" : ""}`} title={t.date < acc.balanceDate ? "Vor dem eingetragenen Stand – schon enthalten" : ""}>
-                            <span>{fmtDate(t.date)}</span>
-                            <span>{t.note || (t.amount >= 0 ? "Einzahlung" : "Auszahlung")}</span>
-                            <span className={`mono ${t.amount < 0 ? "neg" : "pos-text"}`}>
-                              {t.amount > 0 ? "+" : ""}
-                              {money(t.amount)}
+                        {txs.length === 0 && <div className="muted small">{t("w.planning.savings.noTx")}</div>}
+                        {txs.map(([id, tx]) => (
+                          <div key={id} className={`tx-row ${tx.date < acc.balanceDate ? "dim-text" : ""}`} title={tx.date < acc.balanceDate ? t("w.planning.savings.beforeBalance") : ""}>
+                            <span>{fmtDate(tx.date)}</span>
+                            <span>{tx.note || (tx.amount >= 0 ? t("w.planning.savings.depositTx") : t("w.planning.savings.withdrawTx"))}</span>
+                            <span className={`mono ${tx.amount < 0 ? "neg" : "pos-text"}`}>
+                              {tx.amount > 0 ? "+" : ""}
+                              {money(tx.amount)}
                             </span>
                             <button
                               className="icon danger"
-                              title="Buchung löschen"
+                              title={t("w.planning.savings.deleteTx")}
                               onClick={() => {
                                 const rest = { ...acc.transactions };
                                 delete rest[id];
@@ -222,16 +224,16 @@ export function SavingsList({
 function Goal({ summary }: { summary: SavingsSummary }) {
   const g = summary.goal!;
   const status = g.reached
-    ? "Ziel erreicht!"
+    ? t("w.planning.savings.goalReached")
     : g.reachedOn
-      ? `voraussichtlich erreicht am ${fmtDate(g.reachedOn)}`
-      : "mit der aktuellen Sparrate nicht erreichbar";
+      ? t("w.planning.savings.goalReachedOn", { date: fmtDate(g.reachedOn) })
+      : t("w.planning.savings.goalUnreachable");
   return (
     <div className="goal">
       <div className="goal-line">
         <span>
-          Ziel {money(g.target)}
-          {g.goalDate && ` bis ${fmtDate(g.goalDate)}`}
+          {t("w.planning.savings.goal", { amount: money(g.target) })}
+          {g.goalDate && ` ${t("w.planning.debts.until", { date: fmtDate(g.goalDate) })}`}
         </span>
         <span className="mono">
           {g.reached && <Mascot pose="celebrate" size={36} className="inline-mascot" />}
@@ -243,7 +245,7 @@ function Goal({ summary }: { summary: SavingsSummary }) {
       </div>
       <div className={`small ${g.onTrack === false ? "error" : "muted"}`}>
         {status}
-        {g.onTrack === false && g.neededPerMonth !== null && ` – nötig: ${money(g.neededPerMonth)} pro Monat`}
+        {g.onTrack === false && g.neededPerMonth !== null && ` – ${t("w.planning.savings.needed", { amount: money(g.neededPerMonth) })}`}
       </div>
     </div>
   );
@@ -280,7 +282,7 @@ export function Sheet({
         {children}
         <div className="actions sheet-actions">
           <button type="button" onClick={onClose}>
-            Abbrechen
+            {t("w.planning.cancel")}
           </button>
           <button className="primary" type="submit" disabled={!valid}>
             {submit}
@@ -310,73 +312,73 @@ function SavingsDialog({
   const set = (patch: Partial<Savings>) => setS((x) => ({ ...x, ...patch }));
   return (
     <Sheet
-      title={isNew ? "Sparkonto anlegen" : "Sparkonto bearbeiten"}
-      submit={isNew ? "Anlegen" : "Speichern"}
+      title={isNew ? t("w.planning.savings.createTitle") : t("w.planning.savings.editTitle")}
+      submit={isNew ? t("w.planning.create") : t("w.planning.save")}
       valid={s.name.trim() !== ""}
       onClose={onClose}
       onSubmit={() => onSave({ ...s, name: s.name.trim() })}
     >
       <label className="field">
-        <span>Name</span>
-        <input autoFocus={isNew} value={s.name} placeholder="z. B. Notgroschen, Urlaub, Auto" onChange={(e) => set({ name: e.target.value })} />
+        <span>{t("w.planning.savings.name")}</span>
+        <input autoFocus={isNew} value={s.name} placeholder={t("w.planning.savings.namePlaceholder")} onChange={(e) => set({ name: e.target.value })} />
       </label>
       <div className="form-row">
         <label className="field">
-          <span>Zuordnung</span>
+          <span>{t("w.planning.debt.owner")}</span>
           <OwnerSelect value={s.owner} options={ownerOptions(project)} onChange={(owner) => set({ owner })} />
         </label>
-        <AccountField project={project} owner={s.owner} value={s.account} onChange={(account) => set({ account })} label="Sparrate geht ab von" />
+        <AccountField project={project} owner={s.owner} value={s.account} onChange={(account) => set({ account })} label={t("w.planning.savings.rateFrom")} />
         <label className="field">
-          <span>Aktueller Stand</span>
+          <span>{t("w.planning.savings.currentBalance")}</span>
           <AmountInput value={s.balance} onChange={(v) => set({ balance: v ?? 0 })} />
         </label>
       </div>
       <div className="form-row">
         <label className="field">
-          <span>Stand am (morgens)</span>
+          <span>{t("w.planning.savings.balanceDate")}</span>
           <DateInput value={s.balanceDate} onChange={(v) => v && set({ balanceDate: v })} />
         </label>
         <label className="field">
-          <span>Zinsen % p. a. (optional)</span>
+          <span>{t("w.planning.savings.interestOpt")}</span>
           <AmountInput allowEmpty value={s.interestRate || null} onChange={(v) => set({ interestRate: v && v > 0 ? v : 0 })} />
         </label>
       </div>
-      <h4 className="form-h">Sparrate</h4>
+      <h4 className="form-h">{t("w.planning.savings.rate")}</h4>
       <div className="form-row">
         <label className="field">
-          <span>Betrag (leer = keine)</span>
+          <span>{t("w.planning.savings.rateAmount")}</span>
           <AmountInput allowEmpty value={s.rate || null} onChange={(v) => set({ rate: v ?? 0 })} />
         </label>
         <label className="field">
-          <span>Intervall</span>
+          <span>{t("w.planning.interval")}</span>
           <IntervalSelect value={s.interval} onChange={(interval) => set({ interval })} />
         </label>
       </div>
       <div className="form-row">
         <label className="field">
-          <span>{s.interval === "once" ? "Am" : "Erste Buchung"}</span>
+          <span>{s.interval === "once" ? t("w.planning.savings.on") : t("w.planning.savings.firstBooking")}</span>
           <DateInput value={s.startDate} onChange={(v) => v && set({ startDate: v })} />
         </label>
         {s.interval !== "once" && (
           <div className="field">
-            <span>Ende (optional)</span>
+            <span>{t("w.planning.savings.endOpt")}</span>
             <DateInput optional value={s.endDate} onChange={(v) => set({ endDate: v })} />
           </div>
         )}
       </div>
-      <h4 className="form-h">Sparziel (optional)</h4>
+      <h4 className="form-h">{t("w.planning.savings.goalOpt")}</h4>
       <div className="form-row">
         <label className="field">
-          <span>Zielbetrag</span>
+          <span>{t("w.planning.savings.goalAmount")}</span>
           <AmountInput allowEmpty value={s.goalAmount} onChange={(v) => set({ goalAmount: v && v > 0 ? v : null })} />
         </label>
         <div className="field">
-          <span>Bis wann</span>
+          <span>{t("w.planning.savings.byWhen")}</span>
           <DateInput optional value={s.goalDate} onChange={(v) => set({ goalDate: v })} />
         </div>
       </div>
       <label className="field">
-        <span>Notiz</span>
+        <span>{t("w.planning.note")}</span>
         <input value={s.note} onChange={(e) => set({ note: e.target.value })} />
       </label>
       <Documents value={s.documents} title={s.name} onChange={(documents) => set({ documents })} extract={{ target: "saving", item: s, onApply: setS }} />
@@ -401,27 +403,27 @@ function TxDialog({
   const [note, setNote] = useState("");
   return (
     <Sheet
-      title={`${sign > 0 ? "Einzahlung auf" : "Auszahlung von"} „${account.name}“`}
-      submit={sign > 0 ? "Einzahlen" : "Auszahlen"}
+      title={sign > 0 ? t("w.planning.savings.depositTitle", { name: account.name }) : t("w.planning.savings.withdrawTitle", { name: account.name })}
+      submit={sign > 0 ? t("w.planning.savings.deposit") : t("w.planning.savings.withdraw")}
       valid={amount > 0}
       onClose={onClose}
       onSubmit={() => onSave({ date, amount: sign * amount, note: note.trim() })}
     >
       <div className="form-row">
         <label className="field">
-          <span>Betrag</span>
+          <span>{t("w.planning.amount")}</span>
           <AmountInput value={amount} onChange={(v) => setAmount(v ?? 0)} />
         </label>
         <label className="field">
-          <span>Datum</span>
+          <span>{t("w.planning.date")}</span>
           <DateInput value={date} onChange={(v) => v && setDate(v)} />
         </label>
       </div>
       <label className="field">
-        <span>Notiz</span>
-        <input value={note} placeholder={sign > 0 ? "z. B. Bonus, Rückzahlung" : "z. B. Reparatur, Urlaub"} onChange={(e) => setNote(e.target.value)} />
+        <span>{t("w.planning.note")}</span>
+        <input value={note} placeholder={sign > 0 ? t("w.planning.savings.depositPlaceholder") : t("w.planning.savings.withdrawPlaceholder")} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <p className="muted small">Zählt im Monat der Buchung wie {sign > 0 ? "eine Ausgabe" : "eine Einnahme"} im Budget.</p>
+      <p className="muted small">{sign > 0 ? t("w.planning.savings.countsAsExpense") : t("w.planning.savings.countsAsIncome")}</p>
     </Sheet>
   );
 }
@@ -440,18 +442,17 @@ function BalanceDialog({
   const [balance, setBalance] = useState(current);
   const [date, setDate] = useState(todayIso());
   return (
-    <Sheet title={`Stand von „${account.name}“ aktualisieren`} submit="Übernehmen" valid onClose={onClose} onSubmit={() => onSave(balance, date)}>
+    <Sheet title={t("w.planning.savings.updateBalanceTitle", { name: account.name })} submit={t("w.planning.apply")} valid onClose={onClose} onSubmit={() => onSave(balance, date)}>
       <p className="muted small">
-        Trag den Stand laut Bank ein – so wie er am Morgen des Datums war. Ältere Buchungen gelten damit als enthalten, alles ab
-        diesem Tag (auch Sparrate und Zinsen) kommt dazu.
+        {t("w.planning.savings.updateBalanceHint")}
       </p>
       <div className="form-row">
         <label className="field">
-          <span>Kontostand</span>
+          <span>{t("w.planning.savings.accountBalance")}</span>
           <AmountInput value={balance} onChange={(v) => setBalance(v ?? 0)} />
         </label>
         <label className="field">
-          <span>am</span>
+          <span>{t("w.planning.savings.at")}</span>
           <DateInput value={date} onChange={(v) => v && setDate(v)} />
         </label>
       </div>

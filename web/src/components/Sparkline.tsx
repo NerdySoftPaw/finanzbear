@@ -1,5 +1,6 @@
 import type { ForecastPoint } from "../types";
 import { fmtDate, money } from "../util";
+import { t } from "../i18n";
 
 const DAY = 86_400_000;
 
@@ -21,7 +22,7 @@ export function Sparkline({ points, days }: { points: ForecastPoint[]; days: num
   const low = points.reduce((a, b) => (b.balance < a.balance ? b : a));
   return (
     <svg className={`sparkline ${negative ? "neg" : ""}`} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img">
-      <title>{`Tiefster Stand ${money(low.balance)} am ${fmtDate(low.date)}`}</title>
+      <title>{t("w.planning.spark.lowest", { amount: money(low.balance), date: fmtDate(low.date) })}</title>
       {lo < 0 && <line x1="0" x2={w} y1={y(0)} y2={y(0)} className="zero" />}
       <path d={d} />
     </svg>

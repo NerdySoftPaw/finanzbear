@@ -4,70 +4,36 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Scenario, ScenarioChange } from "../sync/scenario";
 import type { EntityKind } from "../sync/types";
 import { fmtDate, money } from "../util";
+import { t } from "../i18n";
 import { Modal, TextPrompt } from "./Session";
 
-const KIND_LABELS: Partial<Record<EntityKind, string>> = {
-  person: "Person",
-  cost: "Kosten",
-  income: "Einkommen",
-  debt: "Kredit / Rate",
-  saving: "Sparen",
-  transfer: "Überweisung",
-  budget: "Budget",
-  expense: "Auslage",
-  match: "Zuordnung",
-  fuelcard: "Tankkarte",
-  vehicle: "Fahrzeug",
-  fuelup: "Tankfüllung",
-  account: "Konto",
-  booking: "Buchung",
-  rule: "Zuordnungsregel",
-};
+// Labels: w.planning.scenario.kind.<kind> / .field.<field>.
+const KINDS = new Set<EntityKind>(["person", "cost", "income", "debt", "saving", "transfer", "budget", "expense", "match", "fuelcard", "vehicle", "fuelup", "account", "booking", "rule"]);
+const kindLabel = (k: EntityKind): string => (KINDS.has(k) ? t(`w.planning.scenario.kind.${k}`) : k);
 
-const FIELD_LABELS: Record<string, string> = {
-  name: "Bezeichnung",
-  amount: "Betrag",
-  rate: "Rate",
-  interval: "Intervall",
-  startDate: "Beginn",
-  endDate: "Ende",
-  owner: "Zuordnung",
-  category: "Kategorie",
-  note: "Notiz",
-  interestRate: "Zinssatz",
-  count: "Anzahl Raten",
-  firstDueDate: "Erste Rate",
-  currentBalance: "Restschuld",
-  balance: "Kontostand",
-  goalAmount: "Sparziel",
-  goalDate: "Zieldatum",
-  provider: "Anbieter",
-  kind: "Art",
-};
+const FIELDS = new Set([
+  "name", "amount", "rate", "interval", "startDate", "endDate", "owner", "category", "note",
+  "interestRate", "count", "firstDueDate", "currentBalance", "balance", "goalAmount", "goalDate", "provider", "kind",
+]);
 const MONEY_FIELDS = new Set(["amount", "rate", "currentBalance", "balance", "goalAmount"]);
 
 function fieldLabel(f: string): string {
-  if (f.startsWith("extra.")) return `Sondertilgung ${fmtDate(f.slice(6))}`;
-  if (f.startsWith("overrides.")) return `Rate vom ${fmtDate(f.slice(10))}`;
-  if (f.startsWith("tx.")) return "Ein-/Auszahlung";
-  if (f.startsWith("doc.")) return "Dokument";
-  return FIELD_LABELS[f] ?? f;
+  if (f.startsWith("extra.")) return t("w.planning.scenario.field.extra", { date: fmtDate(f.slice(6)) });
+  if (f.startsWith("overrides.")) return t("w.planning.scenario.field.override", { date: fmtDate(f.slice(10)) });
+  if (f.startsWith("tx.")) return t("w.planning.scenario.field.tx");
+  if (f.startsWith("doc.")) return t("w.planning.scenario.field.doc");
+  return FIELDS.has(f) ? t(`w.planning.scenario.field.${f}`) : f;
 }
 
 function fmtValue(field: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "–";
   if (typeof v === "number") return MONEY_FIELDS.has(field) || field.startsWith("extra.") ? money(v) : String(v);
-  if (typeof v === "boolean") return v ? "ja" : "nein";
+  if (typeof v === "boolean") return v ? t("w.planning.yes") : t("w.planning.no");
   if (typeof v === "string") return /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDate(v) : v;
-  return "geändert";
+  return t("w.planning.scenario.type.changed");
 }
 
-const TYPE_LABELS: Record<ScenarioChange["type"], string> = {
-  new: "neu",
-  del: "gelöscht",
-  changed: "geändert",
-  stale: "veraltet",
-};
+const typeLabel = (type: ScenarioChange["type"]) => t(`w.planning.scenario.type.${type}`);
 
 /** Topbar button + menu: choose, create, copy, rename, delete scenarios; leave planning mode. */
 export function ScenarioMenu({
@@ -125,32 +91,32 @@ export function ScenarioMenu({
       <button
         className={`scenario-button ${active ? "on" : ""}`}
         onClick={() => setOpen((o) => !o)}
-        title={active ? `Planspiel „${active.name}“ – echte Daten bleiben unverändert` : "Planspiel: ausprobieren, ohne die echten Daten zu ändern"}
+        title={active ? t("w.planning.scenario.buttonTitleActive", { name: active.name }) : t("w.planning.scenario.buttonTitle")}
       >
         {/* The name is in the banner below; the button stays short so the tabs fit. */}
-        {active ? "● Planspiel" : "Planspiel"} ▾
+        {active ? `● ${t("w.planning.forecast.scenario")}` : t("w.planning.forecast.scenario")} ▾
       </button>
       {open && (
         <div className="menu">
-          {scenarios.length === 0 && <div className="menu-hint muted small">Probiere Änderungen aus, ohne die echten Daten anzufassen.</div>}
+          {scenarios.length === 0 && <div className="menu-hint muted small">{t("w.planning.scenario.menuHint")}</div>}
           {scenarios.map((s) => item(s.id === active?.id ? `✓ ${s.name}` : s.name, () => onSelect(s.id), s.id === active?.id ? "active" : ""))}
           <div className="menu-sep" />
-          {item("Neues Planspiel …", () => setPrompt("new"))}
-          {active && item("Kopie dieses Planspiels …", () => setPrompt("copy"))}
-          {active && item("Umbenennen …", () => setPrompt("rename"))}
-          {active && changes > 0 && item(`Änderungen übernehmen (${changes}) …`, onApply)}
-          {active && stale > 0 && onCleanup && item(`Veraltete Einträge entfernen (${stale})`, onCleanup)}
-          {active && item("Planspiel löschen …", () => setConfirmDelete(true), "danger-link")}
+          {item(t("w.planning.scenario.new"), () => setPrompt("new"))}
+          {active && item(t("w.planning.scenario.copy"), () => setPrompt("copy"))}
+          {active && item(t("w.planning.scenario.rename"), () => setPrompt("rename"))}
+          {active && changes > 0 && item(t("w.planning.scenario.applyN", { n: changes }), onApply)}
+          {active && stale > 0 && onCleanup && item(t("w.planning.scenario.cleanup", { n: stale }), onCleanup)}
+          {active && item(t("w.planning.scenario.delete"), () => setConfirmDelete(true), "danger-link")}
           {active && <div className="menu-sep" />}
-          {active && item("Planmodus beenden (echte Daten)", () => onSelect(null))}
+          {active && item(t("w.planning.scenario.exit"), () => onSelect(null))}
         </div>
       )}
       {prompt && (
         <TextPrompt
-          title={prompt === "rename" ? "Planspiel umbenennen" : prompt === "copy" ? "Planspiel kopieren" : "Neues Planspiel"}
-          label="Name"
-          initial={prompt === "rename" ? active?.name : prompt === "copy" ? `${active?.name} (Kopie)` : ""}
-          confirm={prompt === "rename" ? "Umbenennen" : "Anlegen"}
+          title={prompt === "rename" ? t("w.planning.scenario.renameTitle") : prompt === "copy" ? t("w.planning.scenario.copyTitle") : t("w.planning.scenario.newTitle")}
+          label={t("w.planning.savings.name")}
+          initial={prompt === "rename" ? active?.name : prompt === "copy" ? t("w.planning.scenario.copyName", { name: active?.name ?? "" }) : ""}
+          confirm={prompt === "rename" ? t("w.planning.scenario.renameBtn") : t("w.planning.create")}
           onClose={() => setPrompt(null)}
           onSubmit={(name) => {
             if (prompt === "rename" && active) onRename(active, name);
@@ -159,13 +125,11 @@ export function ScenarioMenu({
         />
       )}
       {confirmDelete && active && (
-        <Modal title="Planspiel löschen?" onClose={() => setConfirmDelete(false)}>
-          <p>
-            „{active.name}“ wird für alle gelöscht. Die echten Daten bleiben unverändert.
-          </p>
+        <Modal title={t("w.planning.scenario.deleteTitle")} onClose={() => setConfirmDelete(false)}>
+          <p>{t("w.planning.scenario.deleteText", { name: active.name })}</p>
           <div className="actions">
             <span />
-            <button onClick={() => setConfirmDelete(false)}>Abbrechen</button>
+            <button onClick={() => setConfirmDelete(false)}>{t("w.planning.cancel")}</button>
             <button
               className="primary danger"
               onClick={() => {
@@ -173,7 +137,7 @@ export function ScenarioMenu({
                 onDelete(active);
               }}
             >
-              Löschen
+              {t("w.planning.delete")}
             </button>
           </div>
         </Modal>
@@ -186,11 +150,11 @@ export function ScenarioBanner({ scenario, changes, onApply, onExit }: { scenari
   return (
     <div className="banner scenario-banner" role="status">
       <span>
-        <strong>Planspiel: {scenario.name}</strong> · echte Daten bleiben unverändert
-        {changes > 0 ? ` · ${changes} ${changes === 1 ? "Änderung" : "Änderungen"}` : ""}
+        <strong>{t("w.planning.scenario.bannerName", { name: scenario.name })}</strong> · {t("w.planning.scenario.bannerSafe")}
+        {changes > 0 ? ` · ${t("w.planning.scenario.changes", { count: changes })}` : ""}
       </span>
-      {changes > 0 && <button onClick={onApply}>Übernehmen …</button>}
-      <button onClick={onExit}>Beenden</button>
+      {changes > 0 && <button onClick={onApply}>{t("w.planning.scenario.applyDots")}</button>}
+      <button onClick={onExit}>{t("w.planning.scenario.end")}</button>
     </div>
   );
 }
@@ -220,14 +184,11 @@ export function ScenarioApply({
 
   if (confirming) {
     return (
-      <Modal title="In die echten Daten übernehmen?" onClose={() => setConfirming(false)}>
-        <p>
-          {picked.size} {picked.size === 1 ? "Änderung wird" : "Änderungen werden"} aus „{scenario.name}“ in deinen echten Plan geschrieben und
-          sind dann für alle sichtbar. Im Planspiel bleiben nur die übrigen Änderungen.
-        </p>
+      <Modal title={t("w.planning.scenario.confirmTitle")} onClose={() => setConfirming(false)}>
+        <p>{t("w.planning.scenario.confirmText", { count: picked.size, name: scenario.name })}</p>
         <div className="actions">
           <span />
-          <button onClick={() => setConfirming(false)}>Zurück</button>
+          <button onClick={() => setConfirming(false)}>{t("w.planning.back")}</button>
           <button
             className="primary"
             onClick={() => {
@@ -235,7 +196,7 @@ export function ScenarioApply({
               onClose();
             }}
           >
-            Übernehmen
+            {t("w.planning.apply")}
           </button>
         </div>
       </Modal>
@@ -246,14 +207,14 @@ export function ScenarioApply({
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal sheet scenario-apply" onMouseDown={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
-        <h2>Änderungen übernehmen</h2>
-        <p className="muted small">Wähle aus, was aus „{scenario.name}“ in die echten Daten soll.</p>
+        <h2>{t("w.planning.scenario.applyTitle")}</h2>
+        <p className="muted small">{t("w.planning.scenario.applyHint", { name: scenario.name })}</p>
         <div className="row-buttons">
           <button className="link" onClick={() => setPicked(new Set(applicable.map((c) => c.key)))}>
-            Alle auswählen
+            {t("w.planning.scenario.selectAll")}
           </button>
           <button className="link" onClick={() => setPicked(new Set())}>
-            Keine
+            {t("w.planning.scenario.selectNone")}
           </button>
         </div>
         <ul className="scenario-changes">
@@ -262,8 +223,8 @@ export function ScenarioApply({
               <label>
                 <input type="checkbox" disabled={c.type === "stale"} checked={picked.has(c.key)} onChange={() => toggle(c.key)} />
                 <span className="scenario-change-head">
-                  <strong>{c.label}</strong> <span className="muted small">{KIND_LABELS[c.kind] ?? c.kind}</span>{" "}
-                  <span className={`badge change-${c.type}`}>{TYPE_LABELS[c.type]}</span>
+                  <strong>{c.label}</strong> <span className="muted small">{kindLabel(c.kind)}</span>{" "}
+                  <span className={`badge change-${c.type}`}>{typeLabel(c.type)}</span>
                 </span>
               </label>
               {c.type === "changed" && (
@@ -275,15 +236,15 @@ export function ScenarioApply({
                   ))}
                 </ul>
               )}
-              {c.type === "stale" && <div className="small">Gibt es in den echten Daten nicht mehr.</div>}
+              {c.type === "stale" && <div className="small">{t("w.planning.scenario.staleHint")}</div>}
             </li>
           ))}
         </ul>
         <div className="actions">
           <span />
-          <button onClick={onClose}>Abbrechen</button>
+          <button onClick={onClose}>{t("w.planning.cancel")}</button>
           <button className="primary" disabled={picked.size === 0} onClick={() => setConfirming(true)}>
-            {picked.size > 0 ? `${picked.size} übernehmen …` : "Übernehmen …"}
+            {picked.size > 0 ? t("w.planning.scenario.applyCount", { n: picked.size }) : t("w.planning.scenario.applyDots")}
           </button>
         </div>
       </div>

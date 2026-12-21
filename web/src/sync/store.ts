@@ -1,5 +1,6 @@
 // Live state of one plan: server state + pending changes, WebSocket push,
 // offline cache and automatic resync. Components read it via `usePlan`.
+import { t } from "../i18n";
 import { cache } from "./cache";
 import { api, HttpError, NetworkError, wsUrl } from "./http";
 import { diff, enqueue, lostFields, mergeServer, viewOf } from "./logic";
@@ -26,16 +27,7 @@ export interface PlanSnapshot {
 }
 
 const MAX_BATCH = 200;
-const FIELD_LABELS: Record<string, string> = {
-  name: "Bezeichnung",
-  amount: "Betrag",
-  interval: "Intervall",
-  startDate: "Datum",
-  endDate: "Ende",
-  owner: "Zuordnung",
-  category: "Kategorie",
-  note: "Notiz",
-};
+const FIELD_LABELS = new Set(["name", "amount", "interval", "startDate", "endDate", "owner", "category", "note"]);
 
 export class PlanStore {
   private server = new Map<string, Entity>();
@@ -174,13 +166,13 @@ export class PlanStore {
       const sent = new Set(batch.map((o) => o.opId));
       this.outbox = this.outbox.filter((o) => !sent.has(o.opId));
       await cache.setOutbox(this.planId, this.outbox);
-      for (const rej of r.rejected) this.notify(`Eine Änderung wurde vom Server abgelehnt: ${rej.reason}`);
+      for (const rej of r.rejected) this.notify(t("w.shell.sync.rejected", { reason: rej.reason }));
       for (const op of batch) {
         const lost = lostFields(op, this.server, this.outbox);
         if (lost.length > 0) {
           const name = String(this.server.get(`${op.kind}:${op.id}`)?.data.name ?? "");
-          const fields = lost.map((f) => FIELD_LABELS[f] ?? f).join(", ");
-          this.notify(`„${name}“ (${fields}) wurde inzwischen von jemand anderem geändert – die neuere Änderung gilt.`);
+          const fields = lost.map((f) => (FIELD_LABELS.has(f) ? t(`w.shell.sync.field.${f}`) : f)).join(", ");
+          this.notify(t("w.shell.sync.conflict", { name, fields }));
         }
       }
       this.emit();

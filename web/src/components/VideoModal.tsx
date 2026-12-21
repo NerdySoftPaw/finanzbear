@@ -1,5 +1,6 @@
 // The explainer video: portrait on phones, landscape elsewhere. Not precached (large),
 // streamed from the server when opened.
+import { t } from "../i18n";
 import { createPortal } from "react-dom";
 
 export function VideoModal({ onClose }: { onClose: () => void }) {
@@ -9,7 +10,7 @@ export function VideoModal({ onClose }: { onClose: () => void }) {
     <div className="modal-backdrop video-backdrop" onMouseDown={onClose}>
       <div className={`video-box ${portrait ? "portrait" : ""}`} onMouseDown={(e) => e.stopPropagation()}>
         <video src={src} controls autoPlay playsInline preload="auto" />
-        <button className="icon video-close" aria-label="Video schließen" onClick={onClose}>
+        <button className="icon video-close" aria-label={t("w.shell.video.close")} onClick={onClose}>
           ✕
         </button>
       </div>

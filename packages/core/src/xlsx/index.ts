@@ -4,22 +4,25 @@ import { compute } from "../compute";
 import { day, month, year, type IsoDate } from "../date";
 import { withDebits } from "../fuel";
 import { weights } from "../ledger";
-import { INTERVAL_LABEL, JOINT, JOINT_NAME, monthlyFactor, ownerKey, ownerName } from "../model";
-import { cmpStr, fixed, round2, sortedKeys, sum } from "../num";
+import { getLang, setLang, type Lang } from "../i18n";
+import { JOINT, monthlyFactor, ownerKey, personOf } from "../model";
+import { cmpStr, round2, sortedKeys, sum } from "../num";
 import { isActiveInMonth } from "../schedule";
-import type { DebtSummary, Entry, Interval, Payment, PersonSummary, Project, SavingsSummary, SavingsTx, Summary } from "../types";
+import type { DebtKind, DebtSummary, Entry, Interval, Payment, PersonSummary, Project, SavingsSummary, SavingsTx, Summary } from "../types";
+import { texts, type Texts } from "./messages";
 import { a1, abs, workbookBytes, Worksheet, type Style } from "./writer";
 
-const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-const MONTHS_LONG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+/** Texts compute writes into the summary (always German there). */
+const DE = texts("de");
 
-const SHEET_OVERVIEW = "Übersicht";
-const SHEET_COSTS = "Alle Kosten";
-const SHEET_INCOMES = "Alle Einkommen";
-const SHEET_DEBTS = "Kredite & Raten";
-const SHEET_PLAN = "Monatsplan";
-const SHEET_SAVINGS = "Sparkonten";
-const SHEET_EXPENSES = "Auslagen";
+/** Language-dependent parts of one export. */
+interface Ctx {
+  T: Texts;
+  date: Style;
+  dmy: (d: IsoDate) => string;
+  /** Debt kind per summary (compute only keeps the German label). */
+  kinds: Map<DebtSummary, DebtKind>;
+}
 
 const OV_HEADER = 4;
 const OV_FIRST = 5;
@@ -37,13 +40,12 @@ const F = {
   moneyBNoBorder: { bold: true, numFmt: MONEY },
   pct: { numFmt: "0.0 %" },
   pctB: { bold: true, numFmt: "0.0 %", borderTop: true },
-  date: { numFmt: "dd.mm.yyyy" },
   warn: { color: "C00000" },
   muted: { italic: true, color: "808080" },
 } satisfies Record<string, Style>;
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const dmy = (d: IsoDate) => `${pad(day(d))}.${pad(month(d))}.${year(d)}`;
+const dmyWith = (sep: string) => (d: IsoDate) => `${pad(day(d))}${sep}${pad(month(d))}${sep}${year(d)}`;
 const quote = (sheet: string) => `'${sheet.replace(/'/g, "''")}'`;
 const xrange = (sheet: string, c: number, r1: number, r2: number) => `${quote(sheet)}!${abs(r1, c)}:${abs(Math.max(r2, r1), c)}`;
 const excelStr = (s: string) => `"${s.replace(/"/g, '""')}"`;
@@ -67,8 +69,11 @@ const FACTOR_EXPR: Record<Interval, string> = {
 class Names {
   /** [owner key, owner name, sheet name], persons first, joint last. */
   readonly owners: [string, string, string][] = [];
-  constructor(p: Project) {
-    const used = new Set([SHEET_OVERVIEW, SHEET_COSTS, SHEET_INCOMES, SHEET_DEBTS, SHEET_PLAN, SHEET_SAVINGS, SHEET_EXPENSES, JOINT_NAME].map((s) => s.toLowerCase()));
+  constructor(
+    p: Project,
+    private readonly T: Texts,
+  ) {
+    const used = new Set([...Object.values(T.sheet), T.joint].map((s) => s.toLowerCase()));
     for (const person of p.persons) {
       let b = Array.from(person.name)
         .filter((c) => !"[]:*?/\\".includes(c))
@@ -77,13 +82,21 @@ class Names {
       while (b.startsWith("'")) b = b.slice(1);
       while (b.endsWith("'")) b = b.slice(0, -1);
       b = Array.from(b).slice(0, 28).join("");
-      const base = b === "" ? "Person" : b;
+      const base = b === "" ? T.person : b;
       let name = base;
       for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} ${n}`;
       used.add(name.toLowerCase());
       this.owners.push([person.id, person.name, name]);
     }
-    this.owners.push([JOINT, JOINT_NAME, JOINT_NAME]);
+    this.owners.push([JOINT, T.joint, T.joint]);
+  }
+  /** Display name of an owner key (person name, else the joint name). */
+  name(key: string): string {
+    return this.owners.find(([k]) => k === key)?.[1] ?? this.T.joint;
+  }
+  /** Display name of an entry's owner field (person id or anything else = joint). */
+  of(p: Project, owner: string): string {
+    return personOf(p, owner)?.name ?? this.T.joint;
   }
   rank(key: string): number {
     const i = this.owners.findIndex(([k]) => k === key);
@@ -103,9 +116,10 @@ const range = (t: Table, sheet: string, c: number) => xrange(sheet, c, t.first, 
 // Columns of "Alle Kosten" / "Alle Einkommen".
 const EC = { OWNER: 0, CATEGORY: 2, MONTHLY: 9 };
 
-function entriesSheet(name: string, p: Project, s: Summary, entries: Entry[], names: Names): [Worksheet, Table] {
+function entriesSheet(x: Ctx, name: string, p: Project, s: Summary, entries: Entry[], names: Names): [Worksheet, Table] {
+  const { T } = x;
   const ws = new Worksheet(name);
-  ws.headers(0, 0, ["Zuordnung", "Bezeichnung", "Kategorie", "Betrag", "Intervall", "Faktor / Monat", "Start", "Ende", `Aktiv ${s.refMonth}/${s.refYear}`, "Monatlich", "Notiz"], F.header);
+  ws.headers(0, 0, T.entriesHeaders(s.refMonth, s.refYear), F.header);
   const sorted = entries
     .map((e) => ({ e, rank: names.rank(ownerKey(p, e.owner)), lower: e.name.toLowerCase() }))
     .sort((a, b) => a.rank - b.rank || cmpStr(a.lower, b.lower))
@@ -113,21 +127,21 @@ function entriesSheet(name: string, p: Project, s: Summary, entries: Entry[], na
   let r = 1;
   for (const e of sorted) {
     const active = isActiveInMonth(e, s.refYear, s.refMonth);
-    ws.string(r, 0, ownerName(p, e.owner));
+    ws.string(r, 0, names.of(p, e.owner));
     ws.string(r, 1, e.name);
     ws.string(r, 2, e.category ?? "");
     ws.number(r, 3, e.amount, F.money);
-    ws.string(r, 4, INTERVAL_LABEL[e.interval]);
+    ws.string(r, 4, T.interval[e.interval]);
     ws.formula(r, 5, `=${FACTOR_EXPR[e.interval]}`, monthlyFactor(e.interval), { numFmt: "0.0000" });
-    ws.date(r, 6, e.startDate, F.date);
-    ws.date(r, 7, e.endDate, F.date);
+    ws.date(r, 6, e.startDate, x.date);
+    ws.date(r, 7, e.endDate, x.date);
     ws.number(r, 8, active ? 1 : 0);
     ws.formula(r, EC.MONTHLY, `=${a1(r, 3)}*${a1(r, 5)}*${a1(r, 8)}`, s.entryMonthly[e.id] ?? 0, F.money);
     ws.string(r, 10, e.note ?? "");
     r++;
   }
   const table = { first: 1, lastExcl: r };
-  ws.string(r, 0, "Summe", F.bold);
+  ws.string(r, 0, T.sum, F.bold);
   const total = sum(entries.filter((e) => e.id in s.entryMonthly).map((e) => s.entryMonthly[e.id]));
   ws.formula(r, EC.MONTHLY, `=${sumOf(EC.MONTHLY, 1, r)}`, round2(total), F.moneyB);
   if (r > 1) ws.autofilter = [0, 0, r - 1, 10];
@@ -139,27 +153,21 @@ function entriesSheet(name: string, p: Project, s: Summary, entries: Entry[], na
 // Columns of the "Kredite & Raten" table.
 const DC = { OWNER: 0, PROVIDER: 2, REF: 9, REMAINING: 11, OPEN_PAYABLE: 12, OPEN_COUNT: 13 };
 
-function paymentStatus(x: Payment, today: IsoDate): string {
-  const base = x.paid ? "bezahlt" : x.date < today ? "überfällig" : "offen";
-  return x.extra ? `${base} · Sondertilgung` : x.shifted ? `${base} · verschoben` : base;
+function paymentStatus(T: Texts, x: Payment, today: IsoDate): string {
+  const base = x.paid ? T.status.paid : x.date < today ? T.status.overdue : T.status.open;
+  return x.extra ? `${base} · ${T.status.extra}` : x.shifted ? `${base} · ${T.status.shifted}` : base;
 }
 
-function debtsSheet(p: Project, s: Summary, names: Names, today: IsoDate): [Worksheet, Table] {
-  const ws = new Worksheet(SHEET_DEBTS);
-  ws.string(0, 0, "Kredite & Raten", F.title);
-  ws.string(
-    1,
-    0,
-    `Rate im Stichmonat = Zahlungen, die im ${MONTHS_LONG[s.refMonth - 1]} ${s.refYear} fällig sind. Restschuld = noch offene Tilgung (ohne künftige Zinsen).`,
-    F.subtitle,
-  );
+/** Provider as shown (compute's German fallback translated). */
+const providerOf = (T: Texts, provider: string) => (provider === DE.other ? T.other : provider);
+
+function debtsSheet(x: Ctx, p: Project, s: Summary, names: Names, today: IsoDate): [Worksheet, Table] {
+  const { T } = x;
+  const ws = new Worksheet(T.sheet.debts);
+  ws.string(0, 0, T.debtsTitle, F.title);
+  ws.string(1, 0, T.debtsNote(T.monthsLong[s.refMonth - 1], s.refYear), F.subtitle);
   const hdr = 3;
-  ws.headers(
-    hdr,
-    0,
-    ["Zuordnung", "Bezeichnung", "Anbieter", "Art", "Kaufdatum", "Betrag / Kreditsumme", "Zins % p.a.", "Rate", "Intervall", "Rate im Stichmonat", "Bereits gezahlt", "Restschuld", "Offen inkl. Zinsen", "Offene Raten", "Nächste Fälligkeit", "Enddatum", "Zinsen gesamt", "Notiz"],
-    F.header,
-  );
+  ws.headers(hdr, 0, T.debtsHeaders, F.header);
   const pairs = p.debts.slice(0, s.debts.length).map((d, i) => [d, s.debts[i]] as const);
   let r = hdr + 1;
   const subtotalRows: number[] = [];
@@ -171,27 +179,27 @@ function debtsSheet(p: Project, s: Summary, names: Names, today: IsoDate): [Work
       const plan = ds.plan;
       ws.string(r, 0, ownerNm);
       ws.string(r, 1, d.name);
-      ws.string(r, 2, ds.provider);
-      ws.string(r, 3, ds.kindLabel);
-      ws.date(r, 4, d.purchaseDate, F.date);
+      ws.string(r, 2, providerOf(T, ds.provider));
+      ws.string(r, 3, T.debtKind[d.kind]);
+      ws.date(r, 4, d.purchaseDate, x.date);
       ws.number(r, 5, d.amount, F.money);
       if (d.kind === "loan") ws.number(r, 6, d.interestRate);
       const rate = plan.payments[0]?.amount ?? 0;
       ws.number(r, 7, d.rate > 0 ? d.rate : rate, F.money);
-      ws.string(r, 8, d.kind === "once" || d.kind === "later" ? "einmalig" : INTERVAL_LABEL[d.interval]);
+      ws.string(r, 8, d.kind === "once" || d.kind === "later" ? T.intervalOnce : T.interval[d.interval]);
       ws.number(r, DC.REF, ds.refMonthPayment, F.money);
       ws.number(r, 10, plan.paidAmount, F.money);
       ws.number(r, DC.REMAINING, plan.remaining, F.money);
       ws.number(r, DC.OPEN_PAYABLE, plan.remainingPayable, F.money);
       ws.number(r, DC.OPEN_COUNT, plan.openCount);
-      ws.date(r, 14, plan.nextDue, F.date);
-      ws.date(r, 15, plan.endDate, F.date);
+      ws.date(r, 14, plan.nextDue, x.date);
+      ws.date(r, 15, plan.endDate, x.date);
       ws.number(r, 16, plan.totalInterest, F.money);
       const note = d.note ?? "";
       ws.string(r, 17, plan.warning != null ? (note === "" ? plan.warning : `${note} – ${plan.warning}`) : note);
       r++;
     }
-    ws.string(r, 0, `Summe ${ownerNm}`, F.bold);
+    ws.string(r, 0, `${T.sum} ${ownerNm}`, F.bold);
     const tot = (pick: (d: DebtSummary) => number) => round2(sum(group.map(([, ds]) => pick(ds))));
     ws.formula(r, DC.REF, `=${sumOf(DC.REF, first, r)}`, tot((d) => d.refMonthPayment), F.moneyB);
     ws.formula(r, 10, `=${sumOf(10, first, r)}`, tot((d) => d.plan.paidAmount), F.moneyB);
@@ -203,10 +211,10 @@ function debtsSheet(p: Project, s: Summary, names: Names, today: IsoDate): [Work
   }
   const table = { first: hdr + 1, lastExcl: Math.max(r, hdr + 2) - 1 };
   if (!s.debts.length) {
-    ws.string(r, 0, "Keine Kredite oder Raten eingetragen.", F.muted);
+    ws.string(r, 0, T.noDebts, F.muted);
     r += 2;
   } else {
-    ws.string(r, 0, "Gesamt", F.bold);
+    ws.string(r, 0, T.total, F.bold);
     const cols: [number, (d: DebtSummary) => number][] = [
       [DC.REF, (d) => d.refMonthPayment],
       [10, (d) => d.plan.paidAmount],
@@ -219,24 +227,24 @@ function debtsSheet(p: Project, s: Summary, names: Names, today: IsoDate): [Work
   }
 
   if (s.debts.length) {
-    ws.string(r, 0, "Zahlungspläne", F.h2);
+    ws.string(r, 0, T.schedules, F.h2);
     r += 2;
   }
   for (const [d, ds] of pairs) {
-    ws.string(r, 0, `${d.name} – ${ds.provider}, ${ds.kindLabel} (${ds.ownerName})`, F.bold);
+    ws.string(r, 0, `${d.name} – ${providerOf(T, ds.provider)}, ${T.debtKind[d.kind]} (${names.name(ds.owner)})`, F.bold);
     r++;
-    ws.headers(r, 0, ["Nr.", "Fällig (geplant)", "Fällig", "Betrag", "Zins", "Tilgung", "Restschuld danach", "Status", "Notiz"], F.header);
+    ws.headers(r, 0, T.scheduleHeaders, F.header);
     r++;
     for (const pay of ds.plan.payments) {
       ws.number(r, 0, pay.index);
-      ws.date(r, 1, pay.originalDate, F.date);
-      ws.date(r, 2, pay.date, F.date);
+      ws.date(r, 1, pay.originalDate, x.date);
+      ws.date(r, 2, pay.date, x.date);
       ws.number(r, 3, pay.amount, F.money);
       ws.number(r, 4, pay.interest, F.money);
       ws.number(r, 5, pay.principal, F.money);
       ws.number(r, 6, pay.balanceAfter, F.money);
-      const st = paymentStatus(pay, today);
-      ws.string(r, 7, st, st.startsWith("überfällig") ? F.warn : undefined);
+      const st = paymentStatus(T, pay, today);
+      ws.string(r, 7, st, st.startsWith(T.status.overdue) ? F.warn : undefined);
       ws.string(r, 8, pay.note ?? "");
       r++;
     }
@@ -250,38 +258,29 @@ function debtsSheet(p: Project, s: Summary, names: Names, today: IsoDate): [Work
 // Columns of the "Sparkonten" table.
 const SC = { OWNER: 0, NOW: 2, REF: 7, YEAR_END: 8 };
 
-function savingsSheet(p: Project, s: Summary, names: Names, today: IsoDate): [Worksheet, Table] {
-  const ws = new Worksheet(SHEET_SAVINGS);
-  ws.string(0, 0, "Sparkonten", F.title);
-  ws.string(
-    1,
-    0,
-    `Stand heute (${dmy(today)}) = letzter eingetragener Stand + Sparrate + Ein-/Auszahlungen danach + Zinsen (monatlich gutgeschrieben). „Sparen im Stichmonat“ zählt wie eine Ausgabe (${MONTHS_LONG[s.refMonth - 1]} ${s.refYear}).`,
-    F.subtitle,
-  );
+function savingsSheet(x: Ctx, p: Project, s: Summary, names: Names, today: IsoDate): [Worksheet, Table] {
+  const { T } = x;
+  const ws = new Worksheet(T.sheet.savings);
+  ws.string(0, 0, T.savingsTitle, F.title);
+  ws.string(1, 0, T.savingsNote(x.dmy(today), T.monthsLong[s.refMonth - 1], s.refYear), F.subtitle);
   const hdr = 3;
-  ws.headers(
-    hdr,
-    0,
-    ["Zuordnung", "Konto", "Stand heute", "Stand eingetragen am", "Stand eingetragen", "Sparrate", "Intervall", "Sparen im Stichmonat", `Stand Ende ${s.planYear}`, "Sparziel", "Fortschritt", "Zieldatum", "Ziel erreicht am (voraussichtlich)", "Nötig pro Monat", "Zins p. a.", "Notiz"],
-    F.header,
-  );
+  ws.headers(hdr, 0, T.savingsHeaders(s.planYear), F.header);
   const rows = p.savings
     .slice(0, s.savings.length)
     .map((acc, i) => [acc, s.savings[i]] as const)
-    .map((x, i) => ({ x, i, rank: names.rank(x[1].owner) }))
+    .map((y, i) => ({ y, i, rank: names.rank(y[1].owner) }))
     .sort((a, b) => a.rank - b.rank || a.i - b.i)
-    .map((x) => x.x);
+    .map((y) => y.y);
   let r = hdr + 1;
   for (const [acc, ss] of rows) {
-    ws.string(r, 0, ss.ownerName);
+    ws.string(r, 0, names.name(ss.owner));
     ws.string(r, 1, acc.name);
     ws.number(r, SC.NOW, ss.balanceNow, F.money);
-    ws.date(r, 3, acc.balanceDate, F.date);
+    ws.date(r, 3, acc.balanceDate, x.date);
     ws.number(r, 4, acc.balance, F.money);
     if (acc.rate > 0) {
       ws.number(r, 5, acc.rate, F.money);
-      ws.string(r, 6, INTERVAL_LABEL[acc.interval]);
+      ws.string(r, 6, T.interval[acc.interval]);
     }
     ws.number(r, SC.REF, ss.refMonthSaving, F.money);
     ws.number(r, SC.YEAR_END, ss.balanceYearEnd, F.money);
@@ -289,9 +288,9 @@ function savingsSheet(p: Project, s: Summary, names: Names, today: IsoDate): [Wo
     if (g) {
       ws.number(r, 9, g.target, F.money);
       ws.formula(r, 10, `=MIN(1,${a1(r, SC.NOW)}/${a1(r, 9)})`, g.progress, F.pct);
-      ws.date(r, 11, g.goalDate, F.date);
-      if (g.reachedOn) ws.date(r, 12, g.reachedOn, F.date);
-      else ws.string(r, 12, "mit dieser Rate nie", F.warn);
+      ws.date(r, 11, g.goalDate, x.date);
+      if (g.reachedOn) ws.date(r, 12, g.reachedOn, x.date);
+      else ws.string(r, 12, T.neverAtThisRate, F.warn);
       if (g.neededPerMonth != null) ws.number(r, 13, g.neededPerMonth, { ...(g.onTrack === false ? F.warn : F.money), numFmt: "#,##0.00 €" });
     }
     if ((acc.interestRate ?? 0) > 0) ws.number(r, 14, acc.interestRate! / 100, F.pct);
@@ -300,29 +299,29 @@ function savingsSheet(p: Project, s: Summary, names: Names, today: IsoDate): [Wo
   }
   const table = { first: hdr + 1, lastExcl: Math.max(r, hdr + 2) };
   if (!rows.length) {
-    ws.string(r, 0, "Keine Sparkonten eingetragen.", F.muted);
+    ws.string(r, 0, T.noSavings, F.muted);
     r++;
   }
-  ws.string(r, 0, "Summe", F.bold);
+  ws.string(r, 0, T.sum, F.bold);
   for (const [c, v] of [
     [SC.NOW, sum(s.savings.map((x) => x.balanceNow))],
     [SC.REF, s.totalSavings],
-    [SC.YEAR_END, sum(s.savings.map((x) => x.balanceYearEnd))],
+    [SC.YEAR_END, sum(s.savings.map((y) => y.balanceYearEnd))],
   ])
     ws.formula(r, c, `=${sumOf(c, hdr + 1, hdr + 1 + rows.length)}`, round2(v), F.moneyB);
   r += 3;
 
-  const txs: [string, string, SavingsTx][] = p.savings.flatMap((acc) => sortedKeys(acc.transactions).map((k) => [ownerName(p, acc.owner), acc.name, acc.transactions![k]] as [string, string, SavingsTx]));
+  const txs: [string, string, SavingsTx][] = p.savings.flatMap((acc) => sortedKeys(acc.transactions).map((k) => [names.of(p, acc.owner), acc.name, acc.transactions![k]] as [string, string, SavingsTx]));
   if (txs.length) {
     txs.sort((a, b) => cmpStr(b[2].date, a[2].date));
-    ws.string(r, 0, "Ein- und Auszahlungen", F.h2);
+    ws.string(r, 0, T.savingsTx, F.h2);
     r++;
-    ws.headers(r, 0, ["Zuordnung", "Konto", "Datum", "Betrag", "Notiz"], F.header);
+    ws.headers(r, 0, T.savingsTxHeaders, F.header);
     r++;
     for (const [owner, name, t] of txs) {
       ws.string(r, 0, owner);
       ws.string(r, 1, name);
-      ws.date(r, 2, t.date, F.date);
+      ws.date(r, 2, t.date, x.date);
       ws.number(r, 3, t.amount, F.money);
       ws.string(r, 4, t.note ?? "");
       r++;
@@ -344,29 +343,21 @@ interface Refs {
 
 const sumifs = (sheet: string, t: Table, sumCol: number, critCol: number, crit: string) => `SUMIFS(${range(t, sheet, sumCol)},${range(t, sheet, critCol)},${crit})`;
 
-function overviewSheet(p: Project, s: Summary, refs: Refs, today: IsoDate): Worksheet {
+function overviewSheet(x: Ctx, p: Project, s: Summary, refs: Refs, today: IsoDate): Worksheet {
+  const { T } = x;
+  const { overview: SHEET_OVERVIEW, costs: SHEET_COSTS, incomes: SHEET_INCOMES, debts: SHEET_DEBTS, savings: SHEET_SAVINGS } = T.sheet;
   const ws = new Worksheet(SHEET_OVERVIEW);
-  const monthName = `${MONTHS_LONG[s.refMonth - 1]} ${s.refYear}`;
-  ws.string(0, 0, "Kostenplaner – Übersicht", F.title);
-  ws.string(1, 0, `Stichmonat: ${monthName} · erstellt am ${dmy(today)}`, F.subtitle);
-  ws.string(
-    2,
-    0,
-    "Regelmäßige Kosten/Einkommen als Monatsdurchschnitt, einmalige im Monat ihres Datums, Kredite & Raten mit der im Stichmonat fälligen Zahlung. Gemeinsame Kosten werden nach Einkommen aufgeteilt.",
-    F.subtitle,
-  );
+  const monthName = `${T.monthsLong[s.refMonth - 1]} ${s.refYear}`;
+  ws.string(0, 0, T.overviewTitle, F.title);
+  ws.string(1, 0, T.overviewSubtitle(monthName, x.dmy(today)), F.subtitle);
+  ws.string(2, 0, T.overviewNote, F.subtitle);
   const n = p.persons.length;
   const sumRow = OV_FIRST + n;
   const jointH = sumRow + 2;
   const [jcRow, jdRow, jsRow, jiRow, netRow] = [jointH + 1, jointH + 2, jointH + 3, jointH + 4, jointH + 5];
-  const jname = excelStr(JOINT_NAME);
+  const jname = excelStr(T.joint);
 
-  ws.headers(
-    OV_HEADER,
-    0,
-    ["Person", "Einkommen", "Anteil", "Aufs Gemeinschaftskonto", "Eigene Kosten", "Eigene Raten & Kredite", "Eigenes Sparen", "Rest (− = fehlt)", "Restschulden", "Sparguthaben", "Vortrag Vormonate", "Zu überweisen", "Überwiesen", "Differenz"],
-    F.header,
-  );
+  ws.headers(OV_HEADER, 0, T.overviewHeaders, F.header);
   const incSum = `SUM(${abs(OV_FIRST, 1)}:${abs(Math.max(sumRow, OV_FIRST + 1) - 1, 1)})`;
   s.persons.forEach((ps, i) => {
     const r = OV_FIRST + i;
@@ -388,7 +379,7 @@ function overviewSheet(p: Project, s: Summary, refs: Refs, today: IsoDate): Work
     ws.formula(r, 8, `=${sumifs(SHEET_DEBTS, refs.debts, DC.REMAINING, DC.OWNER, nameRef)}`, ps.debtRemaining, F.money);
     ws.formula(r, 9, `=${sumifs(SHEET_SAVINGS, refs.savings, SC.NOW, SC.OWNER, nameRef)}`, ps.savingsBalance, F.money);
   });
-  ws.string(sumRow, 0, "Summe Personen", F.bold);
+  ws.string(sumRow, 0, T.sumPersons, F.bold);
   const tot = (pick: (x: PersonSummary) => number) => round2(sum(s.persons.map(pick)));
   const sumCol = (c: number, v: number, st: Style = F.moneyB) => ws.formula(sumRow, c, `=${sumOf(c, OV_FIRST, sumRow)}`, v, st);
   sumCol(1, tot((x) => x.income));
@@ -404,50 +395,51 @@ function overviewSheet(p: Project, s: Summary, refs: Refs, today: IsoDate): Work
   sumCol(11, tot((x) => x.transferDue));
 
   // Joint account
-  ws.string(jointH, 0, "Gemeinschaftskonto (pro Monat)", F.h2);
-  ws.string(jcRow, 0, "Gemeinsame Kosten");
+  ws.string(jointH, 0, T.jointAccountPerMonth, F.h2);
+  ws.string(jcRow, 0, T.jointCosts);
   ws.formula(jcRow, 1, `=${sumifs(SHEET_COSTS, refs.costs, EC.MONTHLY, EC.OWNER, jname)}`, s.joint.costs, F.money);
-  ws.string(jdRow, 0, "Gemeinsame Raten & Kredite");
+  ws.string(jdRow, 0, T.jointDebts);
   ws.formula(jdRow, 1, `=${sumifs(SHEET_DEBTS, refs.debts, DC.REF, DC.OWNER, jname)}`, s.joint.debt, F.money);
-  ws.string(jsRow, 0, "Gemeinsames Sparen");
+  ws.string(jsRow, 0, T.jointSaving);
   ws.formula(jsRow, 1, `=${sumifs(SHEET_SAVINGS, refs.savings, SC.REF, SC.OWNER, jname)}`, s.joint.savings, F.money);
-  ws.string(jiRow, 0, "− Gemeinsames Einkommen");
+  ws.string(jiRow, 0, T.jointIncome);
   ws.formula(jiRow, 1, `=${sumifs(SHEET_INCOMES, refs.incomes, EC.MONTHLY, EC.OWNER, jname)}`, s.joint.income, F.money);
-  ws.string(netRow, 0, "Benötigt von den Personen", F.bold);
+  ws.string(netRow, 0, T.neededFromPersons, F.bold);
   ws.formula(netRow, 1, `=${a1(jcRow, 1)}+${a1(jdRow, 1)}+${a1(jsRow, 1)}-${a1(jiRow, 1)}`, s.joint.net, F.moneyB);
-  ws.string(netRow + 1, 0, "Restschulden gemeinsam");
+  ws.string(netRow + 1, 0, T.jointDebtLeft);
   ws.formula(netRow + 1, 1, `=${sumifs(SHEET_DEBTS, refs.debts, DC.REMAINING, DC.OWNER, jname)}`, s.joint.debtRemaining, F.money);
-  ws.string(netRow + 2, 0, "Sparguthaben gemeinsam");
+  ws.string(netRow + 2, 0, T.jointSaved);
   ws.formula(netRow + 2, 1, `=${sumifs(SHEET_SAVINGS, refs.savings, SC.NOW, SC.OWNER, jname)}`, s.joint.savingsBalance, F.money);
 
   // Household
   let r = netRow + 4;
-  ws.string(r, 0, "Haushalt gesamt (pro Monat)", F.h2);
+  ws.string(r, 0, T.household, F.h2);
   const [hi, hc, hd, hs, hb] = [r + 1, r + 2, r + 3, r + 4, r + 5];
-  ws.string(hi, 0, "Einkommen gesamt");
+  ws.string(hi, 0, T.totalIncome);
   ws.formula(hi, 1, `=SUM(${range(refs.incomes, SHEET_INCOMES, EC.MONTHLY)})`, s.totalIncome, F.money);
-  ws.string(hc, 0, "Kosten gesamt");
+  ws.string(hc, 0, T.totalCosts);
   ws.formula(hc, 1, `=SUM(${range(refs.costs, SHEET_COSTS, EC.MONTHLY)})`, s.totalCosts, F.money);
-  ws.string(hd, 0, "Raten & Kredite gesamt");
+  ws.string(hd, 0, T.totalDebts);
   // Restrict to rows with an owner name (excludes the "Summe …" rows).
-  const namesCrit = (c: number) => [...p.persons.map((x) => x.name), JOINT_NAME].map((nm) => sumifs(SHEET_DEBTS, refs.debts, c, DC.OWNER, excelStr(nm))).join("+");
+  const namesCrit = (c: number) => [...p.persons.map((y) => y.name), T.joint].map((nm) => sumifs(SHEET_DEBTS, refs.debts, c, DC.OWNER, excelStr(nm))).join("+");
   ws.formula(hd, 1, `=${namesCrit(DC.REF)}`, s.totalDebt, F.money);
-  ws.string(hs, 0, "Sparen gesamt");
+  ws.string(hs, 0, T.totalSaving);
   ws.formula(hs, 1, `=SUM(${range(refs.savings, SHEET_SAVINGS, SC.REF)})`, s.totalSavings, F.money);
-  ws.string(hb, 0, "Saldo (− = fehlt)", F.bold);
+  ws.string(hb, 0, T.balance, F.bold);
   ws.formula(hb, 1, `=${a1(hi, 1)}-${a1(hc, 1)}-${a1(hd, 1)}-${a1(hs, 1)}`, s.balance, F.moneyB);
   r = hb + 2;
 
   // Categories
-  ws.string(r, 0, "Kosten nach Kategorie (pro Monat)", F.h2);
+  ws.string(r, 0, T.byCategory, F.h2);
   r++;
   for (const cat of s.categories) {
-    ws.string(r, 0, cat.label);
+    // compute's own labels are German; the criteria must match the category column (raw data).
+    ws.string(r, 0, cat.label === DE.debtsCategory ? T.debtsCategory : cat.label === DE.other ? T.other : cat.label);
     const fstr =
-      cat.label === "Kredite & Raten"
+      cat.label === DE.debtsCategory
         ? `=${a1(hd, 1)}`
-        : cat.label === "Sonstiges"
-          ? `=${sumifs(SHEET_COSTS, refs.costs, EC.MONTHLY, EC.CATEGORY, '"Sonstiges"')}+${sumifs(SHEET_COSTS, refs.costs, EC.MONTHLY, EC.CATEGORY, '""')}`
+        : cat.label === DE.other
+          ? `=${sumifs(SHEET_COSTS, refs.costs, EC.MONTHLY, EC.CATEGORY, excelStr(DE.other))}+${sumifs(SHEET_COSTS, refs.costs, EC.MONTHLY, EC.CATEGORY, '""')}`
           : `=${sumifs(SHEET_COSTS, refs.costs, EC.MONTHLY, EC.CATEGORY, excelStr(cat.label))}`;
     ws.formula(r, 1, fstr, cat.amount, F.money);
     r++;
@@ -456,9 +448,9 @@ function overviewSheet(p: Project, s: Summary, refs: Refs, today: IsoDate): Work
 
   // Budgets
   if (s.budgets.length) {
-    ws.string(r, 0, "Budgets (pro Monat)", F.h2);
+    ws.string(r, 0, T.budgets, F.h2);
     r++;
-    ws.headers(r, 0, ["Kategorie", "Budget", "Ausgegeben", "Rest (− = überschritten)", "Anteil"], F.header);
+    ws.headers(r, 0, T.budgetHeaders, F.header);
     r++;
     for (const b of s.budgets) {
       ws.string(r, 0, b.category);
@@ -472,24 +464,25 @@ function overviewSheet(p: Project, s: Summary, refs: Refs, today: IsoDate): Work
   }
 
   // Debts by owner / provider
-  ws.string(r, 0, "Restschulden nach Zuordnung", F.h2);
-  ws.string(r, 3, "Restschulden nach Anbieter", F.h2);
+  ws.string(r, 0, T.debtByOwner, F.h2);
+  ws.string(r, 3, T.debtByProvider, F.h2);
   const start = r + 1;
+  // debtByOwner: persons in order, then the joint owner.
   s.debtByOwner.forEach((a, i) => {
     const rr = start + i;
-    ws.string(rr, 0, a.label);
+    ws.string(rr, 0, i < p.persons.length ? a.label : T.joint);
     ws.formula(rr, 1, `=${sumifs(SHEET_DEBTS, refs.debts, DC.REMAINING, DC.OWNER, a1(rr, 0))}`, a.amount, F.money);
   });
   s.debtByProvider.forEach((a, i) => {
     const rr = start + i;
-    ws.string(rr, 3, a.label);
+    ws.string(rr, 3, providerOf(T, a.label));
     ws.formula(rr, 4, `=${sumifs(SHEET_DEBTS, refs.debts, DC.REMAINING, DC.PROVIDER, a1(rr, 3))}`, a.amount, F.money);
   });
-  if (!s.debtByProvider.length) ws.string(start, 3, "keine", F.muted);
+  if (!s.debtByProvider.length) ws.string(start, 3, T.none, F.muted);
   r = start + Math.max(s.debtByOwner.length, s.debtByProvider.length) + 1;
 
   if (s.warnings.length) {
-    ws.string(r, 0, "Hinweise", F.h2);
+    ws.string(r, 0, T.hints, F.h2);
     s.warnings.forEach((w, i) => ws.string(r + 1 + i, 0, `⚠ ${w}`, F.warn));
   }
   ws.freeze = [OV_HEADER + 1, 1];
@@ -500,10 +493,11 @@ function overviewSheet(p: Project, s: Summary, refs: Refs, today: IsoDate): Work
 
 // ---------- owner sheets (persons + Gemeinsam) ----------
 
-function entrySection(ws: Worksheet, at: { r: number }, title: string, entries: Entry[], s: Summary): [number, number] {
+function entrySection(x: Ctx, ws: Worksheet, at: { r: number }, title: string, entries: Entry[], s: Summary): [number, number] {
+  const { T } = x;
   ws.string(at.r, 0, title, F.h2);
   at.r++;
-  ws.headers(at.r, 0, ["Bezeichnung", "Kategorie", "Betrag", "Intervall", "Start", "Ende", "Monatlich", "Notiz"], F.header);
+  ws.headers(at.r, 0, T.entryHeaders, F.header);
   at.r++;
   const first = at.r;
   let total = 0;
@@ -514,23 +508,23 @@ function entrySection(ws: Worksheet, at: { r: number }, title: string, entries: 
     ws.string(r, 0, e.name);
     ws.string(r, 1, e.category ?? "");
     ws.number(r, 2, e.amount, F.money);
-    ws.string(r, 3, INTERVAL_LABEL[e.interval]);
-    ws.date(r, 4, e.startDate, F.date);
-    ws.date(r, 5, e.endDate, F.date);
+    ws.string(r, 3, T.interval[e.interval]);
+    ws.date(r, 4, e.startDate, x.date);
+    ws.date(r, 5, e.endDate, x.date);
     if (isActiveInMonth(e, s.refYear, s.refMonth)) {
       ws.formula(r, 6, `=${a1(r, 2)}*${FACTOR_EXPR[e.interval]}`, m, F.money);
       ws.string(r, 7, e.note ?? "");
     } else {
       ws.number(r, 6, 0, F.money);
-      ws.string(r, 7, e.interval === "once" ? "anderer Monat" : "im Stichmonat nicht aktiv", F.muted);
+      ws.string(r, 7, e.interval === "once" ? T.otherMonth : T.inactive, F.muted);
     }
     at.r++;
   }
   if (!entries.length) {
-    ws.string(at.r, 0, "keine Einträge", F.muted);
+    ws.string(at.r, 0, T.noEntries, F.muted);
     at.r++;
   }
-  ws.string(at.r, 0, "Summe", F.bold);
+  ws.string(at.r, 0, T.sum, F.bold);
   const t = round2(total);
   ws.formula(at.r, 6, `=${sumOf(6, first, at.r)}`, t, F.moneyB);
   const sumRow = at.r;
@@ -538,30 +532,32 @@ function entrySection(ws: Worksheet, at: { r: number }, title: string, entries: 
   return [sumRow, t];
 }
 
-function debtSection(ws: Worksheet, at: { r: number }, debts: DebtSummary[]): [number, number, number] {
-  ws.string(at.r, 0, "Kredite & Raten", F.h2);
+function debtSection(x: Ctx, ws: Worksheet, at: { r: number }, debts: DebtSummary[]): [number, number, number] {
+  const { T } = x;
+  ws.string(at.r, 0, T.debtsTitle, F.h2);
   at.r++;
-  ws.headers(at.r, 0, ["Bezeichnung", "Anbieter", "Art", "Rate im Stichmonat", "Restschuld", "Offen inkl. Zinsen", "Offene Raten", "Nächste Fälligkeit", "Enddatum"], F.header);
+  ws.headers(at.r, 0, T.debtSectionHeaders, F.header);
   at.r++;
   const first = at.r;
   for (const d of debts) {
     const r = at.r;
     ws.string(r, 0, d.name);
-    ws.string(r, 1, d.provider);
-    ws.string(r, 2, d.kindLabel);
+    ws.string(r, 1, providerOf(T, d.provider));
+    const kind = x.kinds.get(d);
+    ws.string(r, 2, kind ? T.debtKind[kind] : d.kindLabel);
     ws.number(r, 3, d.refMonthPayment, F.money);
     ws.number(r, 4, d.plan.remaining, F.money);
     ws.number(r, 5, d.plan.remainingPayable, F.money);
     ws.number(r, 6, d.plan.openCount);
-    ws.date(r, 7, d.plan.nextDue, F.date);
-    ws.date(r, 8, d.plan.endDate, F.date);
+    ws.date(r, 7, d.plan.nextDue, x.date);
+    ws.date(r, 8, d.plan.endDate, x.date);
     at.r++;
   }
   if (!debts.length) {
-    ws.string(at.r, 0, "keine Einträge", F.muted);
+    ws.string(at.r, 0, T.noEntries, F.muted);
     at.r++;
   }
-  ws.string(at.r, 0, "Summe", F.bold);
+  ws.string(at.r, 0, T.sum, F.bold);
   const due = round2(sum(debts.map((d) => d.refMonthPayment)));
   const left = round2(sum(debts.map((d) => d.plan.remaining)));
   const leftPayable = round2(sum(debts.map((d) => d.plan.remainingPayable)));
@@ -573,10 +569,11 @@ function debtSection(ws: Worksheet, at: { r: number }, debts: DebtSummary[]): [n
   return [sumRow, due, left];
 }
 
-function savingsSection(ws: Worksheet, at: { r: number }, accounts: SavingsSummary[]): [number, number, number] {
-  ws.string(at.r, 0, "Sparkonten", F.h2);
+function savingsSection(x: Ctx, ws: Worksheet, at: { r: number }, accounts: SavingsSummary[]): [number, number, number] {
+  const { T } = x;
+  ws.string(at.r, 0, T.savingsTitle, F.h2);
   at.r++;
-  ws.headers(at.r, 0, ["Konto", "Stand heute", "Sparen im Stichmonat", "Sparziel", "Fortschritt", "Ziel erreicht am (voraussichtlich)"], F.header);
+  ws.headers(at.r, 0, T.savingsSectionHeaders, F.header);
   at.r++;
   const first = at.r;
   for (const a of accounts) {
@@ -588,16 +585,16 @@ function savingsSection(ws: Worksheet, at: { r: number }, accounts: SavingsSumma
     if (g) {
       ws.number(r, 3, g.target, F.money);
       ws.formula(r, 4, `=MIN(1,${a1(r, 1)}/${a1(r, 3)})`, g.progress, F.pct);
-      if (g.reachedOn) ws.date(r, 5, g.reachedOn, F.date);
-      else ws.string(r, 5, "mit dieser Rate nie", F.warn);
+      if (g.reachedOn) ws.date(r, 5, g.reachedOn, x.date);
+      else ws.string(r, 5, T.neverAtThisRate, F.warn);
     }
     at.r++;
   }
   if (!accounts.length) {
-    ws.string(at.r, 0, "keine Einträge", F.muted);
+    ws.string(at.r, 0, T.noEntries, F.muted);
     at.r++;
   }
-  ws.string(at.r, 0, "Summe", F.bold);
+  ws.string(at.r, 0, T.sum, F.bold);
   const now = round2(sum(accounts.map((a) => a.balanceNow)));
   const saving = round2(sum(accounts.map((a) => a.refMonthSaving)));
   ws.formula(at.r, 1, `=${sumOf(1, first, at.r)}`, now, F.moneyB);
@@ -607,34 +604,28 @@ function savingsSection(ws: Worksheet, at: { r: number }, accounts: SavingsSumma
   return [sumRow, saving, now];
 }
 
-function ownerSheet(p: Project, s: Summary, key: string, ownerNm: string, sheetName: string): Worksheet {
+function ownerSheet(x: Ctx, p: Project, s: Summary, key: string, ownerNm: string, sheetName: string): Worksheet {
+  const { T } = x;
   const ws = new Worksheet(sheetName);
-  ws.string(0, 0, `${ownerNm} – ${MONTHS_LONG[s.refMonth - 1]} ${s.refYear}`, F.title);
+  ws.string(0, 0, `${ownerNm} – ${T.monthsLong[s.refMonth - 1]} ${s.refYear}`, F.title);
   const isJoint = key === JOINT;
-  ws.string(
-    1,
-    0,
-    isJoint
-      ? "Alles, was über das Gemeinschaftskonto läuft, und wie es auf die Personen aufgeteilt wird."
-      : "Eigene Einkommen, Kosten, Kredite & Raten, Sparkonten und der Anteil am Gemeinschaftskonto.",
-    F.subtitle,
-  );
+  ws.string(1, 0, isJoint ? T.jointNote : T.personNote, F.subtitle);
   const at = { r: 3 };
   const own = (e: Entry) => ownerKey(p, e.owner) === key;
-  const [incRow, inc] = entrySection(ws, at, "Einkommen", p.incomes.filter(own), s);
-  const [costRow, cost] = entrySection(ws, at, "Kosten", p.costs.filter(own), s);
-  const [debtRow, due, left] = debtSection(ws, at, s.debts.filter((d) => d.owner === key));
-  const [savRow, saving, saved] = savingsSection(ws, at, s.savings.filter((a) => a.owner === key));
+  const [incRow, inc] = entrySection(x, ws, at, T.income, p.incomes.filter(own), s);
+  const [costRow, cost] = entrySection(x, ws, at, T.costs, p.costs.filter(own), s);
+  const [debtRow, due, left] = debtSection(x, ws, at, s.debts.filter((d) => d.owner === key));
+  const [savRow, saving, saved] = savingsSection(x, ws, at, s.savings.filter((a) => a.owner === key));
   let r = at.r;
-  ws.string(r, 0, "Ergebnis (pro Monat)", F.h2);
+  ws.string(r, 0, T.result, F.h2);
   r++;
-  const ov = (row: number, c: number) => `=${quote(SHEET_OVERVIEW)}!${abs(row, c)}`;
+  const ov = (row: number, c: number) => `=${quote(T.sheet.overview)}!${abs(row, c)}`;
   if (isJoint) {
     const lines: [string, string, number][] = [
-      ["Gemeinsame Kosten", `=${a1(costRow, 6)}`, cost],
-      ["Gemeinsame Raten & Kredite", `=${a1(debtRow, 3)}`, due],
-      ["Gemeinsames Sparen", `=${a1(savRow, 2)}`, saving],
-      ["− Gemeinsames Einkommen", `=${a1(incRow, 6)}`, inc],
+      [T.jointCosts, `=${a1(costRow, 6)}`, cost],
+      [T.jointDebts, `=${a1(debtRow, 3)}`, due],
+      [T.jointSaving, `=${a1(savRow, 2)}`, saving],
+      [T.jointIncome, `=${a1(incRow, 6)}`, inc],
     ];
     const top = r;
     for (const [label, fs, v] of lines) {
@@ -642,12 +633,12 @@ function ownerSheet(p: Project, s: Summary, key: string, ownerNm: string, sheetN
       ws.formula(r, 1, fs, v, F.money);
       r++;
     }
-    ws.string(r, 0, "Benötigt von den Personen", F.bold);
+    ws.string(r, 0, T.neededFromPersons, F.bold);
     ws.formula(r, 1, `=${a1(top, 1)}+${a1(top + 1, 1)}+${a1(top + 2, 1)}-${a1(top + 3, 1)}`, s.joint.net, F.moneyB);
     r += 2;
-    ws.string(r, 0, "Aufteilung nach Einkommen", F.h2);
+    ws.string(r, 0, T.splitByIncome, F.h2);
     r++;
-    ws.headers(r, 0, ["Person", "Anteil", "Überweisung / Monat"], F.header);
+    ws.headers(r, 0, T.splitHeaders, F.header);
     r++;
     const first = r;
     s.persons.forEach((ps, i) => {
@@ -656,43 +647,43 @@ function ownerSheet(p: Project, s: Summary, key: string, ownerNm: string, sheetN
       ws.formula(r, 2, ov(OV_FIRST + i, 3), ps.transfer, F.money);
       r++;
     });
-    ws.string(r, 0, "Summe", F.bold);
+    ws.string(r, 0, T.sum, F.bold);
     ws.formula(r, 1, `=${sumOf(1, first, r)}`, s.persons.length ? 1 : 0, F.pctB);
-    ws.formula(r, 2, `=${sumOf(2, first, r)}`, round2(sum(s.persons.map((x) => x.transfer))), F.moneyB);
+    ws.formula(r, 2, `=${sumOf(2, first, r)}`, round2(sum(s.persons.map((y) => y.transfer))), F.moneyB);
     r += 2;
-    ws.string(r, 0, "Restschulden gemeinsam");
+    ws.string(r, 0, T.jointDebtLeft);
     ws.formula(r, 1, `=${a1(debtRow, 4)}`, left, F.money);
-    ws.string(r + 1, 0, "Sparguthaben gemeinsam");
+    ws.string(r + 1, 0, T.jointSaved);
     ws.formula(r + 1, 1, `=${a1(savRow, 1)}`, saved, F.money);
   } else {
     const i = Math.max(
-      s.persons.findIndex((x) => x.id === key),
+      s.persons.findIndex((y) => y.id === key),
       0,
     );
     const ps = s.persons[i];
     const o = OV_FIRST + i;
     const top = r;
     const lines: [string, string, number, Style][] = [
-      ["Einkommen", `=${a1(incRow, 6)}`, inc, F.money],
-      ["Anteil am Gemeinschaftskonto", ov(o, 2), ps.share, F.pct],
-      ["− Überweisung aufs Gemeinschaftskonto", ov(o, 3), ps.transfer, F.money],
-      ["− Vortrag aus Vormonaten", ov(o, 10), ps.carryOver, F.money],
-      ["− Eigene Kosten", `=${a1(costRow, 6)}`, cost, F.money],
-      ["− Eigene Raten & Kredite", `=${a1(debtRow, 3)}`, due, F.money],
-      ["− Eigenes Sparen", `=${a1(savRow, 2)}`, saving, F.money],
+      [T.income, `=${a1(incRow, 6)}`, inc, F.money],
+      [T.shareOfJoint, ov(o, 2), ps.share, F.pct],
+      [T.transferToJoint, ov(o, 3), ps.transfer, F.money],
+      [T.carryOver, ov(o, 10), ps.carryOver, F.money],
+      [T.ownCosts, `=${a1(costRow, 6)}`, cost, F.money],
+      [T.ownDebts, `=${a1(debtRow, 3)}`, due, F.money],
+      [T.ownSaving, `=${a1(savRow, 2)}`, saving, F.money],
     ];
     for (const [label, fs, v, st] of lines) {
       ws.string(r, 0, label);
       ws.formula(r, 1, fs, v, st);
       r++;
     }
-    ws.string(r, 0, "Rest (− = fehlt)", F.bold);
+    ws.string(r, 0, T.rest, F.bold);
     ws.formula(r, 1, `=${a1(top, 1)}-${a1(top + 2, 1)}-${a1(top + 3, 1)}-${a1(top + 4, 1)}-${a1(top + 5, 1)}-${a1(top + 6, 1)}`, ps.rest, F.moneyB);
-    if (ps.rest < 0) ws.string(r, 2, `Es fehlen ${fixed(-ps.rest, 2)} € pro Monat`.replaceAll(".", ","), F.warn);
+    if (ps.rest < 0) ws.string(r, 2, T.missingPerMonth(-ps.rest), F.warn);
     r += 2;
-    ws.string(r, 0, "Restschulden");
+    ws.string(r, 0, T.debtLeft);
     ws.formula(r, 1, `=${a1(debtRow, 4)}`, left, F.money);
-    ws.string(r + 1, 0, "Sparguthaben");
+    ws.string(r + 1, 0, T.saved);
     ws.formula(r + 1, 1, `=${a1(savRow, 1)}`, saved, F.money);
   }
   ws.setWidths([34, 16, 14, 16, 13, 16, 14, 18, 14]);
@@ -701,19 +692,24 @@ function ownerSheet(p: Project, s: Summary, key: string, ownerNm: string, sheetN
 
 // ---------- Monatsplan ----------
 
-function planSheet(s: Summary, names: Names): Worksheet {
+function planSheet(x: Ctx, s: Summary, names: Names): Worksheet {
+  const { T } = x;
+  const SHEET_PLAN = T.sheet.plan;
   const ws = new Worksheet(SHEET_PLAN);
-  ws.string(0, 0, `Monatsplan ${s.planYear}`, F.title);
-  ws.string(1, 0, "Tatsächliche Buchungen pro Monat laut Startdatum und Intervall (verschobene Raten im neuen Monat). Ausgaben = Kosten + Raten + Sparen.", F.subtitle);
+  ws.string(0, 0, T.planTitle(s.planYear), F.title);
+  ws.string(1, 0, T.planNote, F.subtitle);
   const hdr = 3;
-  const cols = ["Zuordnung", "Art", "Bezeichnung", ...MONTHS, "Summe"];
+  const cols = [...T.planHeadersStart, T.label, ...T.months, T.sum];
   ws.headers(hdr, 0, cols, F.header);
-  const kindLabel = (k: string) => (k === "income" ? "Einkommen" : k === "cost" ? "Kosten" : k === "saving" ? "Sparen" : "Rate");
+  const kindLabel = (k: string) => (k === "income" ? T.kind.income : k === "cost" ? T.kind.cost : k === "saving" ? T.kind.saving : T.kind.debt);
+  // compute appends a German " (Sparen)" to savings rows.
+  const rowLabel = (label: string, kind: string) =>
+    kind === "saving" && label.endsWith(DE.savingSuffix) ? `${label.slice(0, -DE.savingSuffix.length)}${T.savingSuffix}` : label;
   let r = hdr + 1;
   for (const row of s.planRows) {
-    ws.string(r, 0, row.ownerName);
+    ws.string(r, 0, names.name(row.owner));
     ws.string(r, 1, kindLabel(row.kind));
-    ws.string(r, 2, row.label);
+    ws.string(r, 2, rowLabel(row.label, row.kind));
     row.months.forEach((v, m) => {
       if (v !== 0) ws.number(r, 3 + m, v, F.money);
     });
@@ -723,30 +719,30 @@ function planSheet(s: Summary, names: Names): Worksheet {
   const t = { first: hdr + 1, lastExcl: Math.max(r, hdr + 2) };
   if (!s.planRows.length) r++;
   r++;
-  ws.string(r, 0, "Summen pro Monat", F.h2);
+  ws.string(r, 0, T.monthlySums, F.h2);
   r++;
   ws.headers(r, 0, cols, F.header);
   r++;
   const critSum = (c: number, owner: string | null, kind: string) =>
     `SUMIFS(${range(t, SHEET_PLAN, c)},${range(t, SHEET_PLAN, 1)},${excelStr(kind)}${owner != null ? `,${range(t, SHEET_PLAN, 0)},${excelStr(owner)}` : ""})`;
   const value = (m: number, owner: string | null, kinds: string[]) =>
-    round2(sum(s.planRows.filter((row) => (owner == null || row.ownerName === owner) && kinds.includes(row.kind)).map((row) => row.months[m])));
-  const groups: [string, string | null][] = [...names.owners.map(([, nm]) => [nm, nm] as [string, string | null]), ["Haushalt", null]];
+    round2(sum(s.planRows.filter((row) => (owner == null || names.name(row.owner) === owner) && kinds.includes(row.kind)).map((row) => row.months[m])));
+  const groups: [string, string | null][] = [...names.owners.map(([, nm]) => [nm, nm] as [string, string | null]), [T.householdGroup, null]];
   const OUT = ["cost", "debt", "saving"];
   for (const [label, owner] of groups) {
     const [ri, re, rs] = [r, r + 1, r + 2];
     ws.string(ri, 0, label);
-    ws.string(ri, 1, "Einnahmen");
+    ws.string(ri, 1, T.inflows);
     ws.string(re, 0, label);
-    ws.string(re, 1, "Ausgaben");
+    ws.string(re, 1, T.outflows);
     ws.string(rs, 0, label, F.bold);
-    ws.string(rs, 1, "Saldo", F.bold);
+    ws.string(rs, 1, T.saldo, F.bold);
     for (let m = 0; m < 12; m++) {
       const c = 3 + m;
       const vi = value(m, owner, ["income"]);
       const ve = value(m, owner, OUT);
-      ws.formula(ri, c, `=${critSum(c, owner, "Einkommen")}`, vi, F.money);
-      ws.formula(re, c, `=${critSum(c, owner, "Kosten")}+${critSum(c, owner, "Rate")}+${critSum(c, owner, "Sparen")}`, ve, F.money);
+      ws.formula(ri, c, `=${critSum(c, owner, T.kind.income)}`, vi, F.money);
+      ws.formula(re, c, `=${critSum(c, owner, T.kind.cost)}+${critSum(c, owner, T.kind.debt)}+${critSum(c, owner, T.kind.saving)}`, ve, F.money);
       ws.formula(rs, c, `=${a1(ri, c)}-${a1(re, c)}`, round2(vi - ve), F.moneyB);
     }
     for (const rr of [ri, re, rs]) {
@@ -764,29 +760,30 @@ function planSheet(s: Summary, names: Names): Worksheet {
   return ws;
 }
 
-function expensesSheet(p: Project, s: Summary): Worksheet {
-  const ws = new Worksheet(SHEET_EXPENSES);
-  ws.string(0, 0, "Auslagen", F.title);
-  ws.string(1, 0, "Wer hat was für wen bezahlt – offene Auslagen ergeben den Saldo unten.", F.subtitle);
+function expensesSheet(x: Ctx, p: Project, s: Summary, names: Names): Worksheet {
+  const { T } = x;
+  const ws = new Worksheet(T.sheet.expenses);
+  ws.string(0, 0, T.expensesTitle, F.title);
+  ws.string(1, 0, T.expensesNote, F.subtitle);
   const hdr = 3;
-  ws.headers(hdr, 0, ["Datum", "Wofür", "Bezahlt von", "Betrag", "Aufteilung", "Status", ...p.persons.map((x) => `Anteil ${x.name}`)], F.header);
+  ws.headers(hdr, 0, [...T.expensesHeaders, ...p.persons.map((y) => T.shareOf(y.name))], F.header);
   const list = [...p.expenses].sort((a, b) => cmpStr(b.date, a.date));
   let r = hdr + 1;
   for (const e of list) {
-    ws.date(r, 0, e.date, F.date);
+    ws.date(r, 0, e.date, x.date);
     ws.string(r, 1, e.description);
-    ws.string(r, 2, ownerName(p, e.paidBy));
+    ws.string(r, 2, names.of(p, e.paidBy));
     ws.number(r, 3, e.amount, F.money);
-    ws.string(r, 4, e.split === "income" ? "nach Einkommen" : e.split === "equal" ? "zu gleichen Teilen" : "individuell");
-    if (e.settledOn) ws.string(r, 5, `ausgeglichen am ${dmy(e.settledOn)}`, F.muted);
-    else ws.string(r, 5, "offen");
+    ws.string(r, 4, e.split === "income" ? T.split.income : e.split === "equal" ? T.split.equal : T.split.custom);
+    if (e.settledOn) ws.string(r, 5, T.settledOn(x.dmy(e.settledOn)), F.muted);
+    else ws.string(r, 5, T.status.open);
     weights(p, e).forEach(([, w], i) => ws.number(r, 6 + i, round2(w * e.amount), F.money));
     r++;
   }
   r += 2;
-  ws.string(r, 0, "Offener Saldo", F.h2);
+  ws.string(r, 0, T.openBalance, F.h2);
   r++;
-  ws.headers(r, 0, ["Person", "Bezahlt", "Anteil", "Saldo"], F.header);
+  ws.headers(r, 0, T.balanceHeaders, F.header);
   r++;
   for (const b of s.ledger.balances) {
     ws.string(r, 0, b.name);
@@ -796,7 +793,7 @@ function expensesSheet(p: Project, s: Summary): Worksheet {
     r++;
   }
   r++;
-  if (!s.ledger.transfers.length) ws.string(r, 0, "Alles ausgeglichen.", F.muted);
+  if (!s.ledger.transfers.length) ws.string(r, 0, T.allSettled, F.muted);
   for (const t of s.ledger.transfers) {
     ws.string(r, 0, `${t.fromName} → ${t.toName}`);
     ws.number(r, 1, t.amount, F.moneyB);
@@ -810,24 +807,39 @@ function expensesSheet(p: Project, s: Summary): Worksheet {
 }
 
 /** All worksheets of the export, in order. */
-export function buildSheets(project: Project, today: IsoDate): Worksheet[] {
-  const p = withDebits(project);
-  const s = compute(p, today);
-  const names = new Names(p);
-  const [costsWs, costsT] = entriesSheet(SHEET_COSTS, p, s, p.costs, names);
-  const [incomesWs, incomesT] = entriesSheet(SHEET_INCOMES, p, s, p.incomes, names);
-  const [debtsWs, debtsT] = debtsSheet(p, s, names, today);
-  const [savingsWs, savingsT] = savingsSheet(p, s, names, today);
+export function buildSheets(project: Project, today: IsoDate, lang: Lang = getLang()): Worksheet[] {
+  // Warnings and notes of the computation follow the device language: compute in `lang`.
+  const prev = getLang();
+  setLang(lang);
+  let p: Project, s: Summary;
+  try {
+    p = withDebits(project);
+    s = compute(p, today);
+  } finally {
+    setLang(prev);
+  }
+  const T = texts(lang);
+  const x: Ctx = {
+    T,
+    date: { numFmt: T.dateFormat },
+    dmy: dmyWith(lang === "en" ? "/" : "."),
+    kinds: new Map(s.debts.map((ds, i) => [ds, p.debts[i].kind])),
+  };
+  const names = new Names(p, T);
+  const [costsWs, costsT] = entriesSheet(x, T.sheet.costs, p, s, p.costs, names);
+  const [incomesWs, incomesT] = entriesSheet(x, T.sheet.incomes, p, s, p.incomes, names);
+  const [debtsWs, debtsT] = debtsSheet(x, p, s, names, today);
+  const [savingsWs, savingsT] = savingsSheet(x, p, s, names, today);
   const refs = { costs: costsT, incomes: incomesT, debts: debtsT, savings: savingsT };
-  const out = [overviewSheet(p, s, refs, today)];
+  const out = [overviewSheet(x, p, s, refs, today)];
   const joint = names.owners[names.owners.length - 1];
-  out.push(ownerSheet(p, s, ...joint));
-  for (const o of names.owners.slice(0, -1)) out.push(ownerSheet(p, s, ...o));
+  out.push(ownerSheet(x, p, s, ...joint));
+  for (const o of names.owners.slice(0, -1)) out.push(ownerSheet(x, p, s, ...o));
   out.push(costsWs, incomesWs, debtsWs, savingsWs);
-  if (p.expenses.length) out.push(expensesSheet(p, s));
-  out.push(planSheet(s, names));
+  if (p.expenses.length) out.push(expensesSheet(x, p, s, names));
+  out.push(planSheet(x, s, names));
   return out;
 }
 
-/** The plan as Excel file (.xlsx bytes). */
-export const exportXlsx = (p: Project, today: IsoDate): Uint8Array => workbookBytes(buildSheets(p, today));
+/** The plan as Excel file (.xlsx bytes), texts in `lang` (default: the device language). */
+export const exportXlsx = (p: Project, today: IsoDate, lang: Lang = getLang()): Uint8Array => workbookBytes(buildSheets(p, today, lang));

@@ -2,6 +2,7 @@
 // server once, checked there and stored encrypted; it is never shown again.
 import { useEffect, useState } from "react";
 import { BANK_GUIDE, bankKey, deleteBankKey, saveBankKey, type BankKeyInfo } from "../bank";
+import { t } from "../i18n";
 import { confirmDialog } from "../platform";
 import { fmtDate } from "../util";
 
@@ -45,7 +46,7 @@ export function BankKeySettings() {
     }
   };
   const remove = async () => {
-    if (!(await confirmDialog("Eigenen Enable-Banking-Schlüssel entfernen?\n\nDeine Bankverbindungen rufen danach nichts mehr ab, bis du wieder einen Schlüssel hinterlegst.")))
+    if (!(await confirmDialog(t("w.accounts.bankKey.confirmRemove"))))
       return;
     await deleteBankKey().catch((e) => setError(String(e)));
     await load();
@@ -58,33 +59,32 @@ export function BankKeySettings() {
 
   return (
     <section className="settings-section bank-key">
-      <h4>Bankzugang (Enable Banking)</h4>
+      <h4>{t("w.accounts.bankKey.title")}</h4>
       <div className="card">
         <p className="small muted">
-          Für den automatischen Abruf von Kontostand und Buchungen (z. B. PayPal, Revolut, Volkswagen Bank, N26) nutzt finanzbear deine eigene,
-          kostenlose Enable-Banking-Anwendung – sie darf nur deine eigenen Konten abrufen.{" "}
+          {t("w.accounts.bankKey.intro")}{" "}
           <a href={BANK_GUIDE} target="_blank" rel="noreferrer">
-            Anleitung (ca. 10 Min.)
+            {t("w.accounts.bankKey.guide")}
           </a>
         </p>
         <p className="small">
-          Redirect-URL für deine Anwendung: <code>{info.redirectUrl}</code>{" "}
+          {t("w.accounts.bankKey.redirect")} <code>{info.redirectUrl}</code>{" "}
           <button type="button" className="link small" onClick={copy}>
-            {copied ? "kopiert" : "kopieren"}
+            {copied ? t("w.accounts.bankKey.copied") : t("w.accounts.bankKey.copy")}
           </button>
         </p>
         {info.configured && !editing && (
           <>
             <p className="small">
-              {info.readable ? "✓ Hinterlegt" : "⚠ Hinterlegt, aber nicht mehr lesbar – bitte neu eingeben"} · App-ID <code>{info.appId}</code>
-              {info.updatedAt && ` · seit ${fmtDate(new Date(info.updatedAt * 1000).toISOString().slice(0, 10))}`}
+              {info.readable ? t("w.accounts.bankKey.stored") : t("w.accounts.bankKey.unreadable")} · {t("w.accounts.bankKey.appId")} <code>{info.appId}</code>
+              {info.updatedAt && ` · ${t("w.accounts.bankKey.since", { date: fmtDate(new Date(info.updatedAt * 1000).toISOString().slice(0, 10)) })}`}
             </p>
             <div className="row-buttons">
               <button type="button" onClick={() => setEditing(true)}>
-                Ersetzen
+                {t("w.accounts.bankKey.replace")}
               </button>
               <button type="button" className="link danger-link" onClick={remove}>
-                Entfernen
+                {t("w.accounts.bankKey.remove")}
               </button>
             </div>
           </>
@@ -92,15 +92,15 @@ export function BankKeySettings() {
         {editing && (
           <>
             <label className="field">
-              <span>App-ID (Application ID)</span>
+              <span>{t("w.accounts.bankKey.appIdLabel")}</span>
               <input value={appId} autoComplete="off" spellCheck={false} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" onChange={(e) => setAppId(e.target.value)} />
             </label>
             <label className="field">
-              <span>Privater Schlüssel (.pem)</span>
+              <span>{t("w.accounts.bankKey.keyFile")}</span>
               <input type="file" accept=".pem,.key,.txt" onChange={(e) => readFile(e.target.files?.[0])} />
             </label>
             <label className="field">
-              <span>… oder hier einfügen</span>
+              <span>{t("w.accounts.bankKey.keyPaste")}</span>
               <textarea
                 rows={4}
                 value={key}
@@ -110,14 +110,14 @@ export function BankKeySettings() {
                 onChange={(e) => setKey(e.target.value)}
               />
             </label>
-            <p className="small muted">Der Schlüssel wird einmal geprüft und verschlüsselt auf dem Server gespeichert. Angezeigt wird er nie wieder.</p>
+            <p className="small muted">{t("w.accounts.bankKey.storedNote")}</p>
             <div className="row-buttons">
               <button type="button" className="primary" disabled={busy || !appId.trim() || !key.includes("PRIVATE KEY")} onClick={save}>
-                {busy ? "Prüfe …" : "Prüfen & speichern"}
+                {busy ? t("w.accounts.bankKey.checking") : t("w.accounts.bankKey.save")}
               </button>
               {info.configured && (
                 <button type="button" className="link" onClick={() => setEditing(false)}>
-                  Abbrechen
+                  {t("w.accounts.cancel")}
                 </button>
               )}
             </div>

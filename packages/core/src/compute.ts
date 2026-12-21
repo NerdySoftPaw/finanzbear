@@ -190,7 +190,7 @@ export function compute(input: Project, today: IsoDate): Summary {
 
   const totalIncome = sumSorted(income);
   const totalCosts = sumSorted(costs);
-  const owners: [string, string][] = [...p.persons.map((x) => [x.id, x.name] as [string, string]), [JOINT, JOINT_NAME]];
+  const owners: [string, string][] = [...p.persons.map((x) => [x.id, x.name] as [string, string]), [JOINT, getLang() === "de" ? JOINT_NAME : msg(getLang(), "joint")]];
   const debtByOwner: Amount[] = owners.map(([id, name]) => ({ label: name, amount: round2(get(debtLeft, id)) }));
   const savingsByOwner: Amount[] = owners.map(([id, name]) => ({ label: name, amount: round2(get(saved, id)) }));
 

@@ -1,4 +1,5 @@
 // Spotlight tour: highlights real UI elements (`[data-tour="…"]`) one after another.
+import { t } from "../i18n";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Mascot, type Pose } from "../components/Mascot";
@@ -98,14 +99,14 @@ export function Tour({
 
   // Tooltip below/above the spotlight; bottom sheet on phones when there's no room.
   useLayoutEffect(() => {
-    const t = tipRef.current;
-    if (!t) return;
+    const tipEl = tipRef.current;
+    if (!tipEl) return;
     const vw = window.innerWidth;
     // iOS app: the native tab bar covers the bottom of the web view.
     const vh = window.innerHeight;
     const mobile = vw < 640;
-    const h = t.offsetHeight;
-    const w = t.offsetWidth;
+    const h = tipEl.offsetHeight;
+    const w = tipEl.offsetWidth;
     if (!rect) {
       setTip({ top: Math.max(16, (vh - h) / 2), left: Math.max(16, (vw - w) / 2), mobile: false });
       return;
@@ -147,7 +148,7 @@ export function Tour({
           <span className="tour-count">
             {i + 1} / {steps.length}
           </span>
-          <button className="icon tour-close" aria-label="Tour beenden" onClick={() => onDone(false)}>
+          <button className="icon tour-close" aria-label={t("w.shell.tour.close")} onClick={() => onDone(false)}>
             ✕
           </button>
         </div>
@@ -164,9 +165,9 @@ export function Tour({
           ))}
         </div>
         <div className="tour-actions">
-          {i > 0 ? <button onClick={back}>Zurück</button> : <button onClick={() => onDone(false)}>Überspringen</button>}
+          {i > 0 ? <button onClick={back}>{t("w.shell.wizard.back")}</button> : <button onClick={() => onDone(false)}>{t("w.shell.tour.skip")}</button>}
           <button className="primary" autoFocus onClick={next}>
-            {last ? "Fertig" : "Weiter"}
+            {last ? t("w.shell.tour.done") : t("w.shell.wizard.next")}
           </button>
         </div>
       </div>

@@ -1,4 +1,5 @@
 // "Konto": delete the own account. (Sign-in methods: SignIn.tsx.)
+import { t } from "../i18n";
 import { useState } from "react";
 import { confirmDialog } from "../platform";
 import { api } from "../sync/http";
@@ -9,7 +10,7 @@ export function DeleteAccount() {
   const [error, setError] = useState<string | null>(null);
   const run = async () => {
     const ok = await confirmDialog(
-      "Konto endgültig löschen?\n\nPläne, in denen nur du bist, werden gelöscht. Geteilte Pläne bleiben für die anderen Mitglieder erhalten – wer übrig ist, wird Besitzer. Das lässt sich nicht rückgängig machen.",
+      t("w.shell.account.deleteConfirm"),
     );
     if (!ok) return;
     setBusy(true);
@@ -26,10 +27,10 @@ export function DeleteAccount() {
   };
   return (
     <section className="settings-section">
-      <h4>Konto</h4>
+      <h4>{t("w.shell.account.title")}</h4>
       <div className="list-card">
         <button className="list-row" disabled={busy} onClick={run}>
-          <span className="grow row-title danger-link">{busy ? "Lösche …" : "Konto löschen …"}</span>
+          <span className="grow row-title danger-link">{busy ? t("w.shell.account.deleting") : t("w.shell.account.delete")}</span>
         </button>
       </div>
       {error && <p className="error small">{error}</p>}

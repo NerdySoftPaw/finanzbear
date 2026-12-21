@@ -1,5 +1,6 @@
 // Pages of the app and how they are grouped: five areas on phones (Start, Konten,
 // Fixkosten, Planen, Mehr), a sidebar with the same groups on the desktop.
+import { t } from "./i18n";
 
 export type Page =
   | "overview"
@@ -40,19 +41,32 @@ const ICONS = {
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
 };
 
+/** label/short are getters: they follow the current language. */
+const page = (id: Page, icon: string, parent?: PageInfo["parent"]): PageInfo => ({
+  id,
+  get label() {
+    return t(`w.shell.page.${id}`);
+  },
+  get short() {
+    return t(`w.shell.page.${id}.short`);
+  },
+  icon,
+  ...(parent ? { parent } : {}),
+});
+
 export const PAGES: PageInfo[] = [
-  { id: "overview", label: "Start", short: "Start", icon: ICONS.home },
-  { id: "accounts", label: "Konten", short: "Konten", icon: ICONS.wallet },
-  { id: "fixed", label: "Fixkosten", short: "Fixkosten", icon: ICONS.list },
-  { id: "plan", label: "Planen", short: "Planen", icon: ICONS.plan },
-  { id: "forecast", label: "Vorhersage", short: "Vorhersage", icon: ICONS.forecast, parent: "plan" },
-  { id: "debts", label: "Kredite & Raten", short: "Kredite", icon: ICONS.debt, parent: "plan" },
-  { id: "savings", label: "Sparen", short: "Sparen", icon: ICONS.savings, parent: "plan" },
-  { id: "analysis", label: "Auswertung", short: "Auswertung", icon: ICONS.analysis, parent: "plan" },
-  { id: "more", label: "Mehr", short: "Mehr", icon: ICONS.more },
-  { id: "expenses", label: "Auslagen", short: "Auslagen", icon: ICONS.expenses, parent: "more" },
-  { id: "fuel", label: "Tanken", short: "Tanken", icon: ICONS.fuel, parent: "more" },
-  { id: "settings", label: "Einstellungen", short: "Einstellungen", icon: ICONS.settings, parent: "more" },
+  page("overview", ICONS.home),
+  page("accounts", ICONS.wallet),
+  page("fixed", ICONS.list),
+  page("plan", ICONS.plan),
+  page("forecast", ICONS.forecast, "plan"),
+  page("debts", ICONS.debt, "plan"),
+  page("savings", ICONS.savings, "plan"),
+  page("analysis", ICONS.analysis, "plan"),
+  page("more", ICONS.more),
+  page("expenses", ICONS.expenses, "more"),
+  page("fuel", ICONS.fuel, "more"),
+  page("settings", ICONS.settings, "more"),
 ];
 
 export const pageInfo = (id: Page): PageInfo => PAGES.find((p) => p.id === id) ?? PAGES[0];

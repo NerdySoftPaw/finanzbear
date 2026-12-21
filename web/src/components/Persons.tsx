@@ -1,17 +1,18 @@
 import { confirmDialog } from "../platform";
 import { useState } from "react";
 import { JOINT, JOINT_NAME, type Project } from "../types";
-import { newId } from "../util";
+import { newId, jointLabel } from "../util";
+import { t } from "../i18n";
 
 export function Persons({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
   const [newName, setNewName] = useState("");
 
   const nameError = (name: string, selfId?: string) => {
     const n = name.trim();
-    if (!n) return "Name fehlt";
-    if (n.toLowerCase() === JOINT_NAME.toLowerCase()) return `„${JOINT_NAME}“ ist reserviert`;
+    if (!n) return t("w.entries.persons.nameMissing");
+    if ([JOINT_NAME, jointLabel()].some((j) => n.toLowerCase() === j.toLowerCase())) return t("w.entries.persons.reserved", { name: jointLabel() });
     if (project.persons.some((p) => p.id !== selfId && p.name.trim().toLowerCase() === n.toLowerCase()))
-      return "Name gibt es schon";
+      return t("w.entries.persons.duplicate");
     return null;
   };
 
@@ -23,7 +24,7 @@ export function Persons({ project, onChange }: { project: Project; onChange: (p:
   const remove = async (id: string, name: string) => {
     const n = count(id);
     const ok = await confirmDialog(
-      n > 0 ? `${name} entfernen? ${n} Einträge werden „${JOINT_NAME}“ zugeordnet.` : `${name} entfernen?`,
+      n > 0 ? t("w.entries.persons.removeWithEntries", { name, count: n, joint: jointLabel() }) : t("w.entries.persons.remove", { name }),
     );
     if (!ok) return;
     const reassign = <T extends { owner: string }>(xs: T[]) => xs.map((x) => (x.owner === id ? { ...x, owner: JOINT } : x));
@@ -43,13 +44,13 @@ export function Persons({ project, onChange }: { project: Project; onChange: (p:
   return (
     <div className="panel narrow" data-tour="persons">
       <p className="muted">
-        Personen im Haushalt. „{JOINT_NAME}“ gibt es immer – dafür zahlen alle anteilig nach Einkommen.
+        {t("w.entries.persons.intro", { joint: jointLabel() })}
       </p>
       <table className="grid">
         <thead>
           <tr>
-            <th>Name</th>
-            <th className="r">Einträge</th>
+            <th>{t("w.entries.persons.name")}</th>
+            <th className="r">{t("w.entries.persons.entries")}</th>
             <th />
           </tr>
         </thead>
@@ -71,7 +72,7 @@ export function Persons({ project, onChange }: { project: Project; onChange: (p:
                 </td>
                 <td className="r">{count(p.id)}</td>
                 <td>
-                  <button className="icon danger" title="Entfernen" onClick={() => remove(p.id, p.name)}>
+                  <button className="icon danger" title={t("w.entries.persons.removeTitle")} onClick={() => remove(p.id, p.name)}>
                     ✕
                   </button>
                 </td>
@@ -89,9 +90,9 @@ export function Persons({ project, onChange }: { project: Project; onChange: (p:
           setNewName("");
         }}
       >
-        <input value={newName} placeholder="Neue Person" onChange={(e) => setNewName(e.target.value)} />
+        <input value={newName} placeholder={t("w.entries.persons.newPerson")} onChange={(e) => setNewName(e.target.value)} />
         <button className="primary" type="submit" disabled={!!nameError(newName)}>
-          Hinzufügen
+          {t("w.entries.dialog.add")}
         </button>
       </form>
     </div>

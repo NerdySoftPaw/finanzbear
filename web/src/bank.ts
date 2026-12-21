@@ -2,6 +2,7 @@
 // Every user brings their own Enable Banking application (BYOK, settings → Bankzugang).
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./sync/http";
+import { t } from "./i18n";
 import { formatLocale } from "./util";
 
 export interface BankLink {
@@ -22,17 +23,11 @@ export interface Aspsp {
   logo: string | null;
 }
 
-export const COUNTRIES = [
-  { code: "DE", label: "Deutschland" },
-  { code: "LT", label: "Litauen (z. B. Revolut)" },
-  { code: "AT", label: "Österreich" },
-  { code: "NL", label: "Niederlande" },
-  { code: "FR", label: "Frankreich" },
-  { code: "ES", label: "Spanien" },
-  { code: "IE", label: "Irland" },
-  { code: "BE", label: "Belgien" },
-  { code: "LU", label: "Luxemburg" },
-];
+/** Countries for the bank search; label() in the current language. */
+export const COUNTRIES = ["DE", "LT", "AT", "NL", "FR", "ES", "IE", "BE", "LU"].map((code) => ({
+  code,
+  label: () => t(`w.accounts.country.${code}`),
+}));
 
 export interface BankConfig {
   /** This user stored their own key and can connect banks. */
@@ -150,11 +145,11 @@ export function useBankLinks(planId: string) {
 
 /** "vor 5 Min." / "vor 3 Std." / date. */
 export function ago(seconds: number | null): string {
-  if (!seconds) return "noch nie";
+  if (!seconds) return t("w.accounts.ago.never");
   const d = Date.now() / 1000 - seconds;
-  if (d < 90) return "gerade eben";
-  if (d < 3600) return `vor ${Math.round(d / 60)} Min.`;
-  if (d < 86400) return `vor ${Math.round(d / 3600)} Std.`;
+  if (d < 90) return t("w.accounts.ago.now");
+  if (d < 3600) return t("w.accounts.ago.minutes", { n: Math.round(d / 60) });
+  if (d < 86400) return t("w.accounts.ago.hours", { n: Math.round(d / 3600) });
   return new Date(seconds * 1000).toLocaleDateString(formatLocale());
 }
 

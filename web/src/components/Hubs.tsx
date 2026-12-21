@@ -5,6 +5,7 @@ import { FintsServer } from "./FintsServer";
 import { useEffect, useState, type ReactNode } from "react";
 import { morePages, pageInfo, type Page } from "../nav";
 import { api } from "../sync/http";
+import { browserLang, effectiveLang, langPref, setLangPref, t, type LangPref } from "../i18n";
 import type { Member, PlanInfo, User } from "../sync/types";
 import type { Debt, Project, Summary } from "../types";
 import { money } from "../util";
@@ -51,29 +52,33 @@ export function PlanHub({
     <div className="panel hub">
       <div className="planspiel-card">
         <div>
-          <strong className="plan-text">Planspiel</strong>
-          <p className="muted small">Was wäre, wenn … Umschuldung, Sondertilgung oder neue Kosten ausprobieren, ohne echte Daten zu ändern.</p>
+          <strong className="plan-text">{t("w.shell.hub.planspiel")}</strong>
+          <p className="muted small">{t("w.shell.hub.planspielIntro")}</p>
         </div>
         {scenarioMenu}
       </div>
-      {tile("forecast", s ? `${money(s.balance)} / Monat` : "…", "Rest diesen Monat · Vorhersage für 12 bis 60 Monate")}
+      {tile("forecast", s ? t("w.shell.hub.perMonth", { amount: money(s.balance) }) : "…", t("w.shell.hub.forecastSub"))}
       {tile(
         "debts",
-        project.debts.length ? `${money(debt)} offen` : "Keine Kredite",
-        project.debts.length ? `${project.debts.length} laufend · ${money(s?.totalDebt ?? 0)} / Monat` : "Kredite, Ratenkäufe, später bezahlen",
+        project.debts.length ? t("w.shell.hub.debtOpen", { amount: money(debt) }) : t("w.shell.hub.noDebts"),
+        project.debts.length
+          ? t("w.shell.hub.debtsRunning", { count: project.debts.length, amount: money(s?.totalDebt ?? 0) })
+          : t("w.shell.hub.debtsEmpty"),
       )}
       {tile(
         "savings",
-        project.savings.length ? money(saved) : "Noch kein Sparziel",
-        project.savings.length ? `${project.savings.length} Sparkonten · ${money(s?.totalSavings ?? 0)} / Monat` : "Notgroschen, Urlaub, Rücklage für Jahreskosten",
+        project.savings.length ? money(saved) : t("w.shell.hub.noGoal"),
+        project.savings.length
+          ? t("w.shell.hub.savingsRunning", { count: project.savings.length, amount: money(s?.totalSavings ?? 0) })
+          : t("w.shell.hub.savingsEmpty"),
       )}
-      {tile("analysis", null, "Kategorien, Budgets, Vermögen, Abos, Monatsvergleich, Verlauf, Monatsplan")}
+      {tile("analysis", null, t("w.shell.hub.analysisSub"))}
       <button className="hub-tile" onClick={() => setAffording(true)}>
         <span className="hub-tile-head">
-          <strong>Kann ich mir das leisten?</strong>
+          <strong>{t("w.shell.hub.afford")}</strong>
           <span className="chev">›</span>
         </span>
-        <span className="muted small">Kauf oder Ratenkauf eingeben – Taler rechnet gegen Plan und Kontostand</span>
+        <span className="muted small">{t("w.shell.hub.affordSub")}</span>
       </button>
       {affording && (
         <Afford
@@ -100,18 +105,7 @@ export function MoreHub({
   onOpen: (p: Page) => void;
   onExport: () => void;
 }) {
-  const SUB: Partial<Record<Page, string>> = {
-    overview: "Frei verfügbar, Zu tun, Konten",
-    accounts: "Kontostände und Buchungen",
-    fixed: "Kosten und Einkommen",
-    forecast: "Rest, Kontostand und Schulden vorausrechnen",
-    debts: "Kredite, Ratenkäufe, Umschuldung",
-    savings: "Sparziele, Notgroschen, Rücklage",
-    analysis: "Kategorien, Budgets, Vermögen, Verlauf",
-    expenses: "Wer hat für wen bezahlt",
-    fuel: "Tankkarten, Karte, Preise",
-    settings: "Ich bin, Personen, Push, Verbindungen, Leiste",
-  };
+  const SUB = new Set<Page>(["overview", "accounts", "fixed", "forecast", "debts", "savings", "analysis", "expenses", "fuel", "settings"]);
   return (
     <div className="panel hub">
       <div className="list-card">
@@ -120,7 +114,7 @@ export function MoreHub({
             <NavIcon d={pageInfo(id).icon} className="tab-icon accent-text" />
             <span className="grow">
               <span className="row-title">{pageInfo(id).label}</span>
-              <span className="muted small">{SUB[id]}</span>
+              <span className="muted small">{SUB.has(id) ? t(`w.shell.more.${id}`) : null}</span>
             </span>
             {counts[id] ? <span className="count-badge">{counts[id]}</span> : null}
             <span className="chev">›</span>
@@ -129,8 +123,8 @@ export function MoreHub({
         <button className="list-row" onClick={onExport}>
           <NavIcon d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6" className="tab-icon accent-text" />
           <span className="grow">
-            <span className="row-title">Excel-Export</span>
-            <span className="muted small">Plan als .xlsx mit Formeln</span>
+            <span className="row-title">{t("w.shell.more.export")}</span>
+            <span className="muted small">{t("w.shell.more.exportSub")}</span>
           </span>
           <span className="chev">›</span>
         </button>
@@ -152,10 +146,10 @@ function WhoAmI({ plan, me, project, onChange }: { plan: PlanInfo; me: User; pro
     onChange(v);
     await api(`/api/plans/${plan.id}/me`, { method: "PATCH", body: { personId: v } }).catch(() => undefined);
   };
-  const options = [...project.persons.map((p) => ({ id: p.id as string | null, label: p.name })), { id: null, label: "keiner" }];
+  const options = [...project.persons.map((p) => ({ id: p.id as string | null, label: p.name })), { id: null, label: t("w.shell.settings.nobody") }];
   return (
     <section className="settings-section">
-      <h4>Ich bin</h4>
+      <h4>{t("w.shell.settings.whoAmI")}</h4>
       <div className="person-switch" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
         {options.map((o) => (
           <button key={o.id ?? "none"} className={personId === o.id ? "active" : ""} disabled={personId === undefined} onClick={() => pick(o.id)}>
@@ -163,7 +157,27 @@ function WhoAmI({ plan, me, project, onChange }: { plan: PlanInfo; me: User; pro
           </button>
         ))}
       </div>
-      <p className="muted small">Bestimmt deine Startansicht, „ich“ in Listen und welche Erinnerungen du bekommst – für deinen Login auf allen Geräten.</p>
+      <p className="muted small">{t("w.shell.settings.whoAmIHint")}</p>
+    </section>
+  );
+}
+
+/** Language of this browser; the server gets it for reminders and push. Reloads so every text follows. */
+function LanguageSetting() {
+  const change = async (v: LangPref) => {
+    setLangPref(v);
+    await api("/api/me", { method: "PATCH", body: { lang: effectiveLang() } }).catch(() => undefined);
+    location.reload();
+  };
+  return (
+    <section className="settings-section">
+      <h4>{t("settings.language")}</h4>
+      <select value={langPref()} onChange={(e) => void change(e.target.value as LangPref)} aria-label={t("settings.language")}>
+        <option value="auto">{t("settings.language.auto", { lang: t(`settings.language.${browserLang()}`) })}</option>
+        <option value="de">{t("settings.language.de")}</option>
+        <option value="en">{t("settings.language.en")}</option>
+      </select>
+      <p className="muted small">{t("w.shell.settings.languageHint")}</p>
     </section>
   );
 }
@@ -201,7 +215,7 @@ export function Settings({
     <div className="panel narrow settings">
       {!planning && <WhoAmI plan={plan} me={me} project={project} onChange={onMyPerson} />}
       <section className="settings-section" data-tour="persons">
-        <h4>Personen im Haushalt</h4>
+        <h4>{t("w.shell.settings.persons")}</h4>
         <Persons project={project} onChange={onChange} />
       </section>
       {!planning && (
@@ -215,22 +229,23 @@ export function Settings({
         </>
       )}
       <section className="settings-section">
-        <h4>Untere Leiste (Handy, dieses Gerät)</h4>
+        <h4>{t("w.shell.settings.bar")}</h4>
         <PinEditor pinned={pinned} onChange={onPinnedChange} />
       </section>
+      <LanguageSetting />
       <section className="settings-section">
-        <h4>Export &amp; Hilfe</h4>
+        <h4>{t("w.shell.settings.exportHelp")}</h4>
         <div className="list-card">
           <button className="list-row" onClick={onExport}>
-            <span className="grow row-title">Excel-Export</span>
+            <span className="grow row-title">{t("w.shell.more.export")}</span>
             <span className="chev">›</span>
           </button>
           <button className="list-row" onClick={onTour}>
-            <span className="grow row-title">Rundgang starten</span>
+            <span className="grow row-title">{t("w.shell.settings.tour")}</span>
             <span className="chev">›</span>
           </button>
           <button className="list-row" onClick={onVideo}>
-            <span className="grow row-title">Erklärvideo</span>
+            <span className="grow row-title">{t("w.shell.settings.video")}</span>
             <span className="chev">›</span>
           </button>
         </div>

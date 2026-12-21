@@ -4,6 +4,7 @@ import type { Project, Summary } from "../types";
 import { JOINT } from "../types";
 import { fmtDate, money, todayIso } from "../util";
 import { reservePlan } from "../planning";
+import { t } from "../i18n";
 import { newSavings } from "./SavingsList";
 
 /** Rare large payments (quarterly … yearly): what to put aside per month, whether the
@@ -18,7 +19,8 @@ export function ReserveCard({ project, summary, onChange }: { project: Project; 
     onChange({
       savings: [
         ...project.savings,
-        { ...newSavings(project, JOINT), name: "Rücklage Jahreszahlungen", rate: suggestedRate, note: "Für seltene Zahlungen (Versicherungen, Beiträge …)" },
+        // The name stays German: reservePlan finds the reserve account by /rücklage/i.
+        { ...newSavings(project, JOINT), name: t("w.planning.reserve.name"), rate: suggestedRate, note: t("w.planning.reserve.note") },
       ],
     });
 
@@ -26,26 +28,26 @@ export function ReserveCard({ project, summary, onChange }: { project: Project; 
     <div className="card reserve-card" data-tour="reserve">
       {items.length > 0 && (
         <>
-          <h3>Rücklage für seltene Zahlungen</h3>
+          <h3>{t("w.planning.reserve.title")}</h3>
           <p>
-            Monatlich zurücklegen: <strong className="mono">{money(monthly)}</strong>
-            <span className="muted small"> für {items.length} Zahlungen im Quartal, Halbjahr oder Jahr</span>
+            {t("w.planning.reserve.monthly")} <strong className="mono">{money(monthly)}</strong>
+            <span className="muted small"> {t("w.planning.reserve.forItems", { count: items.length })}</span>
           </p>
           {reserveBalance !== null ? (
             <p className={`small ${reserveBalance + 0.5 < needed ? "error" : "pos-text"}`}>
-              Auf „{reserve!.name}“: {money(reserveBalance)} · nötig wären jetzt ca. {money(needed)}
-              {reserveBalance + 0.5 < needed ? ` – es fehlen ${money(needed - reserveBalance)}` : " ✓"}
+              {t("w.planning.reserve.onAccount", { name: reserve!.name, amount: money(reserveBalance), needed: money(needed) })}
+              {reserveBalance + 0.5 < needed ? ` – ${t("w.planning.reserve.missing", { amount: money(needed - reserveBalance) })}` : " ✓"}
             </p>
           ) : (
             <p className="small">
-              Nötig wären jetzt ca. {money(needed)}.{" "}
+              {t("w.planning.reserve.needed", { amount: money(needed) })}{" "}
               <button className="link small" onClick={create}>
-                Rücklage als Sparkonto einrichten ({money(suggestedRate)}/Monat)
+                {t("w.planning.reserve.create", { amount: money(suggestedRate) })}
               </button>
             </p>
           )}
           <details className="small">
-            <summary>Die Zahlungen</summary>
+            <summary>{t("w.planning.reserve.payments")}</summary>
             {items.map((i) => (
               <div key={i.id} className="settled-row">
                 <span>{fmtDate(i.next)}</span>
@@ -58,11 +60,13 @@ export function ReserveCard({ project, summary, onChange }: { project: Project; 
       )}
       {slower.length > 0 && (
         <>
-          <h4 className="form-h">Sparziele im echten Tempo</h4>
+          <h4 className="form-h">{t("w.planning.reserve.pace")}</h4>
           {slower.map((p) => (
             <p key={p.id} className="small">
-              <strong>{p.name}</strong>: in den letzten 3 Monaten {money(p.perMonth)}/Monat (geplant {money(p.planned)}) →{" "}
-              {p.reachedOnPace ? `Ziel ${fmtDate(p.reachedOnPace).slice(3)}` : "Ziel so nicht erreichbar"} statt {fmtDate(p.reachedOnPlan!).slice(3)}
+              <strong>{p.name}</strong>: {t("w.planning.reserve.paceLine", { amount: money(p.perMonth), planned: money(p.planned) })} →{" "}
+              {p.reachedOnPace
+                ? t("w.planning.reserve.goalOn", { date: fmtDate(p.reachedOnPace).slice(3), plan: fmtDate(p.reachedOnPlan!).slice(3) })
+                : t("w.planning.reserve.goalUnreachable", { plan: fmtDate(p.reachedOnPlan!).slice(3) })}
             </p>
           ))}
         </>

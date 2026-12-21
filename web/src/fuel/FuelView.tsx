@@ -5,7 +5,8 @@ import { Sheet } from "../components/SavingsList";
 import { confirmDialog } from "../platform";
 import type { CardStatus, FuelCard, FuelType, FuelUp, Project, Summary, Vehicle } from "../types";
 import { fmtDate, JOINT_OR, money, newId, ownerOptions } from "./util";
-import { currentMonth, formatLocale } from "../util";
+import { currentMonth, formatLocale, months, monthsLong } from "../util";
+import { t } from "../i18n";
 import { locate, monthOf, splitStation, stationKey } from "./api";
 import { FuelMap, vehicleColor } from "./FuelMap";
 import { Prices } from "./Prices";
@@ -14,14 +15,17 @@ import { toStation } from "./api";
 import { usePaperless } from "../paperless";
 import { FuelUpDialog, newFuelUp } from "./FuelUpDialog";
 
-const FUELS: { value: FuelType; label: string }[] = [
+const FUELS = (): { value: FuelType; label: string }[] => [
   { value: "e10", label: "Super E10" },
   { value: "e5", label: "Super E5" },
   { value: "diesel", label: "Diesel" },
-  { value: "other", label: "Sonstiges" },
+  { value: "other", label: t("w.fuel.type.other") },
 ];
-const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-const monthName = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+/** Long month name of "YYYY-MM" (current language). */
+const monthOnly = (ym: string) => monthsLong()[Number(ym.slice(5, 7)) - 1];
+/** Short month name of "YYYY-MM" (current language). */
+const monthShort = (ym: string) => months()[Number(ym.slice(5, 7)) - 1];
+const monthName = (ym: string) => `${monthOnly(ym)} ${ym.slice(0, 4)}`;
 
 /** Limit bar and next debit of a fuel card (also used on the overview). */
 export function CardTile({ status, onClick, actions }: { status: CardStatus; onClick?: () => void; actions?: ReactNode }) {
@@ -43,7 +47,7 @@ export function CardTile({ status, onClick, actions }: { status: CardStatus; onC
       </div>
       <div className="fuel-amount">
         <strong className="mono">{money(c.spent)}</strong>
-        {status.limit > 0 && <span className="muted"> von {money(status.limit)}</span>}
+        {status.limit > 0 && <span className="muted"> {t("w.fuel.card.of", { amount: money(status.limit) })}</span>}
       </div>
       {status.ratio !== null && (
         <div className="bar" role="progressbar" aria-valuenow={Math.round(status.ratio * 100)} aria-valuemin={0} aria-valuemax={100}>
@@ -52,15 +56,16 @@ export function CardTile({ status, onClick, actions }: { status: CardStatus; onC
       )}
       <div className="small fuel-meta">
         {status.remaining !== null && (
-          <span className={over ? "error" : ""}>{over ? `${money(-status.remaining)} über dem Limit` : `noch ${money(status.remaining)} frei`}</span>
+          <span className={over ? "error" : ""}>{over ? t("w.fuel.card.overLimit", { amount: money(-status.remaining) }) : t("w.fuel.card.left", { amount: money(status.remaining) })}</span>
         )}
         <span className="muted">
-          {c.count} × getankt{c.missing > 0 && <span className="warn-text"> · {c.missing} ohne Betrag</span>}
+          {t("w.fuel.countSpaced", { count: c.count })}{c.missing > 0 && <span className="warn-text"> · {t("w.fuel.missingAmount", { count: c.missing })}</span>}
         </span>
       </div>
       <div className="small muted">
-        Abbuchung {fmtDate(c.debitDate)}: {money(c.spent)}
-        {status.previous.spent > 0 && ` · ${MONTHS[Number(status.previous.month.slice(5)) - 1]}: ${money(status.previous.spent)} am ${fmtDate(status.previous.debitDate)}`}
+        {t("w.fuel.card.debitAmount", { date: fmtDate(c.debitDate), amount: money(c.spent) })}
+        {status.previous.spent > 0 &&
+          ` · ${t("w.fuel.card.previous", { month: monthOnly(status.previous.month), amount: money(status.previous.spent), date: fmtDate(status.previous.debitDate) })}`}
       </div>
       {actions && (
         <span className="actions-inline tile-actions bottom" onClick={(e) => e.stopPropagation()}>
@@ -73,11 +78,7 @@ export function CardTile({ status, onClick, actions }: { status: CardStatus; onC
 
 type FuelTab = "list" | "prices" | "vehicles";
 const TAB_KEY = "finanzbear.fuel.tab";
-const FUEL_TABS: { id: FuelTab; label: string }[] = [
-  { id: "list", label: "Tankvorgänge" },
-  { id: "prices", label: "Preise" },
-  { id: "vehicles", label: "Fahrzeuge" },
-];
+const FUEL_TABS: FuelTab[] = ["list", "prices", "vehicles"];
 
 export function FuelView({ project, summary, onChange }: { project: Project; summary: Summary | null; onChange: (p: Project) => void }) {
   const [card, setCard] = useState<{ c: FuelCard; isNew: boolean } | null>(null);
@@ -172,7 +173,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
   const selected = openCard ?? project.fuelCards[0]?.id ?? null;
   const vehicles = (
     <div className="vehicle-list">
-      {project.vehicles.length === 0 && <p className="muted">Noch kein Fahrzeug – leg eins an, dann siehst du Kosten und Verbrauch pro Auto.</p>}
+      {project.vehicles.length === 0 && <p className="muted">{t("w.fuel.vehicles.empty")}</p>}
       {project.vehicles.map((v) => {
         const s = vstatus.get(v.id);
         const max = Math.max(1, ...(s?.months ?? []).map((m) => m.spent));
@@ -185,42 +186,42 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                   {v.name}
                 </strong>
                 <span className="muted small">
-                  {[v.plate, FUELS.find((x) => x.value === v.fuel)?.label, s?.lastOdometer ? `${s.lastOdometer.toLocaleString(formatLocale())} km` : null].filter(Boolean).join(" · ")}
+                  {[v.plate, FUELS().find((x) => x.value === v.fuel)?.label, s?.lastOdometer ? `${s.lastOdometer.toLocaleString(formatLocale())} km` : null].filter(Boolean).join(" · ")}
                 </span>
               </span>
-              <button onClick={() => setVehicle({ v, isNew: false })}>Bearbeiten</button>
+              <button onClick={() => setVehicle({ v, isNew: false })}>{t("w.fuel.edit")}</button>
             </div>
             <div className="kv-grid">
               <div className="kv">
-                <span>Diesen Monat</span>
+                <span>{t("w.fuel.vehicles.thisMonth")}</span>
                 <strong className="mono">{money(s?.spent ?? 0)}</strong>
               </div>
               <div className="kv">
-                <span>Verbrauch</span>
+                <span>{t("w.fuel.vehicles.consumption")}</span>
                 <strong className="mono">{s?.consumption ? `${s.consumption.toLocaleString(formatLocale())} l/100 km` : "–"}</strong>
               </div>
               <div className="kv">
-                <span>Kosten</span>
+                <span>{t("w.fuel.vehicles.costs")}</span>
                 <strong className="mono">{s?.costPer100km ? `${money(s.costPer100km)} / 100 km` : "–"}</strong>
               </div>
               <div className="kv">
-                <span>Ø Preis</span>
+                <span>{t("w.fuel.vehicles.avgPrice")}</span>
                 <strong className="mono">{s?.avgPrice ? `${s.avgPrice.toLocaleString(formatLocale(), { minimumFractionDigits: 3 })} €/l` : "–"}</strong>
               </div>
             </div>
             {s && s.months.some((m) => m.spent > 0) && (
-              <div className="month-bars" aria-label="Tankkosten der letzten sechs Monate">
+              <div className="month-bars" aria-label={t("w.fuel.vehicles.monthBars")}>
                 {s.months.map((m) => (
                   <div key={m.month} className="month-bar" title={`${monthName(m.month)}: ${money(m.spent)}`}>
                     <span className="mono small">{m.spent > 0 ? Math.round(m.spent) : ""}</span>
                     <div style={{ height: `${Math.max(2, (m.spent / max) * 56)}px`, background: vehicleColor(project, v.id) }} />
-                    <span className="muted small">{monthName(m.month).slice(0, 3)}</span>
+                    <span className="muted small">{monthShort(m.month)}</span>
                   </div>
                 ))}
               </div>
             )}
-            {!s?.consumption && <p className="muted small">Für den Verbrauch beim Tanken den Kilometerstand eintragen (mindestens zweimal).</p>}
-            {v.priceAlert ? <p className="small">Preis-Alarm: höchstens {v.priceAlert.toLocaleString(formatLocale(), { minimumFractionDigits: 2 })} €/l</p> : null}
+            {!s?.consumption && <p className="muted small">{t("w.fuel.vehicles.consumptionHint")}</p>}
+            {v.priceAlert ? <p className="small">{t("w.fuel.vehicles.priceAlert", { price: v.priceAlert.toLocaleString(formatLocale(), { minimumFractionDigits: 2 }) })}</p> : null}
           </div>
         );
       })}
@@ -238,10 +239,10 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                 {c.name}
               </button>
             ))}
-          {project.fuelCards.length <= 1 && <span className="muted small">Tankkarten werden einmal im Monat gesammelt abgebucht.</span>}
+          {project.fuelCards.length <= 1 && <span className="muted small">{t("w.fuel.cardsHint")}</span>}
         </div>
         <span className="actions-inline">
-          <button onClick={() => setVehicle({ v: { id: newId(), name: "", plate: "", fuel: "e10", note: "" }, isNew: true })}>+ Fahrzeug</button>
+          <button onClick={() => setVehicle({ v: { id: newId(), name: "", plate: "", fuel: "e10", note: "" }, isNew: true })}>{t("w.fuel.addVehicle")}</button>
           <button
             onClick={() =>
               setCard({
@@ -250,13 +251,13 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
               })
             }
           >
-            + Tankkarte
+            {t("w.fuel.addCard")}
           </button>
         </span>
       </div>
 
       {project.fuelCards.length === 0 && (
-        <EmptyState pose="coins">Noch keine Tankkarte. Leg z. B. deine Hoyer Card mit Limit und Abbuchungstag an – Fahrzeuge kannst du danach zuordnen.</EmptyState>
+        <EmptyState pose="coins">{t("w.fuel.emptyCards")}</EmptyState>
       )}
 
       {project.fuelCards.map((c) => {
@@ -270,13 +271,13 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
           <div className="list-card">
             {list.map((f) => {
               const v = project.vehicles.find((x) => x.id === f.vehicle);
-              const fuel = FUELS.find((x) => x.value === (f.fuel ?? v?.fuel))?.label;
+              const fuel = FUELS().find((x) => x.value === (f.fuel ?? v?.fuel))?.label;
               const docs = Object.keys(f.documents ?? {}).length;
               return (
                 <button key={f.id} className="list-row" onClick={() => setFuelUp({ f, isNew: false })}>
                   <span className="date-tile">
                     <strong>{f.date.slice(8, 10)}</strong>
-                    <span>{f.time || monthName(m).slice(0, 3).toUpperCase()}</span>
+                    <span>{f.time || monthShort(m).toUpperCase()}</span>
                   </span>
                   <span className="grow">
                     <span className="row-title">{f.station.name || "–"}</span>
@@ -288,11 +289,11 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                         </span>
                       )}
                       {[f.liters ? `${f.liters.toLocaleString(formatLocale())} l` : null, fuel].filter(Boolean).join(" · ")}
-                      {docs > 0 && <span className="badge">Beleg</span>}
+                      {docs > 0 && <span className="badge">{t("w.fuel.receipt")}</span>}
                     </span>
                   </span>
                   <span className="row-amount">
-                    <strong className={`mono ${f.amount ? "" : "warn-text"}`}>{f.amount ? money(f.amount) : "Betrag fehlt"}</strong>
+                    <strong className={`mono ${f.amount ? "" : "warn-text"}`}>{f.amount ? money(f.amount) : t("w.fuel.amountMissing")}</strong>
                     {f.amount && f.liters ? (
                       <span className="muted small mono">
                         {(f.amount / f.liters).toLocaleString(formatLocale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/l
@@ -318,12 +319,12 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                   status={s}
                   actions={
                     <>
-                      <button onClick={() => setCard({ c, isNew: false })}>Bearbeiten</button>
+                      <button onClick={() => setCard({ c, isNew: false })}>{t("w.fuel.edit")}</button>
                       <button
                         className="primary"
                         onClick={() => setFuelUp({ f: { ...newFuelUp(project), card: c.id, vehicle: c.defaultVehicle ?? newFuelUp(project).vehicle }, isNew: true })}
                       >
-                        + Getankt
+                        {t("w.fuel.addFuelUp")}
                       </button>
                     </>
                   }
@@ -331,10 +332,10 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
               </div>
             )}
             <div className="segmented fuel-tabs" role="tablist">
-              {FUEL_TABS.map((t) => (
-                <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "active" : ""} onClick={() => chooseTab(t.id)}>
-                  {t.label}
-                  {t.id === "list" && fuelChecksList.length > 0 && <span className="step-n">{fuelChecksList.length}</span>}
+              {FUEL_TABS.map((id) => (
+                <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => chooseTab(id)}>
+                  {t(`w.fuel.tab.${id}`)}
+                  {id === "list" && fuelChecksList.length > 0 && <span className="step-n">{fuelChecksList.length}</span>}
                 </button>
               ))}
             </div>
@@ -352,7 +353,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                           </span>
                           {k.fuelUps[0] && (
                             <button className="soft" onClick={() => setFuelUp({ f: k.fuelUps[0], isNew: false })}>
-                              Öffnen
+                              {t("w.fuel.open")}
                             </button>
                           )}
                         </div>
@@ -365,16 +366,16 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                     <span className="eyebrow accent-text">{monthName(now)}</span>
                     <span className="muted small">
                       {cur.liters > 0 && `${cur.liters.toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} l · `}
-                      <strong className="mono">{money(cur.sum)}</strong> · Abbuchung {fmtDate(debit(c, now)).slice(0, 6)}
+                      <strong className="mono">{money(cur.sum)}</strong> · {t("w.fuel.debit", { date: fmtDate(debit(c, now)).slice(0, 6) })}
                     </span>
                   </div>
                   {current.length > 0 ? (
                     rows(current, now)
                   ) : (
                     <div className="empty-month">
-                      <span className="muted">Im {monthName(now).split(" ")[0]} noch nicht getankt.</span>
+                      <span className="muted">{t("w.fuel.emptyMonth", { month: monthOnly(now) })}</span>
                       <button className="soft" onClick={newFuelUpFor}>
-                        + Getankt
+                        {t("w.fuel.addFuelUp")}
                       </button>
                     </div>
                   )}
@@ -383,12 +384,12 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                 {older.length > 0 && (
                   <div className="entry-group fuel-older">
                     <div className="group-head">
-                      <span className="eyebrow">Frühere Monate</span>
+                      <span className="eyebrow">{t("w.fuel.olderMonths")}</span>
                     </div>
                     <div className="list-card">
                       {older.map((m) => {
                         const list = ups.filter((f) => monthOf(f) === m);
-                        const t = totals(list);
+                        const tot = totals(list);
                         const open = expanded.has(m);
                         const debitDate = debit(c, m);
                         return (
@@ -397,12 +398,13 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                               <span className="grow">
                                 <span className="row-title">{monthName(m)}</span>
                                 <span className="muted small">
-                                  {list.length}× getankt{t.liters > 0 && ` · ${t.liters.toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} l`} ·{" "}
-                                  {`Abbuchung ${fmtDate(debitDate).slice(0, 6)}`}
+                                  {t("w.fuel.count", { count: list.length })}
+                                  {tot.liters > 0 && ` · ${tot.liters.toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} l`} ·{" "}
+                                  {t("w.fuel.debit", { date: fmtDate(debitDate).slice(0, 6) })}
                                 </span>
                               </span>
                               <span className="row-amount">
-                                <strong className="mono">{money(t.sum)}</strong>
+                                <strong className="mono">{money(tot.sum)}</strong>
                               </span>
                               <span className="chev">{open ? "▾" : "›"}</span>
                             </button>
@@ -442,7 +444,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
           onClose={() => setCard(null)}
           onDelete={async () => {
             const n = project.fuelUps.filter((f) => f.card === card.c.id).length;
-            if (await confirmDialog(`„${card.c.name}“ löschen?${n ? ` Die ${n} Tankvorgänge werden mit gelöscht.` : ""}`)) {
+            if (await confirmDialog(n ? t("w.fuel.confirm.deleteCardWithUps", { name: card.c.name, count: n }) : t("w.fuel.confirm.deleteCard", { name: card.c.name }))) {
               onChange({ ...project, fuelCards: project.fuelCards.filter((x) => x.id !== card.c.id), fuelUps: project.fuelUps.filter((f) => f.card !== card.c.id) });
               setCard(null);
             }
@@ -456,7 +458,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
           onSave={saveVehicle}
           onClose={() => setVehicle(null)}
           onDelete={async () => {
-            if (await confirmDialog(`„${vehicle.v.name}“ löschen? Tankvorgänge bleiben erhalten.`)) {
+            if (await confirmDialog(t("w.fuel.confirm.deleteVehicle", { name: vehicle.v.name }))) {
               onChange({
                 ...project,
                 vehicles: project.vehicles.filter((x) => x.id !== vehicle.v.id),
@@ -475,7 +477,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
           onSave={saveFuelUp}
           onClose={() => setFuelUp(null)}
           onDelete={async () => {
-            if (await confirmDialog("Tankvorgang löschen?")) {
+            if (await confirmDialog(t("w.fuel.confirm.deleteFuelUp"))) {
               onChange({ ...project, fuelUps: project.fuelUps.filter((x) => x.id !== fuelUp.f.id) });
               setFuelUp(null);
             }
@@ -512,24 +514,24 @@ function CardDialog({
   const [c, setC] = useState(initial);
   const set = (patch: Partial<FuelCard>) => setC((x) => ({ ...x, ...patch }));
   return (
-    <Sheet title={isNew ? "Tankkarte anlegen" : "Tankkarte bearbeiten"} submit={isNew ? "Anlegen" : "Speichern"} valid={c.name.trim() !== ""} onClose={onClose} onSubmit={() => onSave({ ...c, name: c.name.trim() })}>
+    <Sheet title={isNew ? t("w.fuel.cardDlg.new") : t("w.fuel.cardDlg.edit")} submit={isNew ? t("w.fuel.create") : t("w.fuel.save")} valid={c.name.trim() !== ""} onClose={onClose} onSubmit={() => onSave({ ...c, name: c.name.trim() })}>
       <div className="form-row">
         <label className="field">
-          <span>Name</span>
-          <input autoFocus={isNew} value={c.name} placeholder="z. B. Hoyer Card" onChange={(e) => set({ name: e.target.value })} />
+          <span>{t("w.fuel.name")}</span>
+          <input autoFocus={isNew} value={c.name} placeholder={t("w.fuel.cardDlg.namePh")} onChange={(e) => set({ name: e.target.value })} />
         </label>
         <label className="field">
-          <span>Name auf dem Kontoauszug</span>
-          <input value={c.provider} placeholder="z. B. Hoyer" onChange={(e) => set({ provider: e.target.value })} />
+          <span>{t("w.fuel.cardDlg.provider")}</span>
+          <input value={c.provider} placeholder={t("w.fuel.cardDlg.providerPh")} onChange={(e) => set({ provider: e.target.value })} />
         </label>
       </div>
       <div className="form-row">
         <label className="field">
-          <span>Limit pro Monat (optional)</span>
+          <span>{t("w.fuel.cardDlg.limit")}</span>
           <AmountInput allowEmpty value={c.limit || null} onChange={(v) => set({ limit: v ?? 0 })} />
         </label>
         <label className="field">
-          <span>Abbuchung am … des Folgemonats</span>
+          <span>{t("w.fuel.cardDlg.debitDay")}</span>
           <input
             inputMode="numeric"
             value={c.debitDay}
@@ -542,12 +544,12 @@ function CardDialog({
       </div>
       <div className="form-row">
         <label className="field">
-          <span>Wer zahlt</span>
+          <span>{t("w.fuel.cardDlg.payer")}</span>
           <OwnerSelect value={c.owner} options={ownerOptions(project)} onChange={(owner) => set({ owner })} />
         </label>
-        <AccountField project={project} owner={c.owner} value={c.account} onChange={(account) => set({ account })} label="Abgebucht von" />
+        <AccountField project={project} owner={c.owner} value={c.account} onChange={(account) => set({ account })} label={t("w.fuel.cardDlg.account")} />
         <label className="field">
-          <span>Standard-Fahrzeug</span>
+          <span>{t("w.fuel.cardDlg.defaultVehicle")}</span>
           <select value={c.defaultVehicle ?? ""} onChange={(e) => set({ defaultVehicle: e.target.value || null })}>
             <option value="">–</option>
             {project.vehicles.map((v) => (
@@ -558,10 +560,10 @@ function CardDialog({
           </select>
         </label>
       </div>
-      <p className="muted small">Alles vom 1. bis zum Monatsletzten wird zusammen am {c.debitDay}. des Folgemonats abgebucht – so steht es auch im Plan und im Kontoabgleich.</p>
+      <p className="muted small">{t("w.fuel.cardDlg.hint", { day: c.debitDay })}</p>
       {!isNew && (
         <button type="button" className="link danger" onClick={onDelete}>
-          Tankkarte löschen
+          {t("w.fuel.cardDlg.delete")}
         </button>
       )}
     </Sheet>
@@ -584,31 +586,31 @@ function VehicleDialog({
   const [v, setV] = useState(initial);
   const set = (patch: Partial<Vehicle>) => setV((x) => ({ ...x, ...patch }));
   return (
-    <Sheet title={isNew ? "Fahrzeug anlegen" : "Fahrzeug bearbeiten"} submit={isNew ? "Anlegen" : "Speichern"} valid={v.name.trim() !== ""} onClose={onClose} onSubmit={() => onSave({ ...v, name: v.name.trim() })}>
+    <Sheet title={isNew ? t("w.fuel.vehicleDlg.new") : t("w.fuel.vehicleDlg.edit")} submit={isNew ? t("w.fuel.create") : t("w.fuel.save")} valid={v.name.trim() !== ""} onClose={onClose} onSubmit={() => onSave({ ...v, name: v.name.trim() })}>
       <div className="form-row">
         <label className="field">
-          <span>Name</span>
-          <input autoFocus={isNew} value={v.name} placeholder="z. B. Golf" onChange={(e) => set({ name: e.target.value })} />
+          <span>{t("w.fuel.name")}</span>
+          <input autoFocus={isNew} value={v.name} placeholder={t("w.fuel.vehicleDlg.namePh")} onChange={(e) => set({ name: e.target.value })} />
         </label>
         <label className="field">
-          <span>Kennzeichen (optional)</span>
+          <span>{t("w.fuel.vehicleDlg.plate")}</span>
           <input value={v.plate} onChange={(e) => set({ plate: e.target.value })} />
         </label>
       </div>
       <label className="field">
-        <span>Kraftstoff</span>
+        <span>{t("w.fuel.fuel")}</span>
         <select value={v.fuel} onChange={(e) => set({ fuel: e.target.value as FuelType })}>
-          {FUELS.map((f) => (
+          {FUELS().map((f) => (
             <option key={f.value} value={f.value}>
               {f.label}
             </option>
           ))}
         </select>
       </label>
-      <p className="muted small">Der Kraftstoff bestimmt, welcher Preis beim Tanken vorgeschlagen wird.</p>
+      <p className="muted small">{t("w.fuel.vehicleDlg.fuelHint")}</p>
       {!isNew && (
         <button type="button" className="link danger" onClick={onDelete}>
-          Fahrzeug löschen
+          {t("w.fuel.vehicleDlg.delete")}
         </button>
       )}
     </Sheet>
@@ -624,21 +626,22 @@ export function FuelDebits({ project, summary, onOpen }: { project: Project; sum
   const owner = (id: string) => ownerOptions(project).find((o) => o.value === id)?.label ?? id;
   return (
     <section className="fuel-debits">
-      <h4 className="form-h">Tankkarten-Abbuchungen</h4>
+      <h4 className="form-h">{t("w.fuel.debits.title")}</h4>
       {rows.map(({ card, m }) => (
         <button key={`${card.id}:${m.month}`} className="fuel-row" onClick={onOpen}>
           <span className="fuel-when">{fmtDate(m.debitDate)}</span>
           <span className="fuel-where">
-            {card.name} {MONTHS[Number(m.month.slice(5, 7)) - 1]}
+            {card.name} {monthOnly(m.month)}
             <span className="muted small">
-              {owner(card.owner)} · {m.count} × getankt{m.missing > 0 ? ` · ${m.missing} ohne Betrag` : ""}
-              {m.month === card.current.month ? " · läuft noch" : ""}
+              {owner(card.owner)} · {t("w.fuel.countSpaced", { count: m.count })}
+              {m.missing > 0 ? ` · ${t("w.fuel.missingAmount", { count: m.missing })}` : ""}
+              {m.month === card.current.month ? ` · ${t("w.fuel.debits.running")}` : ""}
             </span>
           </span>
           <span className="mono">{money(m.spent)}</span>
         </button>
       ))}
-      <p className="muted small">Sammelabbuchung im Folgemonat – sie zählt im Plan im Monat der Abbuchung.</p>
+      <p className="muted small">{t("w.fuel.debits.hint")}</p>
     </section>
   );
 }

@@ -5,9 +5,10 @@ import type { Transaction } from "../import/csv";
 import { reconcile, toBankMatch, type Candidate } from "../import/reconcile";
 import { storeStatement } from "../import/bookings";
 import type { Expected, Project } from "../types";
+import { t } from "../i18n";
 import { fmtDate, money } from "../util";
 
-const KIND = { cost: "Kosten", income: "Einkommen", debt: "Rate" } as const;
+const KIND = { cost: "w.accounts.kind.cost", income: "w.accounts.kind.income", debt: "w.accounts.kind.debt" } as const;
 const key = (e: Expected) => `${e.kind}:${e.entity}:${e.due}`;
 const addDays = (d: string, n: number) =>
   new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
@@ -51,7 +52,7 @@ export function ReconcilePanel({
   const [markOpen, setMarkOpen] = useState<Set<string>>(
     () => new Set(result?.missing.filter((e) => e.kind === "debt").map(key)),
   );
-  if (!result) return <p className="muted">Keine Buchungen in der Datei.</p>;
+  if (!result) return <p className="muted">{t("w.accounts.reconcile.empty")}</p>;
 
   const toggle = (
     set: Set<string>,
@@ -98,10 +99,10 @@ export function ReconcilePanel({
         d.id === e.entity ? setOverride(d, e.due, { paid: false }) : d,
       );
     if (storeOn) p = storeStatement(p, storeOn, txs, new Map(picked.map((m) => [m.tx, key(m.expected)])));
-    onApply(
-      p,
-      `${picked.length} Zahlungen bestätigt${open.length ? `, ${open.length} als offen markiert` : ""}${storeOn ? `, ${txs.length} Buchungen gespeichert` : ""}`,
-    );
+    const parts = [t("w.accounts.reconcile.confirmed", { count: picked.length })];
+    if (open.length) parts.push(t("w.accounts.reconcile.markedOpen", { count: open.length }));
+    if (storeOn) parts.push(t("w.accounts.reconcile.stored", { count: txs.length }));
+    onApply(p, parts.join(", "));
   };
 
   const row = (m: Candidate) => {
@@ -116,9 +117,9 @@ export function ReconcilePanel({
         />
         <div className="rec-main">
           <strong>{e.name}</strong>{" "}
-          <span className={`badge kind-${e.kind}`}>{KIND[e.kind]}</span>
+          <span className={`badge kind-${e.kind}`}>{t(KIND[e.kind])}</span>
           <span className="muted small">
-            fällig {fmtDate(e.date)} · {money(e.amount)}
+            {t("w.accounts.reconcile.due", { date: fmtDate(e.date), amount: money(e.amount) })}
           </span>
           <span className="small">
             ↔ {fmtDate(m.tx.date)} {m.tx.payee || m.tx.purpose}{" "}
@@ -127,8 +128,7 @@ export function ReconcilePanel({
           </span>
           {m.amountDiffers && (
             <span className="small warn-text">
-              Betrag weicht ab ({money(Math.abs(m.tx.amount))} statt{" "}
-              {money(e.amount)})
+              {t("w.accounts.reconcile.amountDiffers", { actual: money(Math.abs(m.tx.amount)), planned: money(e.amount) })}
               {e.kind !== "debt" && chosen.has(k) && (
                 <label className="inline-check">
                   <input
@@ -136,7 +136,7 @@ export function ReconcilePanel({
                     checked={adopt.has(k)}
                     onChange={() => toggle(adopt, setAdopt, k)}
                   />{" "}
-                  im Plan übernehmen
+                  {t("w.accounts.reconcile.adopt")}
                 </label>
               )}
             </span>
@@ -149,35 +149,34 @@ export function ReconcilePanel({
   return (
     <div className="reconcile">
       <p className="small">
-        Zeitraum {fmtDate(result.from)} – {fmtDate(result.to)} · {txs.length}{" "}
-        Buchungen · {result.matches.length} zugeordnet
+        {t("w.accounts.reconcile.period", { from: fmtDate(result.from), to: fmtDate(result.to) })} · {t("w.accounts.bookings", { count: txs.length })} ·{" "}
+        {t("w.accounts.reconcile.assigned", { count: result.matches.length })}
       </p>
       {sure.length > 0 && (
         <section>
-          <h4 className="form-h">Sicher zugeordnet ({sure.length})</h4>
+          <h4 className="form-h">{t("w.accounts.reconcile.sure", { count: sure.length })}</h4>
           {sure.map(row)}
         </section>
       )}
       {check.length > 0 && (
         <section>
-          <h4 className="form-h">Bitte prüfen ({check.length})</h4>
+          <h4 className="form-h">{t("w.accounts.reconcile.check", { count: check.length })}</h4>
           {check.map(row)}
         </section>
       )}
       {result.missing.length > 0 && (
         <section>
           <h4 className="form-h">
-            Nicht im Kontoauszug ({result.missing.length})
+            {t("w.accounts.reconcile.missing", { count: result.missing.length })}
           </h4>
           {result.missing.map((e) => (
             <div key={key(e)} className="rec-row missing">
               <span className="warn-text">!</span>
               <div className="rec-main">
                 <strong>{e.name}</strong>{" "}
-                <span className={`badge kind-${e.kind}`}>{KIND[e.kind]}</span>
+                <span className={`badge kind-${e.kind}`}>{t(KIND[e.kind])}</span>
                 <span className="muted small">
-                  fällig {fmtDate(e.date)} · {money(e.amount)} – evtl. anderes
-                  Konto?
+                  {t("w.accounts.reconcile.dueOtherAccount", { date: fmtDate(e.date), amount: money(e.amount) })}
                 </span>
                 {e.kind === "debt" && (
                   <label className="inline-check small">
@@ -186,7 +185,7 @@ export function ReconcilePanel({
                       checked={markOpen.has(key(e))}
                       onChange={() => toggle(markOpen, setMarkOpen, key(e))}
                     />{" "}
-                    Rate als offen markieren
+                    {t("w.accounts.reconcile.markOpen")}
                   </label>
                 )}
               </div>
@@ -196,17 +195,17 @@ export function ReconcilePanel({
       )}
       {result.matches.length === 0 && result.missing.length === 0 && (
         <p className="muted">
-          In diesem Zeitraum erwartet der Plan keine (weiteren) Zahlungen.
+          {t("w.accounts.reconcile.nothingExpected")}
         </p>
       )}
       <div className="actions sheet-actions">
-        <button onClick={onClose}>Abbrechen</button>
+        <button onClick={onClose}>{t("w.accounts.cancel")}</button>
         <button
           className="primary"
           disabled={chosen.size === 0 && markOpen.size === 0 && !storeOn}
           onClick={apply}
         >
-          Abgleich übernehmen
+          {t("w.accounts.reconcile.apply")}
         </button>
       </div>
     </div>

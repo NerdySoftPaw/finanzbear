@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { confirmDialog } from "../platform";
-import { INTERVALS, JOINT, type Entry, type Project, type Summary } from "../types";
+import { JOINT, type Entry, type Project, type Summary } from "../types";
+import { intervalLabel } from "@finanzbear/core";
+import { t } from "../i18n";
 import { useIsMobile } from "../useIsMobile";
 import { fmtDate, money, newId, ownerOptions, todayIso } from "../util";
 import { EntryDialog } from "./EntryDialog";
@@ -9,9 +11,14 @@ import { EmptyState } from "./Mascot";
 import { FuelDebits } from "../fuel/FuelView";
 import { AmountInput, DateInput, IntervalSelect, OwnerSelect } from "./Fields";
 
+// Category suggestions are stored as data (plan categories), so they stay German.
 const CATEGORY_SUGGESTIONS = ["Wohnen", "Versicherungen", "Mobilität", "Lebensmittel", "Kommunikation", "Abos", "Freizeit", "Kinder", "Gesundheit", "Sparen", "Einkauf", "Ausgehen", "Bargeld"];
 
 type Kind = "costs" | "incomes";
+
+// Group keys of the list that are not categories/persons (translated when shown).
+const ONCE = "\u0001once";
+const NO_CATEGORY = "\u0001none";
 
 export function EntryTable({
   kind,
@@ -80,7 +87,6 @@ export function EntryTable({
   };
 
   const ownerLabel = (owner: string) => owners.find((o) => o.value === owner)?.label ?? owner;
-  const intervalLabel = (i: Entry["interval"]) => INTERVALS.find((x) => x.value === i)?.label ?? i;
 
   const rank = (owner: string) => {
     const i = owners.findIndex((o) => o.value === owner);
@@ -92,18 +98,18 @@ export function EntryTable({
   const total = visible.reduce((s, e) => s + (summary?.entryMonthly[e.id] ?? 0), 0);
   const useList = isMobile || view === "list";
   const factor = perYear ? 12 : 1;
-  const per = perYear ? "/ Jahr" : "/ Monat";
+  const per = perYear ? t("w.entries.table.perYear") : t("w.entries.table.perMonth");
   // List: grouped by category (costs) or person (incomes); one-off amounts separately.
   const groups = useMemo(() => {
     const map = new Map<string, Entry[]>();
     for (const e of visible) {
-      const key = e.interval === "once" ? "Einmalig" : isCost ? e.category.trim() || "Ohne Kategorie" : ownerLabel(e.owner);
+      const key = e.interval === "once" ? ONCE : isCost ? e.category.trim() || NO_CATEGORY : ownerLabel(e.owner);
       map.set(key, [...(map.get(key) ?? []), e]);
     }
     const sum = (list: Entry[]) => list.reduce((a, e) => a + (summary?.entryMonthly[e.id] ?? 0), 0);
     return [...map.entries()]
       .map(([name, list]) => ({ name, list, total: sum(list) }))
-      .sort((a, b) => (a.name === "Einmalig" ? 1 : b.name === "Einmalig" ? -1 : b.total - a.total));
+      .sort((a, b) => (a.name === ONCE ? 1 : b.name === ONCE ? -1 : b.total - a.total));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible.map((e) => `${e.id}:${e.category}:${e.owner}:${e.interval}`).join(","), summary, isCost]);
 
@@ -112,7 +118,7 @@ export function EntryTable({
       <div className="panel-head" data-tour="entry-add">
         <div className="chips">
           <button className={filter === "all" ? "chip active" : "chip"} onClick={() => setFilter("all")}>
-            Alle
+            {t("w.entries.table.all")}
           </button>
           {owners.map((o) => (
             <button key={o.value} className={filter === o.value ? "chip active" : "chip"} onClick={() => setFilter(o.value)}>
@@ -120,21 +126,21 @@ export function EntryTable({
             </button>
           ))}
           <span className="chip-sep" />
-          <button className={onceOnly ? "chip active" : "chip"} onClick={() => setOnceOnly((v) => !v)} title="Nur einmalige Beträge zeigen">
-            Nur einmalige
+          <button className={onceOnly ? "chip active" : "chip"} onClick={() => setOnceOnly((v) => !v)} title={t("w.entries.table.onceOnlyTitle")}>
+            {t("w.entries.table.onceOnly")}
           </button>
         </div>
         <div className="row-buttons">
           {onImport && (
-            <button data-tour="import" onClick={onImport} title="CSV-Kontoauszug: mit dem Plan abgleichen oder neue regelmäßige Zahlungen übernehmen">
-              ⇣ Kontoauszug
+            <button data-tour="import" onClick={onImport} title={t("w.entries.table.importTitle")}>
+              ⇣ {t("w.entries.table.import")}
             </button>
           )}
-          <button onClick={() => add(true)} title="Einmaliger Betrag mit heutigem Datum">
-            + {isCost ? "Einmalige Ausgabe" : "Einmaliges Einkommen"}
+          <button onClick={() => add(true)} title={t("w.entries.table.addOnceTitle")}>
+            + {isCost ? t("w.entries.table.addOnceCost") : t("w.entries.table.addOnceIncome")}
           </button>
           <button className="primary" onClick={() => add(false)}>
-            + {isCost ? "Laufende Kosten" : "Laufendes Einkommen"}
+            + {isCost ? t("w.entries.table.addCost") : t("w.entries.table.addIncome")}
           </button>
         </div>
       </div>
@@ -144,7 +150,7 @@ export function EntryTable({
           {groups.map((g) => (
             <section key={g.name} className="entry-group">
               <div className="group-head">
-                <span className="eyebrow">{g.name}</span>
+                <span className="eyebrow">{g.name === ONCE ? t("w.entries.table.onceGroup") : g.name === NO_CATEGORY ? t("w.entries.table.noCategory") : g.name}</span>
                 <span className="mono strong">
                   {money(g.total * factor)} {per}
                 </span>
@@ -167,14 +173,14 @@ export function EntryTable({
                       </span>
                       <span className="grow">
                         <span className="row-title">
-                          {e.name || "(ohne Bezeichnung)"} <DocCount docs={e.documents} />
+                          {e.name || t("w.entries.table.unnamed")} <DocCount docs={e.documents} />
                         </span>
                         <span className="muted small">{details.join(" · ")}</span>
                       </span>
                       <span className="row-amount">
                         <strong className="mono">{once ? money(e.amount) : m === undefined ? "…" : money(m * factor)}</strong>
                         <span className="muted small">
-                          {once ? "einmalig" : m === 0 ? "nicht aktiv" : e.interval === "monthly" && !perYear ? per : `${money(e.amount)} ${intervalLabel(e.interval)}`}
+                          {once ? t("w.entries.table.once") : m === 0 ? t("w.entries.table.inactive") : e.interval === "monthly" && !perYear ? per : `${money(e.amount)} ${intervalLabel(e.interval)}`}
                         </span>
                       </span>
                     </button>
@@ -184,30 +190,30 @@ export function EntryTable({
             </section>
           ))}
           <div className="entry-total">
-            <span>Summe {per}</span>
+            <span>{t("w.entries.table.sumPer", { per })}</span>
             <strong className="mono">{money(total * factor)}</strong>
           </div>
         </div>
       ) : visible.length === 0 ? (
         <EmptyState>
           {isCost
-            ? "Noch keine Kosten. Laufende Kosten wie Miete, Strom, Versicherungen, Abos – oder einmalige wie Einkauf, Feiern, Bargeld …"
-            : "Noch kein Einkommen. Gehalt, Nebenjob, Kindergeld (→ Gemeinsam) …"}
+            ? t("w.entries.table.emptyCosts")
+            : t("w.entries.table.emptyIncomes")}
         </EmptyState>
       ) : (
         <div className="table-wrap">
           <table className="grid">
             <thead>
               <tr>
-                <th>Bezeichnung</th>
-                <th>Zuordnung</th>
-                {isCost && <th>Kategorie</th>}
-                <th className="r">Betrag</th>
-                <th>Intervall</th>
-                <th>Datum / erste Buchung</th>
-                <th>Ende (optional)</th>
-                <th className="r">pro Monat</th>
-                <th>Notiz</th>
+                <th>{t("w.entries.table.colName")}</th>
+                <th>{t("w.entries.table.colOwner")}</th>
+                {isCost && <th>{t("w.entries.table.colCategory")}</th>}
+                <th className="r">{t("w.entries.table.colAmount")}</th>
+                <th>{t("w.entries.table.colInterval")}</th>
+                <th>{t("w.entries.table.colDate")}</th>
+                <th>{t("w.entries.table.colEnd")}</th>
+                <th className="r">{t("w.entries.table.colMonthly")}</th>
+                <th>{t("w.entries.table.colNote")}</th>
                 <th />
               </tr>
             </thead>
@@ -220,7 +226,7 @@ export function EntryTable({
                       <input
                         value={e.name}
                         autoFocus={!e.name}
-                        placeholder={e.interval === "once" ? (isCost ? "z. B. Einkauf, Bargeld" : "z. B. Bonus") : isCost ? "z. B. Miete" : "z. B. Gehalt"}
+                        placeholder={e.interval === "once" ? (isCost ? t("w.entries.table.phOnceCost") : t("w.entries.table.phOnceIncome")) : isCost ? t("w.entries.table.phCost") : t("w.entries.table.phIncome")}
                         onChange={(ev) => update(e.id, { name: ev.target.value })}
                       />
                     </td>
@@ -232,7 +238,7 @@ export function EntryTable({
                         <input
                           list="categories"
                           value={e.category}
-                          placeholder="Kategorie"
+                          placeholder={t("w.entries.table.colCategory")}
                           onChange={(ev) => update(e.id, { category: ev.target.value })}
                         />
                       </td>
@@ -251,7 +257,7 @@ export function EntryTable({
                         <DateInput optional value={e.endDate} onChange={(v) => update(e.id, { endDate: v })} />
                       )}
                     </td>
-                    <td className={`r mono ${m === 0 ? "muted" : ""}`} title={m === 0 ? (e.interval === "once" ? "Datum liegt nicht im Stichmonat" : "Im Stichmonat nicht aktiv") : ""}>
+                    <td className={`r mono ${m === 0 ? "muted" : ""}`} title={m === 0 ? (e.interval === "once" ? t("w.entries.table.notInMonth") : t("w.entries.table.inactiveInMonth")) : ""}>
                       {m === undefined ? "…" : money(m)}
                     </td>
                     <td>
@@ -261,17 +267,17 @@ export function EntryTable({
                       <button
                         className="icon"
                         data-tour={e === visible[0] ? "entry-details" : undefined}
-                        title="Details: Dokumente, Vertrag & Fristen"
+                        title={t("w.entries.table.detailsTitle")}
                         onClick={() => setEditing({ entry: e, isNew: false })}
                       >
                         {Object.keys(e.documents ?? {}).length > 0 ? "📎" : "⋯"}
                       </button>
                       {onConvert && (
-                        <button className="icon" title="In Ratenzahlung / Kredit umwandeln" onClick={() => onConvert(e)}>
+                        <button className="icon" title={t("w.entries.table.convertTitle")} onClick={() => onConvert(e)}>
                           ⇄
                         </button>
                       )}
-                      <button className="icon danger" title="Löschen" onClick={() => onChange(entries.filter((x) => x.id !== e.id))}>
+                      <button className="icon danger" title={t("w.entries.table.delete")} onClick={() => onChange(entries.filter((x) => x.id !== e.id))}>
                         ✕
                       </button>
                     </td>
@@ -281,7 +287,7 @@ export function EntryTable({
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={isCost ? 7 : 6}>Summe {filter === "all" ? "" : owners.find((o) => o.value === filter)?.label}</td>
+                <td colSpan={isCost ? 7 : 6}>{filter === "all" ? t("w.entries.table.sum") : t("w.entries.table.sumOf", { name: owners.find((o) => o.value === filter)?.label })}</td>
                 <td className="r mono strong">{money(total)}</td>
                 <td colSpan={2} />
               </tr>
@@ -318,7 +324,7 @@ export function EntryTable({
           }
           onClose={() => setEditing(null)}
           onDelete={async () => {
-            if (await confirmDialog(`„${editing.entry.name}“ löschen?`)) {
+            if (await confirmDialog(t("w.entries.table.confirmDelete", { name: editing.entry.name }))) {
               onChange(entries.filter((x) => x.id !== editing.entry.id));
               setEditing(null);
             }

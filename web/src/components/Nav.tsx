@@ -1,4 +1,5 @@
 // Navigation: sidebar on the desktop, bottom bar (four pinned pages + "Mehr") on phones.
+import { t } from "../i18n";
 import { type ReactNode } from "react";
 import { barSlot, MAX_PINNED, DEFAULT_PINNED, pageInfo, PAGES, PINNABLE, type Page } from "../nav";
 
@@ -44,13 +45,13 @@ export function Sidebar({
         {item("accounts")}
         {item("fixed")}
         <button className={`side-group ${active === "plan" ? "active" : ""}`} onClick={() => onSelect("plan")}>
-          Planen
+          {t("w.shell.page.plan")}
         </button>
         {item("forecast", true)}
         {item("debts", true)}
         {item("savings", true)}
         {item("analysis", true)}
-        <div className="side-group static">Alltag</div>
+        <div className="side-group static">{t("w.shell.nav.daily")}</div>
         {item("expenses", true)}
         {item("fuel", true)}
       </nav>
@@ -121,10 +122,10 @@ export function PinEditor({ pinned, onChange }: { pinned: Page[]; onChange: (ids
       </div>
       <div className="row-between">
         <span className="muted small">
-          {pinned.length} von {MAX_PINNED} gewählt · der Rest steht unter „Mehr“
+          {t("w.shell.nav.pinned", { count: pinned.length, max: MAX_PINNED })}
         </span>
         <button className="link" onClick={() => onChange(DEFAULT_PINNED)}>
-          Standard
+          {t("w.shell.nav.default")}
         </button>
       </div>
     </div>

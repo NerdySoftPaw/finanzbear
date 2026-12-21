@@ -5,15 +5,16 @@ import { usePaperless } from "../paperless";
 import { sendReceipt } from "../quick/receipt";
 import type { FuelType, FuelUp, Project, Station } from "../types";
 import { fmtDate, money, newId, todayIso, formatLocale } from "../util";
+import { t } from "../i18n";
 import { fuelConfig, matchStation, nearbyStations, priceFor, recentStations, searchStations, splitStation, stationLabel, toStation, type StationInfo } from "./api";
 
 const nowTime = () => new Date().toTimeString().slice(0, 5);
 
-const FUELS: { value: FuelType; label: string }[] = [
+const FUELS = (): { value: FuelType; label: string }[] => [
   { value: "e10", label: "E10" },
   { value: "e5", label: "E5" },
   { value: "diesel", label: "Diesel" },
-  { value: "other", label: "Andere" },
+  { value: "other", label: t("w.fuel.type.otherShort") },
 ];
 
 /** "Super E10", "SuperPlus", "Diesel", … from a delivery note. */
@@ -118,7 +119,7 @@ export function FuelUpDialog({
     try {
       const list = await nearbyStations();
       setStations(list);
-      if (list.length === 0) setMsg("Keine Tankstelle im Umkreis von 5 km gefunden.");
+      if (list.length === 0) setMsg(t("w.fuel.up.noStations"));
       return list;
     } catch (e) {
       setMsg((e as Error).message);
@@ -155,9 +156,9 @@ export function FuelUpDialog({
         patch.station = m ? toStation(m) : { id: "", name, address };
       }
       set(patch);
-      setMsg(r.warnings.length ? r.warnings.join(" ") : "Lieferschein gelesen – bitte prüfen.");
+      setMsg(r.warnings.length ? r.warnings.join(" ") : t("w.fuel.up.slipRead"));
     } catch (e) {
-      setMsg(`Lieferschein: ${(e as Error).message}`);
+      setMsg(t("w.fuel.up.slipError", { error: (e as Error).message }));
     } finally {
       setReading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -173,10 +174,10 @@ export function FuelUpDialog({
   const docCount = Object.keys(f.documents ?? {}).length;
 
   return (
-    <Sheet title={isNew ? "Getankt" : "Tankvorgang bearbeiten"} submit="Speichern" valid={valid} onClose={onClose} onSubmit={() => onSave(f)}>
+    <Sheet title={isNew ? t("w.fuel.up.new") : t("w.fuel.up.edit")} submit={t("w.fuel.save")} valid={valid} onClose={onClose} onSubmit={() => onSave(f)}>
       {project.fuelCards.length > 1 && (
         <label className="field">
-          <span>Karte</span>
+          <span>{t("w.fuel.up.card")}</span>
           <select value={f.card} onChange={(e) => set({ card: e.target.value, vehicle: project.fuelCards.find((c) => c.id === e.target.value)?.defaultVehicle ?? f.vehicle })}>
             {project.fuelCards.map((c) => (
               <option key={c.id} value={c.id}>
@@ -196,8 +197,8 @@ export function FuelUpDialog({
         </div>
       )}
 
-      <div className="segmented" role="radiogroup" aria-label="Kraftstoff">
-        {FUELS.map((x) => (
+      <div className="segmented" role="radiogroup" aria-label={t("w.fuel.fuel")}>
+        {FUELS().map((x) => (
           <button type="button" key={x.value} role="radio" aria-checked={fuel === x.value} className={fuel === x.value ? "active" : ""} onClick={() => set({ fuel: x.value })}>
             {x.label}
           </button>
@@ -205,26 +206,26 @@ export function FuelUpDialog({
       </div>
 
       <div className="field">
-        <span>Tankstelle</span>
+        <span>{t("w.fuel.up.station")}</span>
         {f.station.name ? (
           <div className="station-edit">
             <div className="form-row">
               <input
-                aria-label="Name der Tankstelle"
+                aria-label={t("w.fuel.up.stationName")}
                 value={f.station.name}
                 onChange={(e) => set({ station: { ...f.station, name: e.target.value, id: "", lat: null, lng: null } })}
               />
               <input
-                aria-label="Adresse der Tankstelle"
-                placeholder="Adresse (für die Karte)"
+                aria-label={t("w.fuel.up.stationAddress")}
+                placeholder={t("w.fuel.up.addressPh")}
                 value={f.station.address}
                 onChange={(e) => set({ station: { ...f.station, address: e.target.value, id: "", lat: null, lng: null } })}
               />
             </div>
             <span className="muted small">
-              {f.station.lat != null ? "📍 auf der Karte" : "Ort wird über die Adresse gesucht"} ·{" "}
+              {f.station.lat != null ? t("w.fuel.up.onMap") : t("w.fuel.up.byAddress")} ·{" "}
               <button type="button" className="link small" onClick={() => set({ station: { id: "", name: "", address: "" } })}>
-                andere Tankstelle
+                {t("w.fuel.up.otherStation")}
               </button>
             </span>
           </div>
@@ -233,7 +234,7 @@ export function FuelUpDialog({
             <div className="quick-chips">
               {canSearch && (
                 <button type="button" className="chip" disabled={searching} onClick={search}>
-                  {searching ? "suche …" : "📍 In der Nähe"}
+                  {searching ? t("w.fuel.searching") : t("w.fuel.up.nearby")}
                 </button>
               )}
               {recent.map((s: Station) => (
@@ -243,15 +244,15 @@ export function FuelUpDialog({
               ))}
             </div>
             <input
-              placeholder={canSearch ? "Suchen: Name und Ort, z. B. „Q1 Leipzig“" : "Name der Tankstelle"}
+              placeholder={canSearch ? t("w.fuel.up.searchPh") : t("w.fuel.up.stationName")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
             />
-            {finding && <span className="muted small">suche …</span>}
+            {finding && <span className="muted small">{t("w.fuel.searching")}</span>}
             {query.trim().length >= 2 && !finding && (
               <button type="button" className="link small" onClick={() => set({ station: splitStation(query) })}>
-                „{query.trim()}“ ohne Suche übernehmen
+                {t("w.fuel.up.useTyped", { query: query.trim() })}
               </button>
             )}
           </>
@@ -269,7 +270,7 @@ export function FuelUpDialog({
                     <strong>{stationLabel(s)}</strong>
                     <span className="muted small">
                       {s.address}
-                      {hits ? "" : ` · ${s.dist.toLocaleString(formatLocale())} km${s.isOpen ? "" : " · geschlossen"}`}
+                      {hits ? "" : ` · ${s.dist.toLocaleString(formatLocale())} km${s.isOpen ? "" : ` · ${t("w.fuel.closed")}`}`}
                     </span>
                   </span>
                   {p && <span className="mono">{p.toLocaleString(formatLocale(), { minimumFractionDigits: 3 })} €</span>}
@@ -283,47 +284,47 @@ export function FuelUpDialog({
 
       <div className="form-row">
         <label className="field">
-          <span>Betrag</span>
-          <AmountInput allowEmpty value={f.amount ?? null} placeholder="laut Kasse" onChange={(v) => set({ amount: v })} />
+          <span>{t("w.fuel.up.amount")}</span>
+          <AmountInput allowEmpty value={f.amount ?? null} placeholder={t("w.fuel.up.amountPh")} onChange={(v) => set({ amount: v })} />
         </label>
         <label className="field">
-          <span>Liter (optional)</span>
+          <span>{t("w.fuel.up.liters")}</span>
           <AmountInput allowEmpty value={f.liters ?? null} onChange={(v) => set({ liters: v })} />
         </label>
       </div>
       {suggestion && !f.amount && (
         <p className="hint">
-          ≈ {money(suggestion)} bei aktuell {price!.toLocaleString(formatLocale(), { minimumFractionDigits: 3 })} €/l{" "}
+          {t("w.fuel.up.suggestion", { amount: money(suggestion), price: price!.toLocaleString(formatLocale(), { minimumFractionDigits: 3 }) })}{" "}
           <button type="button" className="link" onClick={() => set({ amount: suggestion })}>
-            übernehmen
+            {t("w.fuel.up.apply")}
           </button>
         </p>
       )}
-      {!f.amount && !suggestion && (f.liters ?? 0) > 0 && <p className="muted small">Ohne Betrag gespeichert – du kannst ihn später ergänzen.</p>}
+      {!f.amount && !suggestion && (f.liters ?? 0) > 0 && <p className="muted small">{t("w.fuel.up.noAmount")}</p>}
 
       <label className="field">
-        <span>Kilometerstand (optional, für den Verbrauch)</span>
+        <span>{t("w.fuel.up.odometer")}</span>
         <input
           type="number"
           inputMode="numeric"
           min={0}
           step={1}
           value={f.odometer ?? ""}
-          placeholder={lastKm ? `zuletzt ${lastKm.toLocaleString(formatLocale())} km` : "z. B. 123456"}
+          placeholder={lastKm ? t("w.fuel.up.odometerLast", { km: lastKm.toLocaleString(formatLocale()) }) : t("w.fuel.up.odometerPh")}
           onChange={(e) => set({ odometer: e.target.value === "" ? null : Math.round(Number(e.target.value)) })}
         />
       </label>
       {f.odometer != null && lastKm != null && f.odometer < lastKm && (
-        <p className="hint">Kleiner als der letzte Stand ({lastKm.toLocaleString(formatLocale())} km) – Tippfehler?</p>
+        <p className="hint">{t("w.fuel.up.odometerLower", { km: lastKm.toLocaleString(formatLocale()) })}</p>
       )}
 
       <div className="form-row">
         <label className="field">
-          <span>Datum</span>
+          <span>{t("w.fuel.up.date")}</span>
           <DateInput value={f.date} onChange={(v) => v && set({ date: v })} />
         </label>
         <label className="field">
-          <span>Uhrzeit</span>
+          <span>{t("w.fuel.up.time")}</span>
           <input type="time" value={f.time} onChange={(e) => set({ time: e.target.value })} />
         </label>
       </div>
@@ -332,17 +333,17 @@ export function FuelUpDialog({
         <>
           <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={(e) => e.target.files?.[0] && readSlip(e.target.files[0])} />
           <button type="button" className="upload-btn" disabled={reading} onClick={() => fileRef.current?.click()}>
-            {reading ? "Taler liest den Lieferschein …" : docCount ? "📎 Lieferschein verknüpft – anderen auslesen" : "📄 Lieferschein auslesen (PDF/Foto)"}
+            {reading ? t("w.fuel.up.reading") : docCount ? t("w.fuel.up.slipLinked") : t("w.fuel.up.slipButton")}
           </button>
         </>
       )}
       {msg && <p className="muted small">{msg}</p>}
       {!isNew && onDelete && (
         <button type="button" className="link danger" onClick={onDelete}>
-          Tankvorgang löschen
+          {t("w.fuel.up.delete")}
         </button>
       )}
-      {!isNew && <p className="muted small">Gebucht auf die Abrechnung {fmtDate(f.date).slice(3)}.</p>}
+      {!isNew && <p className="muted small">{t("w.fuel.up.booked", { month: fmtDate(f.date).slice(3) })}</p>}
     </Sheet>
   );
 }

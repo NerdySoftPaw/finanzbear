@@ -191,7 +191,7 @@ export function reservePlan(
   const slower = pace.filter((p) => p.reachedOnPlan && (!p.reachedOnPace || p.reachedOnPace.slice(0, 7) !== p.reachedOnPlan.slice(0, 7)));
   const monthly = Math.ceil(items.reduce((s, i) => s + i.monthly, 0));
   const needed = Math.round(items.reduce((s, i) => s + i.due, 0));
-  const r = project.savings.find((s) => /rücklage/i.test(s.name));
+  const r = project.savings.find((s) => /rücklage|reserve/i.test(s.name));
   const reserveBalance = r ? (summary.savings.find((s) => s.id === r.id)?.balanceNow ?? 0) : null;
   return {
     items,

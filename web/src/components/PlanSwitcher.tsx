@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { PlanInfo } from "../sync/types";
 
@@ -48,18 +49,18 @@ export function PlanSwitcher({
 
   return (
     <div className="plan-switcher" ref={ref} data-tour="plan">
-      <button className="plan-button" onClick={() => setOpen((o) => !o)} title="Plan wechseln">
+      <button className="plan-button" onClick={() => setOpen((o) => !o)} title={t("w.shell.switcher.title")}>
         <span className="plan-name">{name}</span> ▾
       </button>
       {open && (
         <div className="menu">
           {plans.map((p) => item(p.id === current.id ? `✓ ${p.name}` : p.name, () => onSelect(p.id), p.id === current.id ? "active" : ""))}
           <div className="menu-sep" />
-          {item("Neuer Plan …", onNew)}
-          {item("Plan importieren (.kostenplan) …", onImport)}
-          {item("Plan umbenennen …", onRename)}
-          {item("Einführung erneut zeigen", onTour)}
-          {item("▶ Erklärvideo ansehen", onVideo)}
+          {item(t("w.shell.switcher.new"), onNew)}
+          {item(t("w.shell.switcher.import"), onImport)}
+          {item(t("w.shell.switcher.rename"), onRename)}
+          {item(t("w.shell.switcher.tour"), onTour)}
+          {item(t("w.shell.switcher.video"), onVideo)}
         </div>
       )}
     </div>

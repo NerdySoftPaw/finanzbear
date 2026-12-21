@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FuelType, FuelUp, Project } from "../types";
 import { fmtDate, money, formatLocale } from "../util";
 import { mapKey, stationKey } from "./api";
+import { t } from "../i18n";
 
 /** Categorical palette (PACE brand colours, distinguishable on the dark map). */
 const SERIES = ["#00ccf0", "#ff9601", "#86cb28", "#ffda01", "#ff5c8a", "#9085e9"];
@@ -18,12 +19,7 @@ export function vehicleColor(project: Project, id: string | null | undefined): s
 }
 
 type Period = "month" | "3m" | "year" | "all";
-const PERIODS: { value: Period; label: string }[] = [
-  { value: "month", label: "Dieser Monat" },
-  { value: "3m", label: "3 Monate" },
-  { value: "year", label: "12 Monate" },
-  { value: "all", label: "Alles" },
-];
+const PERIODS: Period[] = ["month", "3m", "year", "all"];
 
 function since(p: Period): string {
   const d = new Date();
@@ -45,7 +41,7 @@ interface StationGroup {
   ups: FuelUp[];
 }
 
-const FUEL_LABEL: Record<FuelType, string> = { e10: "E10", e5: "E5", diesel: "Diesel", other: "Andere" };
+const fuelLabel = (f: FuelType): string => (f === "other" ? t("w.fuel.type.otherShort") : { e10: "E10", e5: "E5", diesel: "Diesel" }[f]);
 
 interface PriceRow {
   station: StationGroup;
@@ -63,7 +59,7 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
   const [tilesOk, setTilesOk] = useState(true);
 
   const colorOf = (id: string | null | undefined) => vehicleColor(project, id);
-  const vname = (id: string | null | undefined) => project.vehicles.find((v) => v.id === id)?.name ?? "ohne Fahrzeug";
+  const vname = (id: string | null | undefined) => project.vehicles.find((v) => v.id === id)?.name ?? t("w.fuel.map.noVehicle");
 
   const ups = useMemo(() => {
     const from = since(period);
@@ -123,7 +119,7 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
         L.tileLayer(`/tiles/{z}/{x}/{y}.png?k=${k}`, {
           maxZoom: 19,
           attribution:
-            '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende',
+            t("w.fuel.map.osm", { link: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }),
         }).addTo(m);
         setTilesOk(true);
       })
@@ -179,14 +175,14 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
               return `<tr><td>${fmtDate(f.date)}</td><td>${f.liters ? `${f.liters.toLocaleString(formatLocale())} l` : ""}</td><td class="r">${f.amount ? money(f.amount) : "–"}</td><td class="r muted">${pl ? fmtPrice(pl) : ""}</td></tr>`;
             })
             .join("");
-          return `<div class="map-pop-sub"><span class="map-dot" style="background:${colorOf(vid || null)}"></span><strong>${esc(vname(vid || null))}</strong> · ${list.length}× getankt</div><table>${rows}</table>`;
+          return `<div class="map-pop-sub"><span class="map-dot" style="background:${colorOf(vid || null)}"></span><strong>${esc(vname(vid || null))}</strong> · ${esc(t("w.fuel.count", { count: list.length }))}</div><table>${rows}</table>`;
         })
         .join("");
       const avg = avgOf(g);
       L.marker(pos, { icon, title: `${g.name} · ${g.ups.length}×`, riseOnHover: true })
         .bindPopup(
-          `<div class="map-pop"><strong>${esc(g.name)}</strong>${best ? ' <span class="map-best">★ günstigste</span>' : ""}<div class="muted">${esc(g.address)}</div>` +
-            (avg.length ? `<div class="muted">Ø hier: ${avg.map((r) => `${FUEL_LABEL[r.fuel]} ${fmtPrice(r.avg)}`).join(" · ")}</div>` : "") +
+          `<div class="map-pop"><strong>${esc(g.name)}</strong>${best ? ` <span class="map-best">★ ${esc(t("w.fuel.cheapest"))}</span>` : ""}<div class="muted">${esc(g.address)}</div>` +
+            (avg.length ? `<div class="muted">${esc(t("w.fuel.map.avgHere", { prices: avg.map((r) => `${fuelLabel(r.fuel)} ${fmtPrice(r.avg)}`).join(" · ") }))}</div>` : "") +
             vehicles +
             `</div>`,
           { maxWidth: 320 },
@@ -205,12 +201,12 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
   return (
     <section className="fuel-map" data-tour="fuel-map">
       <div className="card-head">
-        <h3>Wo getankt</h3>
+        <h3>{t("w.fuel.map.title")}</h3>
         <span className="actions-inline">
-          <select value={period} onChange={(e) => setPeriod(e.target.value as Period)} aria-label="Zeitraum">
+          <select value={period} onChange={(e) => setPeriod(e.target.value as Period)} aria-label={t("w.fuel.map.period")}>
             {PERIODS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
+              <option key={p} value={p}>
+                {t(`w.fuel.map.${p}`)}
               </option>
             ))}
           </select>
@@ -219,7 +215,7 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
       {project.vehicles.length > 1 && (
         <div className="chips">
           <button className={`chip ${vehicle === "all" ? "active" : ""}`} onClick={() => setVehicle("all")}>
-            Alle Fahrzeuge
+            {t("w.fuel.map.allVehicles")}
           </button>
           {project.vehicles.map((v) => (
             <button key={v.id} className={`chip ${vehicle === v.id ? "active" : ""}`} onClick={() => setVehicle(v.id)}>
@@ -228,8 +224,8 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
           ))}
         </div>
       )}
-      <div ref={el} className="map-box" role="region" aria-label="Karte der Tankstellen" />
-      {!tilesOk && <p className="muted small">Kartenbild gerade nicht verfügbar – die Punkte stimmen trotzdem.</p>}
+      <div ref={el} className="map-box" role="region" aria-label={t("w.fuel.map.aria")} />
+      {!tilesOk && <p className="muted small">{t("w.fuel.map.noTiles")}</p>}
       <div className="map-foot small muted">
         {showLegend &&
           project.vehicles.map((v) => (
@@ -237,25 +233,25 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
               <span className="map-dot" style={{ background: colorOf(v.id) }} /> {v.name}
             </span>
           ))}
-        <span>Größe = wie oft · Farben = welches Fahrzeug</span>
+        <span>{t("w.fuel.map.legend")}</span>
         {cheapestKeys.size > 0 && (
           <span className="map-legend">
-            <span className="map-dot best" /> günstigste Tankstelle
+            <span className="map-dot best" /> {t("w.fuel.map.cheapestStation")}
           </span>
         )}
         {withoutPlace > 0 && (
           <button className="link small" onClick={() => onFix?.(unplaced[0])}>
-            {withoutPlace} ohne Ort – antippen zum Korrigieren
+            {t("w.fuel.map.unplaced", { count: withoutPlace })}
           </button>
         )}
-        {stations.length === 0 && withoutPlace === 0 && <span>Im Zeitraum nichts getankt.</span>}
+        {stations.length === 0 && withoutPlace === 0 && <span>{t("w.fuel.map.nothing")}</span>}
       </div>
 
       {prices.length > 0 && (
         <div className="price-list">
           <div className="group-head">
-            <span className="eyebrow">Preisvergleich</span>
-            <span className="muted small">Ø Betrag ÷ Liter</span>
+            <span className="eyebrow">{t("w.fuel.map.priceCompare")}</span>
+            <span className="muted small">{t("w.fuel.map.priceFormula")}</span>
           </div>
           <div className="list-card">
             {prices.map((r) => {
@@ -266,10 +262,10 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
                   <span className="grow">
                     <span className="row-title">
                       {r.station.name}
-                      {isTop && <span className="badge ok best-badge">günstigste</span>}
+                      {isTop && <span className="badge ok best-badge">{t("w.fuel.cheapest")}</span>}
                     </span>
                     <span className="muted small">
-                      {[r.station.address, fuels.length > 1 ? FUEL_LABEL[r.fuel] : null, `${r.count}× getankt`].filter(Boolean).join(" · ")}
+                      {[r.station.address, fuels.length > 1 ? fuelLabel(r.fuel) : null, t("w.fuel.count", { count: r.count })].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                   <span className="row-amount">

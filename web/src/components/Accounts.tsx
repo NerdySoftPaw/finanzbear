@@ -18,7 +18,9 @@ import { MissingReceipts } from "./Receipts";
 import { BulkAssign } from "./BulkAssign";
 import { confirmDialog } from "../platform";
 import { JOINT, type Account, type AccountKind, type AccountStatus, type Expected, type Forecast, type Booking, type LedgerRow, type Project, type Rule, type RowStatus } from "../types";
-import { ACCOUNT_KINDS, accountName as accountLabel, accountOf, accountOptions, accountOwner, addMonths, currentMonth, fmtDate, isMainAccount, money, MONTHS_LONG, newId, ownerOptions, todayIso, formatLocale } from "../util";
+import { accountKindLabel } from "@finanzbear/core";
+import { t } from "../i18n";
+import { ACCOUNT_KINDS, accountName as accountLabel, accountOf, accountOptions, accountOwner, addMonths, currentMonth, fmtDate, isMainAccount, money, monthsLong, newId, ownerOptions, todayIso, formatLocale } from "../util";
 import { AmountInput, DateInput, OwnerSelect } from "./Fields";
 import { Mascot } from "./Mascot";
 import { Sheet } from "./SavingsList";
@@ -27,23 +29,20 @@ import { ActualsCard } from "./ActualsCard";
 import { NewRecurring } from "./NewRecurring";
 import { YearCard } from "./YearCard";
 
-const STATUS: Record<RowStatus, { label: string; title: string }> = {
-  planned: { label: "Plan", title: "Laut Plan gebucht – noch nicht mit einem Kontoauszug bestätigt" },
-  confirmed: { label: "bestätigt", title: "Im Kontoauszug gefunden bzw. als erledigt eingetragen" },
-  bank: { label: "Bank", title: "Aus dem Kontoauszug, ohne Gegenstück im Plan" },
-  manual: { label: "manuell", title: "Von Hand eingetragen" },
-  upcoming: { label: "anstehend", title: "Wird laut Plan noch fällig" },
-  missing: { label: "fehlt", title: "Laut Plan fällig, aber nicht im Kontoauszug – zählt nicht zum Kontostand" },
-};
-const KIND: Record<LedgerRow["kind"], string> = {
-  cost: "Kosten",
-  income: "Einkommen",
-  debt: "Rate",
-  saving: "Sparen",
-  transfer: "Überweisung",
-  expense: "Auslage",
-  booking: "Buchung",
-};
+/** Badge label and tooltip of a ledger row status, in the current language. */
+const STATUS = (s: RowStatus) => ({ label: t(`w.accounts.status.${s}`), title: t(`w.accounts.status.${s}.title`) });
+const KIND = (k: LedgerRow["kind"]) => t(`w.accounts.kind.${k}`);
+/** Tax categories: the German value is stored in the booking, the label is translated. */
+const TAX: { value: string; key: string }[] = [
+  { value: "Handwerker", key: "craftsmen" },
+  { value: "Haushaltsnahe Dienstleistung", key: "household" },
+  { value: "Spende", key: "donation" },
+  { value: "Versicherung", key: "insurance" },
+  { value: "Arbeitsmittel", key: "workEquipment" },
+  { value: "Fortbildung", key: "training" },
+  { value: "Kinderbetreuung", key: "childcare" },
+  { value: "Gesundheit", key: "health" },
+];
 
 const maskIban = (iban: string) => {
   const s = iban.replace(/\s+/g, "");
@@ -163,7 +162,7 @@ export function Accounts({
     setEditBooking(null);
   };
   const deleteBooking = async (b: Booking) => {
-    if (!(await confirmDialog(`Buchung „${b.payee || b.purpose || money(b.amount)}“ löschen?`))) return;
+    if (!(await confirmDialog(t("w.accounts.booking.confirmDelete", { name: b.payee || b.purpose || money(b.amount) })))) return;
     onChange({ ...project, bookings: project.bookings.filter((x) => x.id !== b.id) });
     setEditBooking(null);
   };
@@ -191,20 +190,24 @@ export function Accounts({
         <div className="booking-main">
           <strong>{r.name || "–"}</strong>
           <span className="muted small">
-            {KIND[r.kind]}
+            {KIND(r.kind)}
             {!only && ` · ${accountName(r.account)}`}
             {r.detail && r.detail !== r.name && ` · ${r.detail}`}
           </span>
         </div>
-        <span className={`badge status-badge status-${r.status}`} title={STATUS[r.status].title}>
-          {STATUS[r.status].label}
+        <span className={`badge status-badge status-${r.status}`} title={STATUS(r.status).title}>
+          {STATUS(r.status).label}
         </span>
         {returned && (
           <span
             className="badge bad"
-            title={`${returned.role === "returned" ? "Zurückgebucht" : "Bucht eine Lastschrift zurück"} – ${returned.names.join(", ") || "die Zahlung"} ist wieder offen`}
+            title={
+              returned.names.length
+                ? t(returned.role === "returned" ? "w.accounts.return.returnedNames" : "w.accounts.return.returnsNames", { names: returned.names.join(", ") })
+                : t(returned.role === "returned" ? "w.accounts.return.returned" : "w.accounts.return.returns")
+            }
           >
-            Rücklastschrift
+            {t("w.accounts.return.badge")}
           </span>
         )}
         <div className="booking-amount">
@@ -220,7 +223,7 @@ export function Accounts({
       <div className="accounts-top" data-tour="accounts">
         {ledger.accounts.some((a) => a.balance !== null) && (
           <div className="row-between total-line">
-            <span className="muted">Alle Konten · Summe heute</span>
+            <span className="muted">{t("w.accounts.totalToday")}</span>
             <strong className="mono big-num">{money(ledger.accounts.reduce((s, a) => s + (a.balance ?? 0), 0))}</strong>
           </div>
         )}
@@ -237,10 +240,10 @@ export function Accounts({
           <button
             type="button"
             className="account-add"
-            title="Weiteres Konto: Girokonto, Kreditkarte, PayPal, Tagesgeld, Depot, Bargeld"
+            title={t("w.accounts.addTitle")}
             onClick={() => setEditAccount({ ...emptyAccount(newId()), owner: me ?? project.persons[0]?.id ?? JOINT })}
           >
-            + Konto hinzufügen
+            {t("w.accounts.add")}
           </button>
         )}
       </div>
@@ -250,34 +253,34 @@ export function Accounts({
 
       <div className="panel-head bookings-head" data-tour="bookings">
         <div className="month-nav">
-          <button className="icon" title="Vormonat" onClick={() => setMonth(addMonths(`${month}-01`, -1).slice(0, 7))}>
+          <button className="icon" title={t("w.accounts.prevMonth")} onClick={() => setMonth(addMonths(`${month}-01`, -1).slice(0, 7))}>
             ‹
           </button>
           <strong>
-            {MONTHS_LONG[m - 1]} {y}
+            {monthsLong()[m - 1]} {y}
           </strong>
-          <button className="icon" title="Nächster Monat" onClick={() => setMonth(addMonths(`${month}-01`, 1).slice(0, 7))}>
+          <button className="icon" title={t("w.accounts.nextMonth")} onClick={() => setMonth(addMonths(`${month}-01`, 1).slice(0, 7))}>
             ›
           </button>
         </div>
-        <input className="booking-search" type="search" placeholder="Suchen …" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input className="booking-search" type="search" placeholder={t("w.accounts.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="actions">
           {!planning && bank.links.length > 0 && (
-            <button onClick={bank.refresh} disabled={bank.busy} title="Kontostand und Buchungen jetzt von der Bank abrufen">
-              {bank.busy ? "Abruf …" : "↻ Bank"}
+            <button onClick={bank.refresh} disabled={bank.busy} title={t("w.accounts.bankRefreshTitle")}>
+              {bank.busy ? t("w.accounts.bankRefreshing") : t("w.accounts.bankRefresh")}
             </button>
           )}
           {!planning && project.bookings.filter((b) => b.source !== "manual" && !b.matched).length > 1 && (
-            <button onClick={() => setBulk(true)}>Nach Empfänger zuordnen</button>
+            <button onClick={() => setBulk(true)}>{t("w.accounts.bulk.title")}</button>
           )}
           {!planning && unmatched.length > 0 && (
-            <button onClick={() => setTaler(true)} title="Offene Buchungen mit gpt-5-nano den geplanten Zahlungen zuordnen">
-              Taler ordnet zu
+            <button onClick={() => setTaler(true)} title={t("w.accounts.taler.buttonTitle")}>
+              {t("w.accounts.taler.title")}
             </button>
           )}
-          {!planning && <button onClick={onImport}>Kontoauszug</button>}
+          {!planning && <button onClick={onImport}>{t("w.accounts.import.title")}</button>}
           <button className="primary" onClick={() => setEditBooking({ booking: newBooking(), isNew: true })}>
-            + Buchung
+            {t("w.accounts.booking.add")}
           </button>
         </div>
       </div>
@@ -285,7 +288,7 @@ export function Accounts({
       {notice && <p className="small pos-text">{notice}</p>}
       <div className="chips">
         <button className={`chip ${only === null ? "active" : ""}`} onClick={() => setOnly(null)}>
-          Alle Konten
+          {t("w.accounts.allAccounts")}
         </button>
         {ledger.accounts.map((a) => (
           <button key={a.id} className={`chip ${only === a.id ? "active" : ""}`} onClick={() => setOnly(a.id)}>
@@ -294,15 +297,15 @@ export function Accounts({
         ))}
       </div>
       <p className="small">
-        Eingänge <strong className="mono pos">{money(incoming)}</strong> · Ausgänge <strong className="mono neg">{money(outgoing)}</strong>
-        {only === null && <span className="muted"> · Überweisungen aufs Gemeinschaftskonto zählen auf beiden Seiten</span>}
+        {t("w.accounts.incoming")} <strong className="mono pos">{money(incoming)}</strong> · {t("w.accounts.outgoing")} <strong className="mono neg">{money(outgoing)}</strong>
+        {only === null && <span className="muted"> · {t("w.accounts.transfersBothSides")}</span>}
       </p>
 
       <ActualsCard planId={planId} project={project} month={month} onChange={onChange} />
 
       {upcoming.length > 0 && (
         <section className="booking-day upcoming">
-          <h4 className="form-h">Anstehend in diesem Monat ({upcoming.length})</h4>
+          <h4 className="form-h">{t("w.accounts.upcoming", { count: upcoming.length })}</h4>
           {upcoming
             .slice()
             .reverse()
@@ -318,19 +321,19 @@ export function Accounts({
       {byDay.size === 0 && upcoming.length === 0 ? (
         <div className="mascot-row">
           <Mascot pose="sleep" size={64} />
-          <p className="muted">{q ? "Keine Buchung gefunden." : "In diesem Monat gibt es noch keine Buchungen."}</p>
+          <p className="muted">{q ? t("w.accounts.noneFound") : t("w.accounts.noneThisMonth")}</p>
         </div>
       ) : (
         [...byDay.entries()].map(([day, list]) => (
           <section key={day} className="booking-day">
-            <h4 className="form-h">{day === today ? "Heute" : fmtDate(day)}</h4>
+            <h4 className="form-h">{day === today ? t("w.accounts.today") : fmtDate(day)}</h4>
             {list.map(rowView)}
           </section>
         ))
       )}
 
       {planning && (
-        <p className="muted small">Buchungen, Zuordnungen und Kontostände sind Tatsachen: Sie werden auch im Planspiel in den echten Daten gespeichert.</p>
+        <p className="muted small">{t("w.accounts.planningNote")}</p>
       )}
 
       <YearCard planId={planId} project={project} year={y} onChange={onChange} />
@@ -347,10 +350,10 @@ export function Accounts({
       )}
 
       <p className="muted small legend">
-        <span className="badge status-badge status-planned">Plan</span> gilt am Fälligkeitstag als gebucht, bis ein Kontoauszug
-        es bestätigt · <span className="badge status-badge status-confirmed">bestätigt</span> im Kontoauszug gefunden ·{" "}
-        <span className="badge status-badge status-bank">Bank</span> nur im Kontoauszug ·{" "}
-        <span className="badge status-badge status-missing">fehlt</span> nicht im Kontoauszug, zählt nicht mit
+        <span className="badge status-badge status-planned">{STATUS("planned").label}</span> {t("w.accounts.legend.planned")} ·{" "}
+        <span className="badge status-badge status-confirmed">{STATUS("confirmed").label}</span> {t("w.accounts.legend.confirmed")} ·{" "}
+        <span className="badge status-badge status-bank">{STATUS("bank").label}</span> {t("w.accounts.legend.bank")} ·{" "}
+        <span className="badge status-badge status-missing">{STATUS("missing").label}</span> {t("w.accounts.legend.missing")}
       </p>
 
       {bulk && <BulkAssign project={project} onChange={onChange} onClose={() => setBulk(false)} />}
@@ -363,7 +366,7 @@ export function Accounts({
           onApply={(p, n) => {
             onChange(p);
             setTaler(false);
-            setNotice(`${n} Buchung${n === 1 ? "" : "en"} zugeordnet`);
+            setNotice(t("w.accounts.assignedNotice", { count: n }));
             window.setTimeout(() => setNotice(null), 4000);
           }}
         />
@@ -406,11 +409,11 @@ function AccountDetail({ a, link, forecast }: { a: AccountStatus; link?: BankLin
   if (link) {
     const expired = (expiresInDays ?? 0) < 0;
     parts.push({
-      text: expired ? "Bankfreigabe abgelaufen – neu verbinden" : (link.lastError ?? `Bank ${ago(link.lastSync)}`),
+      text: expired ? t("w.accounts.detail.expired") : (link.lastError ?? t("w.accounts.detail.bank", { ago: ago(link.lastSync) })),
       warn: expired || !!link.lastError || (expiresInDays ?? 99) <= 14,
     });
-  } else if (a.coveredUntil) parts.push({ text: `Auszug bis ${fmtDate(a.coveredUntil).slice(0, 6)}` });
-  if (forecast?.negativeFrom) parts.push({ text: `ab ${fmtDate(forecast.negativeFrom).slice(0, 6)} im Minus`, warn: true });
+  } else if (a.coveredUntil) parts.push({ text: t("w.accounts.detail.statementUntil", { date: fmtDate(a.coveredUntil).slice(0, 6) }) });
+  if (forecast?.negativeFrom) parts.push({ text: t("w.accounts.detail.negativeFrom", { date: fmtDate(forecast.negativeFrom).slice(0, 6) }), warn: true });
   return (
     <>
       {parts.map((p, i) => (
@@ -467,52 +470,52 @@ function AccountDialog({
     });
   return (
     <Sheet
-      title={isNew ? "Neues Konto" : name || "Konto"}
-      submit="Speichern"
+      title={isNew ? t("w.accounts.dialog.new") : name || t("w.accounts.account")}
+      submit={t("w.accounts.save")}
       valid
       onClose={onClose}
       onSubmit={() => onSave(a.balance === null ? { ...a, balanceDate: null } : a)}
     >
       <div className="form-row">
         <label className="field">
-          <span>Kontostand</span>
-          <AmountInput value={a.balance} allowEmpty placeholder="aus der Banking-App" onChange={(v) => set({ balance: v })} />
+          <span>{t("w.accounts.dialog.balance")}</span>
+          <AmountInput value={a.balance} allowEmpty placeholder={t("w.accounts.dialog.balancePlaceholder")} onChange={(v) => set({ balance: v })} />
         </label>
         <label className="field">
-          <span>am Ende von</span>
+          <span>{t("w.accounts.dialog.balanceDate")}</span>
           <DateInput value={a.balanceDate} onChange={(v) => v && set({ balanceDate: v })} />
         </label>
       </div>
       <p className="muted small">
-        Ab diesem Stand rechnet finanzbear alle Buchungen mit: laut Plan fällige Zahlungen, Kontoauszüge und deine eigenen Buchungen.
+        {t("w.accounts.dialog.balanceHint")}
       </p>
       {kind === "giro" && (
         <div className="form-row">
           <label className="field">
-            <span>Dispo</span>
-            <AmountInput value={a.creditLimit ?? null} allowEmpty placeholder="kein Dispo" onChange={(v) => set({ creditLimit: v != null && v > 0 ? v : null })} />
+            <span>{t("w.accounts.dialog.overdraft")}</span>
+            <AmountInput value={a.creditLimit ?? null} allowEmpty placeholder={t("w.accounts.dialog.noOverdraft")} onChange={(v) => set({ creditLimit: v != null && v > 0 ? v : null })} />
           </label>
           <span />
         </div>
       )}
       <label className="field">
-        <span>Name</span>
-        <input value={a.name} placeholder={name || "z. B. ING Girokonto, Visa, PayPal Kevin"} onChange={(e) => set({ name: e.target.value })} />
+        <span>{t("w.accounts.dialog.name")}</span>
+        <input value={a.name} placeholder={name || t("w.accounts.dialog.namePlaceholder")} onChange={(e) => set({ name: e.target.value })} />
       </label>
       {!main && (
         <div className="form-row">
           <label className="field">
-            <span>Art</span>
+            <span>{t("w.accounts.dialog.kind")}</span>
             <select value={kind} onChange={(e) => setKind(e.target.value as AccountKind)}>
               {ACCOUNT_KINDS.map((k) => (
                 <option key={k.value} value={k.value}>
-                  {k.label}
+                  {accountKindLabel(k.value)}
                 </option>
               ))}
             </select>
           </label>
           <label className="field">
-            <span>Gehört</span>
+            <span>{t("w.accounts.dialog.owner")}</span>
             <OwnerSelect value={a.owner || JOINT} options={ownerOptions(project)} onChange={(owner) => set({ owner })} />
           </label>
         </div>
@@ -520,9 +523,9 @@ function AccountDialog({
       {(kind === "paypal" || kind === "credit") && (
         <div className="form-row">
           <label className="field">
-            <span>Abgebucht von</span>
+            <span>{t("w.accounts.dialog.fundedBy")}</span>
             <select value={a.fundedBy ?? ""} onChange={(e) => set({ fundedBy: e.target.value || null })}>
-              <option value="">– keinem Konto –</option>
+              <option value="">{t("w.accounts.dialog.noAccount")}</option>
               {accountOptions(project)
                 .filter((o) => o.value !== a.id)
                 .map((o) => (
@@ -534,11 +537,11 @@ function AccountDialog({
           </label>
           {kind === "credit" && (
             <label className="field">
-              <span>Abrechnung am</span>
+              <span>{t("w.accounts.dialog.settlement")}</span>
               <select value={a.settlementDay ?? 1} onChange={(e) => set({ settlementDay: Number(e.target.value) })}>
                 {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
                   <option key={d} value={d}>
-                    {d}. des Monats
+                    {t("w.accounts.dialog.dayOfMonth", { day: d })}
                   </option>
                 ))}
               </select>
@@ -546,42 +549,42 @@ function AccountDialog({
           )}
           {kind === "credit" && (
             <label className="field">
-              <span>Kreditlimit</span>
-              <AmountInput value={a.creditLimit ?? null} allowEmpty placeholder="z. B. 2.000" onChange={(v) => set({ creditLimit: v != null && v > 0 ? v : null })} />
+              <span>{t("w.accounts.dialog.creditLimit")}</span>
+              <AmountInput value={a.creditLimit ?? null} allowEmpty placeholder={t("w.accounts.dialog.creditLimitPlaceholder")} onChange={(v) => set({ creditLimit: v != null && v > 0 ? v : null })} />
             </label>
           )}
         </div>
       )}
       <div className="form-row">
         <label className="field">
-          <span>Bank</span>
-          <input value={a.bank} placeholder="z. B. Sparkasse" onChange={(e) => set({ bank: e.target.value })} />
+          <span>{t("w.accounts.dialog.bank")}</span>
+          <input value={a.bank} placeholder={t("w.accounts.bankPlaceholder")} onChange={(e) => set({ bank: e.target.value })} />
         </label>
         <label className="field">
           <span>IBAN</span>
           <input value={a.iban} placeholder="DE…" autoComplete="off" onChange={(e) => set({ iban: e.target.value.toUpperCase() })} />
         </label>
       </div>
-      <p className="muted small">Mit der IBAN wird ein Kontoauszug beim Import automatisch diesem Konto zugeordnet.</p>
+      <p className="muted small">{t("w.accounts.dialog.ibanHint")}</p>
       <details className="small" open={!main && (kind === "paypal" || kind === "credit")}>
-        <summary>Umbuchungen erkennen</summary>
+        <summary>{t("w.accounts.dialog.internal")}</summary>
         <label className="field">
-          <span>Weitere Kennungen (Kartennummer, PayPal-Kennung …)</span>
-          <input value={list(a.identifiers)} placeholder="durch Komma getrennt" onChange={(e) => set({ identifiers: parse(e.target.value) })} />
+          <span>{t("w.accounts.dialog.identifiers")}</span>
+          <input value={list(a.identifiers)} placeholder={t("w.accounts.dialog.commaSeparated")} onChange={(e) => set({ identifiers: parse(e.target.value) })} />
         </label>
         <label className="field">
-          <span>Buchungen anderer Konten mit diesem Text sind Umbuchungen hierher</span>
-          <input value={list(a.internalPatterns)} placeholder="z. B. PayPal Europe, Kreditkartenabrechnung" onChange={(e) => set({ internalPatterns: parse(e.target.value) })} />
+          <span>{t("w.accounts.dialog.patterns")}</span>
+          <input value={list(a.internalPatterns)} placeholder={t("w.accounts.dialog.patternsPlaceholder")} onChange={(e) => set({ internalPatterns: parse(e.target.value) })} />
         </label>
       </details>
       {main && a.id !== JOINT && (
         <label className="field">
-          <span>Überweisungen aufs Gemeinschaftskonto zählen für den Folgemonat ab dem</span>
+          <span>{t("w.accounts.dialog.nextMonthFrom")}</span>
           <select value={a.nextMonthFrom ?? ""} onChange={(e) => set({ nextMonthFrom: e.target.value ? Number(e.target.value) : null })}>
-            <option value="">– nie (Kalendermonat) –</option>
+            <option value="">{t("w.accounts.dialog.never")}</option>
             {[20, 22, 24, 25, 26, 27, 28].map((d) => (
               <option key={d} value={d}>
-                {d}. des Monats
+                {t("w.accounts.dialog.dayOfMonth", { day: d })}
               </option>
             ))}
           </select>
@@ -590,7 +593,7 @@ function AccountDialog({
       {bankEnabled && <BankSection planId={planId} account={initial.id} link={link} ownKey={bankOwnKey} onDisconnected={onDisconnected} />}
       {periods.length > 0 && (
         <details className="small">
-          <summary>Importierte Kontoauszüge ({periods.length})</summary>
+          <summary>{t("w.accounts.dialog.statements", { count: periods.length })}</summary>
           {periods.map(([from, to]) => (
             <div key={from} className="settled-row">
               <span>
@@ -599,7 +602,7 @@ function AccountDialog({
               <button
                 type="button"
                 className="icon danger"
-                title="Zeitraum entfernen (Plan gilt hier wieder)"
+                title={t("w.accounts.dialog.removePeriod")}
                 onClick={() => {
                   const next = { ...a.statements };
                   delete next[from];
@@ -621,7 +624,7 @@ function AccountDialog({
             onSave({ ...a, archived: true });
           }}
         >
-          Konto archivieren (Buchungen bleiben erhalten)
+          {t("w.accounts.dialog.archive")}
         </button>
       )}
     </Sheet>
@@ -693,7 +696,7 @@ function BookingDialog({
   const planOption = (e: Expected) => (
     <option key={planKey(e)} value={planKey(e)}>
       {fmtDate(e.date)} · {e.name} · {money(e.amount)} · {ownerName(e.account)}
-      {takenBy(planKey(e)) ? " (schon belegt)" : ""}
+      {takenBy(planKey(e)) ? ` ${t("w.accounts.booking.takenParen")}` : ""}
     </option>
   );
   const matchedPlan = b.matched && /^(cost|income|debt):/.test(b.matched) ? b.matched : b.matched === "none" ? "none" : "";
@@ -729,27 +732,27 @@ function BookingDialog({
     onSave(next, undefined, move && planEntryOwner !== null && planEntryOwner !== next.account, always && canRule ? ruleFor(next) : null);
   };
   return (
-    <Sheet title={isNew ? "Buchung eintragen" : "Buchung"} submit="Speichern" valid={valid} onClose={onClose} onSubmit={submit}>
+    <Sheet title={isNew ? t("w.accounts.booking.new") : t("w.accounts.booking.title")} submit={t("w.accounts.save")} valid={valid} onClose={onClose} onSubmit={submit}>
       <div className="chips">
         <button type="button" className={`chip ${out ? "active" : ""}`} onClick={() => setOut(true)}>
-          Ausgang
+          {t("w.accounts.booking.out")}
         </button>
         <button type="button" className={`chip ${!out ? "active" : ""}`} onClick={() => setOut(false)}>
-          Eingang
+          {t("w.accounts.booking.in")}
         </button>
       </div>
       <div className="form-row">
         <label className="field">
-          <span>Betrag</span>
+          <span>{t("w.accounts.booking.amount")}</span>
           <AmountInput value={abs} allowEmpty onChange={setAbs} />
         </label>
         <label className="field">
-          <span>Datum</span>
+          <span>{t("w.accounts.booking.date")}</span>
           <DateInput value={b.date} onChange={(v) => v && set({ date: v })} />
         </label>
       </div>
       <label className="field">
-        <span>Konto</span>
+        <span>{t("w.accounts.account")}</span>
         <select value={b.account} onChange={(e) => set({ account: e.target.value })}>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
@@ -759,34 +762,39 @@ function BookingDialog({
         </select>
       </label>
       <label className="field">
-        <span>{out ? "Empfänger" : "Von"}</span>
+        <span>{out ? t("w.accounts.booking.payee") : t("w.accounts.booking.from")}</span>
         <input autoFocus={isNew} value={b.payee} onChange={(e) => set({ payee: e.target.value })} />
       </label>
       <label className="field">
-        <span>Verwendungszweck</span>
+        <span>{t("w.accounts.booking.purpose")}</span>
         <input value={b.purpose} onChange={(e) => set({ purpose: e.target.value })} />
       </label>
       {pair && (
         <div className="field">
           <span>
-            <span className="badge bad">Rücklastschrift</span>{" "}
-            {pair.role === "returned" ? "Diese Lastschrift wurde zurückgebucht" : "Bucht eine Lastschrift zurück"}
-            {pair.role === "returned" && pair.ret ? ` (${fmtDate(pair.ret.date)})` : pair.role === "return" && pair.original ? ` vom ${fmtDate(pair.original.date)}` : ""}
+            <span className="badge bad">{t("w.accounts.return.badge")}</span>{" "}
+            {pair.role === "returned"
+              ? pair.ret
+                ? t("w.accounts.return.wasReturnedOn", { date: fmtDate(pair.ret.date) })
+                : t("w.accounts.return.wasReturned")
+              : pair.role === "return" && pair.original
+                ? t("w.accounts.return.returnsOf", { date: fmtDate(pair.original.date) })
+                : t("w.accounts.return.returnsBooking")}
           </span>
           <p className="small">
-            {pair.names.length ? `${pair.names.join(", ")} ist wieder offen – Zahlung nachholen.` : "Die Zahlung ist wieder offen."} Der Kontostand ändert sich nicht: Abbuchung und
-            Rückbuchung heben sich auf.
+            {pair.names.length ? t("w.accounts.return.namesOpen", { names: pair.names.join(", ") }) : t("w.accounts.return.paymentOpen")}{" "}
+            {t("w.accounts.return.balanceUnchanged")}
           </p>
           <div className="row-buttons">
             <button type="button" className="small" onClick={() => onUndoReturn(initial)}>
-              Zuordnung rückgängig
+              {t("w.accounts.return.undo")}
             </button>
           </div>
         </div>
       )}
       {split && (
         <div className="field split-box">
-          <span>Sammelabbuchung: deckt mehrere Zahlungen ab</span>
+          <span>{t("w.accounts.split.title")}</span>
           <div className="row-buttons">
             <button
               type="button"
@@ -796,10 +804,10 @@ function BookingDialog({
                 setSplit(s.length ? s.map(planKey) : []);
               }}
             >
-              Passende Kombination suchen
+              {t("w.accounts.split.suggest")}
             </button>
             <button type="button" className="link small" onClick={() => setSplit(null)}>
-              nur eine Zahlung
+              {t("w.accounts.split.single")}
             </button>
           </div>
           <ul className="split-list">
@@ -812,29 +820,30 @@ function BookingDialog({
                     onChange={(ev) => setSplit(ev.target.checked ? [...split, planKey(e)] : split.filter((k) => k !== planKey(e)))}
                   />{" "}
                   {fmtDate(e.date)} · {e.name} · {money(e.amount)}
-                  {takenBy(planKey(e)) ? " (schon belegt)" : ""}
+                  {takenBy(planKey(e)) ? ` ${t("w.accounts.booking.takenParen")}` : ""}
                 </label>
               </li>
             ))}
           </ul>
           <span className={`small ${Math.abs(splitSum - (abs ?? 0)) < 0.01 ? "" : "warn-text"}`}>
-            Summe {money(splitSum)} von {money(abs ?? 0)}
+            {t("w.accounts.split.sum", { sum: money(splitSum), total: money(abs ?? 0) })}
           </span>
         </div>
       )}
       {!split && !pair && !(transferable && from && from !== "none") && (
-        <div className="assign-options" role="radiogroup" aria-label="Gehört zu">
-          <span className="eyebrow">Gehört zu</span>
+        <div className="assign-options" role="radiogroup" aria-label={t("w.accounts.booking.belongsTo")}>
+          <span className="eyebrow">{t("w.accounts.booking.belongsTo")}</span>
           {((abs ?? 0) > 0 ? planOptions.fitting.slice(0, 3) : []).map((e) => {
             const k = planKey(e);
             return (
               <button key={k} type="button" role="radio" aria-checked={matchedPlan === k} className={`assign-option ${matchedPlan === k ? "on" : ""}`} onClick={() => set({ matched: k })}>
                 <span className="radio-dot" />
                 <span className="grow">
-                  <strong>{e.name || "(ohne Bezeichnung)"}</strong>
+                  <strong>{e.name || t("w.accounts.booking.unnamed")}</strong>
                   <span className="muted small">
                     {fmtDate(e.date)} · {money(e.amount)} · {ownerName(e.account)}
-                    {takenBy(k) ? " · schon belegt" : " · passt"}
+                    {" · "}
+                    {takenBy(k) ? t("w.accounts.booking.taken") : t("w.accounts.booking.fits")}
                   </span>
                 </span>
               </button>
@@ -843,61 +852,61 @@ function BookingDialog({
           <button type="button" role="radio" aria-checked={matchedPlan === "none"} className={`assign-option ${matchedPlan === "none" ? "on" : ""}`} onClick={() => set({ matched: "none" })}>
             <span className="radio-dot" />
             <span className="grow">
-              <strong>Gehört zu nichts im Plan</strong>
+              <strong>{t("w.accounts.booking.nothing")}</strong>
             </span>
           </button>
         </div>
       )}
       {!split && !pair && !(transferable && from && from !== "none") && (
         <label className="field">
-          <span>Andere Zahlung aus dem Plan</span>
+          <span>{t("w.accounts.booking.otherPayment")}</span>
           <select value={matchedPlan} onChange={(e) => set({ matched: e.target.value || null })}>
-            <option value="">– nicht zugeordnet –</option>
-            <option value="none">gehört zu nichts im Plan</option>
+            <option value="">{t("w.accounts.booking.unassigned")}</option>
+            <option value="none">{t("w.accounts.assign.nothing")}</option>
             {/* Keep a current match selectable even if it lies outside the ±45 days. */}
             {matchedPlan && matchedPlan !== "none" && ![...planOptions.fitting, ...planOptions.other].some((e) => planKey(e) === matchedPlan) && (
-              <option value={matchedPlan}>aktuell zugeordnet</option>
+              <option value={matchedPlan}>{t("w.accounts.booking.current")}</option>
             )}
-            {planOptions.fitting.length > 0 && <optgroup label="Passend">{planOptions.fitting.map(planOption)}</optgroup>}
-            {planOptions.other.length > 0 && <optgroup label="Weitere (±45 Tage)">{planOptions.other.map(planOption)}</optgroup>}
+            {planOptions.fitting.length > 0 && <optgroup label={t("w.accounts.booking.fitting")}>{planOptions.fitting.map(planOption)}</optgroup>}
+            {planOptions.other.length > 0 && <optgroup label={t("w.accounts.booking.moreDays")}>{planOptions.other.map(planOption)}</optgroup>}
           </select>
           {out && (
             <button type="button" className="link small" onClick={() => setSplit(matchedPlan && matchedPlan !== "none" ? [matchedPlan] : [])}>
-              Mehrere Zahlungen (Sammelabbuchung) …
+              {t("w.accounts.split.open")}
             </button>
           )}
         </label>
       )}
       {canRule && !split && (
         <label className="inline-check small">
-          <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} /> Künftig immer so zuordnen
-          {proposedRule!.iban ? " (gleiche IBAN)" : ` („${proposedRule!.payee}“)`}
+          <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} />{" "}
+          {proposedRule!.iban ? t("w.accounts.alwaysIban") : t("w.accounts.alwaysPayee", { payee: proposedRule!.payee })}
         </label>
       )}
       {planEntryOwner !== null && planEntryOwner !== b.account && (
         <label className="inline-check small">
-          <input type="checkbox" checked={move} onChange={(e) => setMove(e.target.checked)} /> Planeintrag läuft über {ownerName(planEntryOwner)} – im
-          Plan auf {ownerName(b.account)} umstellen
+          <input type="checkbox" checked={move} onChange={(e) => setMove(e.target.checked)} />{" "}
+          {t("w.accounts.booking.move", { planned: ownerName(planEntryOwner), account: ownerName(b.account) })}
         </label>
       )}
       {transferable && (
         <label className="field">
-          <span>Überweisung von</span>
+          <span>{t("w.accounts.booking.transferFrom")}</span>
           <select value={from} onChange={(e) => setFrom(e.target.value)}>
-            <option value="">– automatisch erkennen –</option>
+            <option value="">{t("w.accounts.booking.autoDetect")}</option>
             {project.persons.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
-            <option value="none">keine Überweisung</option>
+            <option value="none">{t("w.accounts.booking.noTransfer")}</option>
           </select>
         </label>
       )}
       {out && (
         <label className="field">
-          <span>Kategorie</span>
-          <input list="booking-categories" value={b.category ?? ""} placeholder="aus dem Plan bzw. leer" onChange={(e) => set({ category: e.target.value })} />
+          <span>{t("w.accounts.booking.category")}</span>
+          <input list="booking-categories" value={b.category ?? ""} placeholder={t("w.accounts.booking.categoryPlaceholder")} onChange={(e) => set({ category: e.target.value })} />
           <datalist id="booking-categories">
             {[...categories, "Umbuchung"].map((c) => (
               <option key={c} value={c} />
@@ -907,7 +916,7 @@ function BookingDialog({
       )}
       {paperless && docs.length > 0 && (
         <div className="field">
-          <span>Beleg{docs.length > 1 ? "e" : ""} · {linked?.name}</span>
+          <span>{t("w.accounts.booking.receipts", { count: docs.length, name: linked?.name ?? "" })}</span>
           <div className="doc-list">
             {docs.map(([id, d]) => (
               <button type="button" key={id} className="doc-item" title={d.title} onClick={() => setViewing({ id, title: d.title })}>
@@ -919,7 +928,7 @@ function BookingDialog({
       )}
       {paperless && receiptCandidates.length > 0 && (
         <div className="field">
-          <span>Passender Beleg gefunden</span>
+          <span>{t("w.accounts.booking.receiptFound")}</span>
           {receiptCandidates.map((c) => (
             <div key={c.id} className="recurring-row">
               <Thumb planId={paperless.planId} id={Object.keys(c.documents ?? {})[0]} />
@@ -928,7 +937,7 @@ function BookingDialog({
               </span>
               <span />
               <button type="button" className="small" onClick={() => set({ matched: `cost:${c.id}:${c.startDate}` })}>
-                Verknüpfen
+                {t("w.accounts.booking.link")}
               </button>
             </div>
           ))}
@@ -939,36 +948,37 @@ function BookingDialog({
       )}
       {out && (
         <label className="field">
-          <span>Steuer</span>
+          <span>{t("w.accounts.booking.tax")}</span>
           <select value={b.tax ?? "?"} onChange={(e) => set({ tax: e.target.value === "?" ? null : e.target.value })}>
-            <option value="?">– noch nicht geprüft –</option>
-            <option value="">nicht relevant</option>
-            {["Handwerker", "Haushaltsnahe Dienstleistung", "Spende", "Versicherung", "Arbeitsmittel", "Fortbildung", "Kinderbetreuung", "Gesundheit"].map((t) => (
-              <option key={t} value={t}>
-                {t}
+            <option value="?">{t("w.accounts.booking.taxUnchecked")}</option>
+            <option value="">{t("w.accounts.booking.taxNone")}</option>
+            {TAX.map((x) => (
+              <option key={x.value} value={x.value}>
+                {t(`w.accounts.tax.${x.key}`)}
               </option>
             ))}
+            {b.tax && !TAX.some((x) => x.value === b.tax) && <option value={b.tax}>{b.tax}</option>}
           </select>
         </label>
       )}
       {transferable && from && from !== "none" && from !== fromMatched && (
-        <p className="muted small">finanzbear merkt sich den Absender – künftige Überweisungen von dort werden automatisch erkannt.</p>
+        <p className="muted small">{t("w.accounts.booking.senderNote")}</p>
       )}
       {(() => {
         const day = accounts.find((a) => a.id === b.account)?.balanceDate;
         return day && b.date <= day ? (
-          <p className="muted small">Liegt am oder vor dem eingetragenen Kontostand ({fmtDate(day)}) – der aktuelle Kontostand ändert sich dadurch nicht.</p>
+          <p className="muted small">{t("w.accounts.booking.beforeBalance", { date: fmtDate(day) })}</p>
         ) : null;
       })()}
       {b.source !== "manual" && (
         <p className="muted small">
-          {b.source === "csv" ? "Aus einem Kontoauszug importiert." : "Von der Bank abgerufen."}
-          {b.matched && !pair && " Einer geplanten Zahlung zugeordnet."}
+          {b.source === "csv" ? t("w.accounts.booking.fromCsv") : t("w.accounts.booking.fromBank")}
+          {b.matched && !pair && ` ${t("w.accounts.booking.matched")}`}
         </p>
       )}
       {!isNew && (
         <button type="button" className="danger link" onClick={() => onDelete(b)}>
-          Buchung löschen
+          {t("w.accounts.booking.delete")}
         </button>
       )}
     </Sheet>
@@ -1014,7 +1024,7 @@ function BankSection({
     }
   };
   const disconnect = async () => {
-    if (!(await confirmDialog("Verbindung zur Bank trennen? Bereits abgerufene Buchungen bleiben erhalten."))) return;
+    if (!(await confirmDialog(t("w.accounts.bank.confirmDisconnect")))) return;
     await disconnectBank(planId, account).catch(() => undefined);
     onDisconnected();
   };
@@ -1022,14 +1032,14 @@ function BankSection({
   const shown = (banks ?? []).filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 40);
   return (
     <section className="bank-section">
-      <h4 className="form-h">Bankverbindung</h4>
+      <h4 className="form-h">{t("w.accounts.bank.title")}</h4>
       {link && !picking ? (
         <>
           <p className="small">
             <strong>{link.aspspName}</strong> {link.iban && `· ${maskIban(link.iban)}`}
             <br />
             <span className="muted">
-              Abgerufen {ago(link.lastSync)} · Freigabe bis {new Date(link.validUntil * 1000).toLocaleDateString(formatLocale())}
+              {t("w.accounts.bank.status", { ago: ago(link.lastSync), date: new Date(link.validUntil * 1000).toLocaleDateString(formatLocale()) })}
             </span>
             {link.lastError && (
               <>
@@ -1039,62 +1049,60 @@ function BankSection({
             )}
           </p>
           <div className="actions">
-            <button type="button" disabled={!ownKey} title={ownKey ? undefined : "Erst eigenen Enable-Banking-Schlüssel hinterlegen"} onClick={() => setPicking(true)}>
-              Neu verbinden
+            <button type="button" disabled={!ownKey} title={ownKey ? undefined : t("w.accounts.bank.needKey")} onClick={() => setPicking(true)}>
+              {t("w.accounts.bank.reconnect")}
             </button>
             <button type="button" className="danger" onClick={disconnect}>
-              Trennen
+              {t("w.accounts.bank.disconnect")}
             </button>
           </div>
         </>
       ) : !picking && !ownKey ? (
         <p className="muted small">
-          Für den automatischen Abruf brauchst du eine eigene, kostenlose Enable-Banking-Anwendung. Lege sie an und hinterlege sie unter{" "}
-          <strong>Mehr → Einstellungen → Bankzugang</strong> –{" "}
+          {t("w.accounts.bank.noKey")} <strong>{t("w.accounts.bank.noKeyPath")}</strong> –{" "}
           <a href={BANK_GUIDE} target="_blank" rel="noreferrer">
-            Anleitung
+            {t("w.accounts.bank.guide")}
           </a>
-          . Ohne Anwendung: Kontoauszug importieren (CSV, CAMT, MT940).
+          . {t("w.accounts.bank.noKeyAlt")}
         </p>
       ) : !picking ? (
         <>
           <p className="muted small">
-            Kontostand und Buchungen automatisch von der Bank holen (mehrmals täglich). Du meldest dich dafür einmal bei deiner Bank an – finanzbear
-            bekommt nur Lesezugriff, nie deine Zugangsdaten. Die Freigabe gilt rund 6 Monate.
+            {t("w.accounts.bank.intro")}
           </p>
           <button type="button" className="primary" onClick={() => setPicking(true)}>
-            Mit Bank verbinden
+            {t("w.accounts.bank.connect")}
           </button>
         </>
       ) : (
         <>
           <div className="form-row">
             <label className="field">
-              <span>Land der Bank</span>
+              <span>{t("w.accounts.bank.country")}</span>
               <select value={country} onChange={(e) => setCountry(e.target.value)}>
                 {COUNTRIES.map((c) => (
                   <option key={c.code} value={c.code}>
-                    {c.label}
+                    {c.label()}
                   </option>
                 ))}
               </select>
             </label>
             <label className="field">
-              <span>Bank suchen</span>
-              <input value={query} placeholder="z. B. Sparkasse" onChange={(e) => setQuery(e.target.value)} />
+              <span>{t("w.accounts.bank.search")}</span>
+              <input value={query} placeholder={t("w.accounts.bankPlaceholder")} onChange={(e) => setQuery(e.target.value)} />
             </label>
           </div>
-          {banks === null && !error && <p className="muted small">Lade Banken …</p>}
+          {banks === null && !error && <p className="muted small">{t("w.accounts.bank.loading")}</p>}
           <div className="bank-list">
             {shown.map((b) => (
               <button type="button" key={`${b.country}:${b.name}`} className="bank-item" disabled={busy} onClick={() => connect(b)}>
                 <span>{b.name}</span>
               </button>
             ))}
-            {banks && shown.length === 0 && <p className="muted small">Keine Bank gefunden.</p>}
+            {banks && shown.length === 0 && <p className="muted small">{t("w.accounts.bank.none")}</p>}
           </div>
           <button type="button" className="link small" onClick={() => setPicking(false)}>
-            Abbrechen
+            {t("w.accounts.cancel")}
           </button>
         </>
       )}

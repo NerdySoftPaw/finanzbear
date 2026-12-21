@@ -1,5 +1,6 @@
 // "Passkeys & Anmeldung": the own passkeys and linked accounts at the server's OIDC
 // provider (see apps/server/src/passkey.ts and oidc.ts). Shown in the settings.
+import { t } from "../i18n";
 import { useCallback, useEffect, useState } from "react";
 import { confirmDialog } from "../platform";
 import { api } from "../sync/http";
@@ -37,7 +38,7 @@ interface OidcLink {
   createdAt: number;
 }
 
-const day = (secs: number | null) => (secs ? fmtDate(toIso(new Date(secs * 1000))) : "noch nie");
+const day = (secs: number | null) => (secs ? fmtDate(toIso(new Date(secs * 1000))) : t("w.shell.signin.never"));
 
 /** Browsers with passkeys and the WebAuthn JSON helpers (Safari 18+, Chrome 129+, Firefox 119+). */
 export const canPasskey = () =>
@@ -47,16 +48,16 @@ export const canPasskey = () =>
 export async function addPasskey(): Promise<void> {
   const o = await api<{ flow: string; options: PublicKeyCredentialCreationOptionsJSON }>("/api/auth/passkey/register/options", { method: "POST", body: { kind: "add" } });
   const cred = (await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(o.options) })) as PublicKeyCredential | null;
-  if (!cred) throw new Error("Abgebrochen");
+  if (!cred) throw new Error(t("w.shell.signin.cancelled"));
   await api("/api/auth/passkey/register/verify", { method: "POST", body: { flow: o.flow, response: cred.toJSON() } });
 }
 
 /** Browser errors of a passkey ceremony in plain words. */
 export function passkeyError(e: unknown): string {
   if (e instanceof DOMException) {
-    if (e.name === "NotAllowedError") return "Abgebrochen.";
-    if (e.name === "InvalidStateError") return "Auf diesem Gerät bzw. in diesem Passwort-Manager gibt es schon einen Passkey für dein Konto. Einen weiteren legst du auf einem anderen Gerät an.";
-    if (e.name === "SecurityError") return "Passkeys gehen nur über die richtige Adresse dieses Servers (HTTPS).";
+    if (e.name === "NotAllowedError") return t("w.shell.signin.cancelledDot");
+    if (e.name === "InvalidStateError") return t("w.shell.signin.exists");
+    if (e.name === "SecurityError") return t("w.shell.signin.security");
   }
   return e instanceof Error ? e.message : String(e);
 }
@@ -94,15 +95,15 @@ export function SignInMethods() {
     }
   };
   const rename = (k: Passkey) => {
-    const name = window.prompt("Name für diesen Passkey", k.name);
+    const name = window.prompt(t("w.shell.signin.renamePrompt"), k.name);
     if (name && name.trim() && name.trim() !== k.name) void act(() => api(`/api/me/passkeys/${encodeURIComponent(k.id)}`, { method: "PATCH", body: { name: name.trim() } }));
   };
   const removeKey = async (k: Passkey) => {
-    if (await confirmDialog(`Passkey „${k.name}“ löschen? Auf dem Gerät, auf dem er liegt, kannst du dich damit nicht mehr anmelden.`))
+    if (await confirmDialog(t("w.shell.signin.deleteConfirm", { name: k.name })))
       void act(() => api(`/api/me/passkeys/${encodeURIComponent(k.id)}`, { method: "DELETE" }));
   };
   const unlink = async (l: OidcLink) => {
-    if (await confirmDialog(`Anmeldung mit ${l.name} (${l.email}) lösen?`)) void act(() => api(`/api/me/oidc/${encodeURIComponent(l.id)}`, { method: "DELETE" }));
+    if (await confirmDialog(t("w.shell.signin.unlinkConfirm", { provider: l.name, email: l.email }))) void act(() => api(`/api/me/oidc/${encodeURIComponent(l.id)}`, { method: "DELETE" }));
   };
   const linkOidc = () => {
     const next = window.location.pathname + window.location.search;
@@ -111,12 +112,12 @@ export function SignInMethods() {
 
   return (
     <section className="settings-section" data-tour="signin">
-      <h4>Passkeys &amp; Anmeldung</h4>
+      <h4>{t("w.shell.signin.title")}</h4>
       {error && <p className="error small">{error}</p>}
       <div className="list-card">
         {keys?.length === 0 && (
           <div className="list-row">
-            <span className="grow muted small">Noch kein Passkey für dieses Konto.</span>
+            <span className="grow muted small">{t("w.shell.signin.none")}</span>
           </div>
         )}
         {keys?.map((k) => (
@@ -124,14 +125,14 @@ export function SignInMethods() {
             <span className="grow">
               <span className="row-title">{k.name}</span>
               <span className="muted small">
-                angelegt {day(k.createdAt)} · zuletzt benutzt {day(k.lastUsedAt)}
+                {t("w.shell.signin.dates", { created: day(k.createdAt), used: day(k.lastUsedAt) })}
               </span>
             </span>
             <button type="button" className="link" disabled={busy} onClick={() => rename(k)}>
-              umbenennen
+              {t("w.shell.signin.rename")}
             </button>
             <button type="button" className="link danger-link" disabled={busy} onClick={() => removeKey(k)}>
-              löschen
+              {t("w.shell.signin.delete")}
             </button>
           </div>
         ))}
@@ -142,7 +143,7 @@ export function SignInMethods() {
               <span className="muted small">{l.email}</span>
             </span>
             <button type="button" className="link danger-link" disabled={busy} onClick={() => unlink(l)}>
-              lösen
+              {t("w.shell.signin.unlink")}
             </button>
           </div>
         ))}
@@ -150,20 +151,19 @@ export function SignInMethods() {
       <div className="row-buttons">
         {canPasskey() ? (
           <button type="button" className="primary" disabled={busy} onClick={() => void act(addPasskey)}>
-            Passkey hinzufügen
+            {t("w.shell.signin.add")}
           </button>
         ) : (
-          <p className="muted small">Dieser Browser kann keine Passkeys anlegen.</p>
+          <p className="muted small">{t("w.shell.signin.unsupported")}</p>
         )}
         {methods.oidc && (
           <button type="button" disabled={busy} onClick={linkOidc}>
-            {links.length === 0 ? `Mit ${methods.oidc.name} verknüpfen` : `Weiteres Konto (${methods.oidc.name}) verknüpfen`}
+            {links.length === 0 ? t("w.shell.signin.link", { provider: methods.oidc.name }) : t("w.shell.signin.linkMore", { provider: methods.oidc.name })}
           </button>
         )}
       </div>
       <p className="muted small">
-        Mit einem Passkey meldest du dich per Face ID, Touch ID oder Geräte-PIN an – ohne Passwort. Er wird über deinen Passwort-Manager
-        (z. B. iCloud-Schlüsselbund) auf deine anderen Geräte übertragen.
+        {t("w.shell.signin.explain")}
       </p>
     </section>
   );

@@ -2,7 +2,9 @@
 // balance and the expected balance at the end of the month.
 import type { ReactNode } from "react";
 import { JOINT, type AccountStatus, type Project } from "../types";
-import { ACCOUNT_KINDS, accountOwner, money } from "../util";
+import { accountKindLabel } from "@finanzbear/core";
+import { t } from "../i18n";
+import { accountOwner, money } from "../util";
 
 export interface AccountGroup {
   owner: string;
@@ -25,7 +27,7 @@ export function kindOf(project: Project, id: string): string {
 }
 
 export function groupAccounts(project: Project, accounts: AccountStatus[], me: string | null): AccountGroup[] {
-  const owners = [...project.persons.map((p) => ({ id: p.id, name: p.id === me ? `${p.name} (ich)` : p.name })), { id: JOINT, name: "Gemeinsam" }];
+  const owners = [...project.persons.map((p) => ({ id: p.id, name: p.id === me ? t("w.accounts.me", { name: p.name }) : p.name })), { id: JOINT, name: t("w.accounts.joint") }];
   // Own accounts first.
   owners.sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : 0));
   return owners
@@ -58,7 +60,7 @@ export function AccountList({
   detail?: (a: AccountStatus) => ReactNode;
 }) {
   const groups = groupAccounts(project, accounts, me);
-  const kindLabel = (id: string) => ACCOUNT_KINDS.find((k) => k.value === kindOf(project, id))?.label ?? "Konto";
+  const kindLabel = (id: string) => accountKindLabel(kindOf(project, id));
   return (
     <div className={`account-list ${compact ? "compact" : ""}`}>
       {groups.map((g) => (
@@ -98,10 +100,10 @@ export function AccountList({
                     {a.balance !== null ? (
                       <strong className={`mono ${a.balance < 0 ? "neg" : ""}`}>{money(a.balance)}</strong>
                     ) : (
-                      <span className="small accent-text">Stand fehlt</span>
+                      <span className="small accent-text">{t("w.accounts.balanceMissing")}</span>
                     )}
                     {!compact && a.balance !== null && a.monthEnd !== null && (
-                      <span className={`small mono ${a.monthEnd < 0 ? "neg" : "muted"}`}>Monatsende {money(a.monthEnd)}</span>
+                      <span className={`small mono ${a.monthEnd < 0 ? "neg" : "muted"}`}>{t("w.accounts.monthEnd", { amount: money(a.monthEnd) })}</span>
                     )}
                   </span>
                   {onEdit && (
@@ -109,7 +111,7 @@ export function AccountList({
                       role="button"
                       tabIndex={0}
                       className="icon-btn"
-                      title="Konto bearbeiten"
+                      title={t("w.accounts.edit")}
                       onClick={(e) => {
                         e.stopPropagation();
                         onEdit(a.id);

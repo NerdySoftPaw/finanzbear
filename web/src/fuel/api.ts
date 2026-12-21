@@ -1,5 +1,6 @@
 // Petrol stations nearby (Tankerkönig via the server) and fuel delivery notes.
 import { api } from "../sync/http";
+import { t } from "../i18n";
 import type { FuelType, FuelUp, Project, Station } from "../types";
 
 export interface StationInfo {
@@ -25,8 +26,8 @@ export const fuelConfig = () =>
 
 function position(): Promise<GeolocationPosition> {
   return new Promise((res, rej) => {
-    if (!navigator.geolocation) return rej(new Error("Standort wird von diesem Gerät nicht unterstützt."));
-    navigator.geolocation.getCurrentPosition(res, (e) => rej(new Error(e.code === 1 ? "Standort nicht freigegeben." : "Standort nicht verfügbar.")), {
+    if (!navigator.geolocation) return rej(new Error(t("w.fuel.geo.unsupported")));
+    navigator.geolocation.getCurrentPosition(res, (e) => rej(new Error(t(e.code === 1 ? "w.fuel.geo.denied" : "w.fuel.geo.unavailable"))), {
       enableHighAccuracy: false,
       timeout: 15_000,
       maximumAge: 120_000,

@@ -3,18 +3,19 @@
 import { useMemo } from "react";
 import { monthReport } from "../core";
 import type { Project } from "../types";
-import { money, MONTHS_LONG } from "../util";
+import { money, monthsLong, categoryLabel } from "../util";
+import { t } from "../i18n";
 import { Mascot } from "./Mascot";
 
 export function MonthReport({ project, month, onClose, onCloseMonth }: { project: Project; month: string; onClose: () => void; onCloseMonth?: () => void }) {
   const r = useMemo(() => monthReport(project, month), [project, month]);
-  const name = `${MONTHS_LONG[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
+  const name = `${monthsLong()[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
   const diff = r.plannedSpent - r.actualSpent;
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal sheet month-report" onMouseDown={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
-        <h2>Monatsbericht</h2>
+        <h2>{t("w.planning.report.title")}</h2>
         <div className="page-hero report-hero">
           <div className="eyebrow">{name}</div>
           <div className={`page-hero-value mono ${r.planRest < 0 ? "neg" : "pos"}`}>
@@ -22,39 +23,41 @@ export function MonthReport({ project, month, onClose, onCloseMonth }: { project
             {money(Math.abs(r.planRest))}
           </div>
           <div className="muted">
-            übrig laut Plan
-            {r.hasBankData && ` · ${diff >= 0 ? `${money(diff)} weniger ausgegeben als geplant` : `${money(-diff)} mehr ausgegeben als geplant`}`}
+            {t("w.planning.report.leftPerPlan")}
+            {r.hasBankData && ` · ${diff >= 0 ? t("w.planning.report.spentLess", { amount: money(diff) }) : t("w.planning.report.spentMore", { amount: money(-diff) })}`}
           </div>
         </div>
         <div className="cards stat-row">
           <div className="card stat-tile">
-            <div className="muted small">Übrig laut Plan</div>
+            <div className="muted small">{t("w.planning.report.leftPerPlanTile")}</div>
             <strong className="stat-value">{money(r.planRest)}</strong>
             <div className="small muted">{r.persons.map(([n, v]) => `${n} ${money(v)}`).join(" · ")}</div>
           </div>
           <div className="card stat-tile">
-            <div className="muted small">Ausgegeben laut Bank</div>
+            <div className="muted small">{t("w.planning.report.spentPerBank")}</div>
             <strong className="stat-value">{r.hasBankData ? money(r.actualSpent) : "–"}</strong>
             {r.hasBankData && (
               <div className={`small stat-delta ${diff >= 0 ? "pos" : "neg"}`}>
-                {diff >= 0 ? `${money(diff)} unter Plan` : `${money(-diff)} über Plan`} ({money(r.plannedSpent)} geplant)
+                {diff >= 0
+                  ? t("w.planning.report.underPlan", { amount: money(diff), planned: money(r.plannedSpent) })
+                  : t("w.planning.report.overPlan", { amount: money(-diff), planned: money(r.plannedSpent) })}
               </div>
             )}
           </div>
           <div className="card stat-tile">
-            <div className="muted small">Schulden abgebaut</div>
+            <div className="muted small">{t("w.planning.report.debtPaid")}</div>
             <strong className="stat-value">{money(r.debtPaid)}</strong>
             <div className="small muted">
-              noch {money(r.debtEnd)} · {money(r.interestPaid)} Zinsen
+              {t("w.planning.report.debtLeft", { amount: money(r.debtEnd), interest: money(r.interestPaid) })}
             </div>
           </div>
           {project.savings.length > 0 && (
           <div className="card stat-tile">
-            <div className="muted small">Erspartes</div>
+            <div className="muted small">{t("w.planning.forecast.saved2")}</div>
             <strong className="stat-value">{money(r.savingsEnd)}</strong>
             <div className={`small stat-delta ${r.savingsEnd >= r.savingsStart ? "pos" : "neg"}`}>
               {r.savingsEnd >= r.savingsStart ? "+" : "−"}
-              {money(Math.abs(r.savingsEnd - r.savingsStart))} im Monat
+              {t("w.planning.report.inMonth", { amount: money(Math.abs(r.savingsEnd - r.savingsStart)) })}
             </div>
           </div>
           )}
@@ -63,17 +66,17 @@ export function MonthReport({ project, month, onClose, onCloseMonth }: { project
           <div className="mascot-row">
             <Mascot pose="celebrate" size={48} />
             <p>
-              <strong>Abbezahlt:</strong> {r.finished.join(", ")} 🎉
+              <strong>{t("w.planning.report.paidOff")}</strong> {r.finished.join(", ")} 🎉
             </p>
           </div>
         )}
         {r.deviations.length > 0 && (
           <>
-            <h4 className="form-h">Mehr ausgegeben als geplant</h4>
+            <h4 className="form-h">{t("w.planning.report.moreThanPlanned")}</h4>
             <ul className="small rec-list">
               {r.deviations.map((d) => (
                 <li key={d.category}>
-                  {d.category}: {money(d.actual)} statt {money(d.plan)} (+{money(d.actual - d.plan)})
+                  {t("w.planning.report.deviation", { category: categoryLabel(d.category), actual: money(d.actual), plan: money(d.plan), diff: money(d.actual - d.plan) })}
                 </li>
               ))}
             </ul>
@@ -81,19 +84,19 @@ export function MonthReport({ project, month, onClose, onCloseMonth }: { project
         )}
         {r.hasBankData && (
           <p className="small">
-            Plan-Gesundheit: {Math.round(r.healthRatio * 100)} % der Buchungen zugeordnet
-            {r.openItems > 0 ? ` · ${r.openItems} offene Punkte` : " · alles erledigt"}
+            {t("w.planning.report.health", { pct: Math.round(r.healthRatio * 100) })}
+            {r.openItems > 0 ? ` · ${t("w.planning.report.openItems", { count: r.openItems })}` : ` · ${t("w.planning.report.allDone")}`}
           </p>
         )}
         <div className="actions">
           <span />
           {r.openItems > 0 && onCloseMonth && (
             <button type="button" onClick={onCloseMonth}>
-              Monat abschließen
+              {t("w.planning.report.closeMonth")}
             </button>
           )}
           <button type="button" className="primary" onClick={onClose}>
-            Schließen
+            {t("w.planning.close")}
           </button>
         </div>
       </div>

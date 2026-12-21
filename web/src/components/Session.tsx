@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "react";
 import { Mascot } from "./Mascot";
 import { api, webLoginUrl } from "../sync/http";
@@ -16,7 +17,7 @@ export function LoginScreen({ message }: { message?: string }) {
         <Mascot pose="wave" size={150} label className="logo-mascot" />
         <h1>finanzbear</h1>
         <p className="muted">
-          Kosten, Einkommen, Kredite &amp; Raten gemeinsam planen – in Echtzeit auf allen Geräten.
+          {t("w.shell.login.tagline")}
         </p>
         {message && <p className="error">{message}</p>}
         {error && <p className="error">{error}</p>}
@@ -36,7 +37,7 @@ export function LoginScreen({ message }: { message?: string }) {
               }
             }}
           >
-            {busy ? "Weiterleitung …" : "Anmelden"}
+            {busy ? t("w.shell.login.redirecting") : t("w.shell.login.signIn")}
           </button>
         </div>
       </div>
@@ -105,7 +106,7 @@ export function TextPrompt({
         <div className="actions">
           <span className="error">{error}</span>
           <button type="button" onClick={onClose}>
-            Abbrechen
+            {t("w.shell.cancel")}
           </button>
           <button className="primary" type="submit" disabled={busy || !value.trim()}>
             {confirm}

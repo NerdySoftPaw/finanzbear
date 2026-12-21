@@ -6,14 +6,11 @@ import { Documents, DocCount } from "./Documents";
 import { AmountInput, DateInput } from "./Fields";
 import { Mascot } from "./Mascot";
 import { Sheet } from "./SavingsList";
+import { t } from "../i18n";
 
-const SPLITS: { value: Split; label: string }[] = [
-  { value: "income", label: "nach Einkommen" },
-  { value: "equal", label: "zu gleichen Teilen" },
-  { value: "custom", label: "individuell (%)" },
-];
+const SPLITS: Split[] = ["income", "equal", "custom"];
 
-const splitLabel = (s: Split) => SPLITS.find((x) => x.value === s)?.label ?? s;
+const splitLabel = (s: Split) => (SPLITS.includes(s) ? t(`w.entries.expenses.split.${s}`) : s);
 
 /** Who owes whom: one line per transfer, or "alles ausgeglichen". */
 export function LedgerBalance({ summary, onSettle }: { summary: Summary; onSettle?: () => void }) {
@@ -22,26 +19,26 @@ export function LedgerBalance({ summary, onSettle }: { summary: Summary; onSettl
     return (
       <div className="mascot-row">
         <Mascot pose="celebrate" size={64} />
-        <p className="muted">Alles ausgeglichen – keine offenen Auslagen.</p>
+        <p className="muted">{t("w.entries.expenses.allSettled")}</p>
       </div>
     );
   return (
     <div className="ledger-balance">
       {l.transfers.length === 0 ? (
-        <p>Die offenen Auslagen gleichen sich bereits aus.</p>
+        <p>{t("w.entries.expenses.balanceOut")}</p>
       ) : (
-        l.transfers.map((t) => (
-          <p key={`${t.from}-${t.to}`} className="ledger-line">
-            <strong>{t.fromName}</strong> schuldet <strong>{t.toName}</strong> <strong className="mono">{money(t.amount)}</strong>
+        l.transfers.map((tr) => (
+          <p key={`${tr.from}-${tr.to}`} className="ledger-line">
+            <strong>{tr.fromName}</strong> {t("w.entries.expenses.owes")} <strong>{tr.toName}</strong> <strong className="mono">{money(tr.amount)}</strong>
           </p>
         ))
       )}
       <p className="muted small">
-        {l.openCount} offene Auslage{l.openCount === 1 ? "" : "n"} · zusammen {money(l.openTotal)}
+        {t("w.entries.expenses.openCount", { count: l.openCount, total: money(l.openTotal) })}
       </p>
       {onSettle && (
         <button className="primary" onClick={onSettle}>
-          Ausgeglichen ✓
+          {t("w.entries.expenses.settled")} ✓
         </button>
       )}
     </div>
@@ -83,27 +80,27 @@ export function Expenses({
     setEditing(null);
   };
   const settle = async () => {
-    const lines = summary?.ledger.transfers.map((t) => `${t.fromName} → ${t.toName}: ${money(t.amount)}`).join("\n") ?? "";
-    if (!(await confirmDialog(`Als ausgeglichen markieren?\n${lines}`))) return;
+    const lines = summary?.ledger.transfers.map((tr) => `${tr.fromName} → ${tr.toName}: ${money(tr.amount)}`).join("\n") ?? "";
+    if (!(await confirmDialog(`${t("w.entries.expenses.confirmSettle")}\n${lines}`))) return;
     const today = todayIso();
     onChange(project.expenses.map((e) => (e.settledOn ? e : { ...e, settledOn: today })));
   };
 
   if (project.persons.length < 2)
-    return <div className="panel empty">Auslagen brauchen mindestens zwei Personen.</div>;
+    return <div className="panel empty">{t("w.entries.expenses.needTwo")}</div>;
 
   return (
     <div className="panel">
       <div className="panel-head" data-tour="expense-add">
-        <span className="muted small">Wer hat was für wen ausgelegt? Wird nicht als Kosten gezählt – nur für den Ausgleich untereinander.</span>
+        <span className="muted small">{t("w.entries.expenses.intro")}</span>
         <button className="primary" onClick={() => setEditing({ expense: newExpense(), isNew: true })}>
-          + Auslage erfassen
+          + {t("w.entries.expenses.add")}
         </button>
       </div>
 
       {summary && (
         <div className="page-hero tone-accent" data-tour="ledger">
-          <div className="eyebrow">Offener Ausgleich</div>
+          <div className="eyebrow">{t("w.entries.expenses.openBalance")}</div>
           <LedgerBalance summary={summary} onSettle={summary.ledger.openCount > 0 ? settle : undefined} />
         </div>
       )}
@@ -111,7 +108,7 @@ export function Expenses({
       {open.length > 0 && (
         <section className="entry-group">
           <div className="group-head">
-            <span className="eyebrow">Offen</span>
+            <span className="eyebrow">{t("w.entries.expenses.open")}</span>
             <span className="mono strong">{money(open.reduce((a, e) => a + e.amount, 0))}</span>
           </div>
           <div className="list-card">
@@ -149,12 +146,12 @@ export function Expenses({
       {byDate.size > 0 && (
         <section className="settled">
           <button className="link" onClick={() => setShowSettled(!showSettled)}>
-            {showSettled ? "▾" : "▸"} Bereits ausgeglichen ({settled.length})
+            {showSettled ? "▾" : "▸"} {t("w.entries.expenses.alreadySettled", { count: settled.length })}
           </button>
           {showSettled &&
             [...byDate.entries()].map(([date, list]) => (
               <div key={date} className="settled-group">
-                <h4 className="form-h">Ausgeglichen am {fmtDate(date)}</h4>
+                <h4 className="form-h">{t("w.entries.expenses.settledOn", { date: fmtDate(date) })}</h4>
                 {list.map((e) => (
                   <div key={e.id} className="settled-row small">
                     <span>{fmtDate(e.date)}</span>
@@ -177,7 +174,7 @@ export function Expenses({
           onClose={() => setEditing(null)}
           onDelete={async () => {
             const e = editing.expense;
-            if (await confirmDialog(`Auslage „${e.description || money(e.amount)}“ löschen?`)) {
+            if (await confirmDialog(t("w.entries.expenses.confirmDelete", { name: e.description || money(e.amount) }))) {
               onChange(project.expenses.filter((x) => x.id !== e.id));
               setEditing(null);
             }
@@ -208,24 +205,24 @@ export function ExpenseDialog({
   const customTotal = project.persons.reduce((a, p) => a + (e.shares[p.id] ?? 0), 0);
   const valid = e.amount > 0 && !!e.paidBy && (e.split !== "custom" || customTotal > 0);
   return (
-    <Sheet title={isNew ? "Auslage erfassen" : "Auslage bearbeiten"} submit="Speichern" valid={valid} onClose={onClose} onSubmit={() => onSave(e)}>
+    <Sheet title={isNew ? t("w.entries.expenses.add") : t("w.entries.expenses.edit")} submit={t("w.entries.dialog.save")} valid={valid} onClose={onClose} onSubmit={() => onSave(e)}>
       <div className="form-row">
         <label className="field">
-          <span>Betrag</span>
+          <span>{t("w.entries.table.colAmount")}</span>
           <AmountInput value={e.amount || null} allowEmpty onChange={(v) => set({ amount: v ?? 0 })} />
         </label>
         <label className="field">
-          <span>Datum</span>
+          <span>{t("w.entries.dialog.date")}</span>
           <DateInput value={e.date} onChange={(v) => v && set({ date: v })} />
         </label>
       </div>
       <label className="field">
-        <span>Wofür</span>
-        <input autoFocus={isNew} value={e.description} placeholder="z. B. Wocheneinkauf" onChange={(ev) => set({ description: ev.target.value })} />
+        <span>{t("w.entries.expenses.what")}</span>
+        <input autoFocus={isNew} value={e.description} placeholder={t("w.entries.expenses.whatPh")} onChange={(ev) => set({ description: ev.target.value })} />
       </label>
       <div className="form-row">
         <label className="field">
-          <span>Bezahlt von</span>
+          <span>{t("w.entries.expenses.paidBy")}</span>
           <select value={e.paidBy} onChange={(ev) => set({ paidBy: ev.target.value })}>
             {project.persons.map((p) => (
               <option key={p.id} value={p.id}>
@@ -235,11 +232,11 @@ export function ExpenseDialog({
           </select>
         </label>
         <label className="field">
-          <span>Aufteilen</span>
+          <span>{t("w.entries.expenses.split")}</span>
           <select value={e.split} onChange={(ev) => set({ split: ev.target.value as Split })}>
             {SPLITS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
+              <option key={s} value={s}>
+                {splitLabel(s)}
               </option>
             ))}
           </select>
@@ -264,20 +261,20 @@ export function ExpenseDialog({
         </div>
       )}
       {e.split === "custom" && customTotal > 0 && Math.abs(customTotal - 100) > 0.01 && (
-        <p className="muted small">Summe {customTotal} % – wird anteilig umgerechnet.</p>
+        <p className="muted small">{t("w.entries.expenses.customTotal", { total: customTotal })}</p>
       )}
-      <Documents value={e.documents} title={e.description || "Auslage"} onChange={(documents) => set({ documents })} />
+      <Documents value={e.documents} title={e.description || t("w.entries.expenses.expense")} onChange={(documents) => set({ documents })} />
       {!isNew && e.settledOn && (
         <p className="muted small">
-          Ausgeglichen am {fmtDate(e.settledOn)}.{" "}
+          {t("w.entries.expenses.settledOnDot", { date: fmtDate(e.settledOn) })}{" "}
           <button type="button" className="link" onClick={() => set({ settledOn: null })}>
-            wieder öffnen
+            {t("w.entries.expenses.reopen")}
           </button>
         </p>
       )}
       {onDelete && !isNew && (
         <button type="button" className="link danger-link" onClick={onDelete}>
-          Auslage löschen
+          {t("w.entries.expenses.delete")}
         </button>
       )}
     </Sheet>

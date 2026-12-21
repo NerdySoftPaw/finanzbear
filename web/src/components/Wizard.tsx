@@ -1,6 +1,7 @@
+import { t } from "../i18n";
 import { useState } from "react";
 import { JOINT_NAME, type Project } from "../types";
-import { currentMonth, newId } from "../util";
+import { currentMonth, jointLabel, newId } from "../util";
 
 export function Wizard({
   onDone,
@@ -15,7 +16,7 @@ export function Wizard({
   footer?: React.ReactNode;
 }) {
   const [step, setStep] = useState<1 | 2>(1);
-  const [planName, setPlanName] = useState("Haushalt");
+  const [planName, setPlanName] = useState(() => t("w.shell.wizard.defaultName"));
   const [count, setCount] = useState(2);
   const [names, setNames] = useState<string[]>(["", ""]);
 
@@ -29,7 +30,7 @@ export function Wizard({
   const invalid =
     trimmed.some((n) => !n) ||
     duplicates.length > 0 ||
-    trimmed.some((n) => n.toLowerCase() === JOINT_NAME.toLowerCase());
+    trimmed.some((n) => [JOINT_NAME, jointLabel()].some((j) => n.toLowerCase() === j.toLowerCase()));
 
   const finish = () => {
     const month = currentMonth();
@@ -61,15 +62,15 @@ export function Wizard({
   return (
     <div className="center-screen">
       <div className="card wizard">
-        <div className="steps">Schritt {step} von 2</div>
+        <div className="steps">{t("w.shell.wizard.step", { step })}</div>
         {step === 1 ? (
           <>
             <label className="field">
-              <span>Name des Plans</span>
-              <input value={planName} onChange={(e) => setPlanName(e.target.value)} placeholder="z. B. Haushalt, WG" />
+              <span>{t("w.shell.wizard.planName")}</span>
+              <input value={planName} onChange={(e) => setPlanName(e.target.value)} placeholder={t("w.shell.wizard.planNamePlaceholder")} />
             </label>
-            <h2>Wie viele Personen gehören zum Haushalt?</h2>
-            <p className="muted">„Gemeinsam“ wird automatisch für geteilte Kosten angelegt.</p>
+            <h2>{t("w.shell.wizard.howMany")}</h2>
+            <p className="muted">{t("w.shell.wizard.jointAuto", { joint: jointLabel() })}</p>
             <div className="count-picker">
               <button className="round" onClick={() => setCount((c) => Math.max(1, c - 1))} disabled={count <= 1}>
                 −
@@ -80,9 +81,9 @@ export function Wizard({
               </button>
             </div>
             <div className="actions">
-              {onCancel && <button onClick={onCancel}>Abbrechen</button>}
+              {onCancel && <button onClick={onCancel}>{t("w.shell.cancel")}</button>}
               <button className="primary" onClick={goNames} disabled={!planName.trim()}>
-                Weiter
+                {t("w.shell.wizard.next")}
               </button>
             </div>
           </>
@@ -93,28 +94,28 @@ export function Wizard({
               if (!invalid) finish();
             }}
           >
-            <h2>Wie heißen die Personen?</h2>
+            <h2>{t("w.shell.wizard.names")}</h2>
             {names.map((n, i) => (
               <label key={i} className="field">
-                <span>Person {i + 1}</span>
+                <span>{t("w.shell.wizard.person", { n: i + 1 })}</span>
                 <input
                   autoFocus={i === 0}
                   value={n}
-                  placeholder="Name"
+                  placeholder={t("w.shell.wizard.namePlaceholder")}
                   onChange={(e) => setNames(names.map((x, j) => (j === i ? e.target.value : x)))}
                 />
               </label>
             ))}
-            {duplicates.length > 0 && <p className="error">Jeder Name darf nur einmal vorkommen.</p>}
-            {trimmed.some((n) => n.toLowerCase() === JOINT_NAME.toLowerCase()) && (
-              <p className="error">„{JOINT_NAME}“ ist reserviert.</p>
+            {duplicates.length > 0 && <p className="error">{t("w.shell.wizard.duplicate")}</p>}
+            {trimmed.some((n) => [JOINT_NAME, jointLabel()].some((j) => n.toLowerCase() === j.toLowerCase())) && (
+              <p className="error">{t("w.shell.wizard.reserved", { name: jointLabel() })}</p>
             )}
             <div className="actions">
               <button type="button" onClick={() => setStep(1)}>
-                Zurück
+                {t("w.shell.wizard.back")}
               </button>
               <button className="primary" type="submit" disabled={invalid || busy}>
-                {busy ? "Lege an …" : "Los geht's"}
+                {busy ? t("w.shell.wizard.creating") : t("w.shell.wizard.go")}
               </button>
             </div>
           </form>

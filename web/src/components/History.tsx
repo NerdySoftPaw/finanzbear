@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { compute } from "../core";
 import { api } from "../sync/http";
 import type { Amount, Project, Summary } from "../types";
-import { MONTHS_LONG, money } from "../util";
+import { t } from "../i18n";
+import { categoryLabel, money, monthsLong } from "../util";
 
 interface Snapshot {
   month: string;
@@ -21,7 +22,7 @@ function prevMonth(m: string) {
   return mm === 1 ? `${y - 1}-12` : `${y}-${String(mm - 1).padStart(2, "0")}`;
 }
 
-const monthName = (m: string) => `${MONTHS_LONG[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+const monthName = (m: string) => `${monthsLong()[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
 
 function Delta({ v, inverse = false }: { v: number; inverse?: boolean }) {
   if (Math.abs(v) < 0.005) return <span className="muted">±0</span>;
@@ -60,33 +61,33 @@ export function MonthComparison({ project, summary }: { project: Project; summar
 
   return (
     <div className="card">
-      <h3>Vergleich zu {monthName(pm)}</h3>
+      <h3>{t("w.planning.history.compareTo", { month: monthName(pm) })}</h3>
       <dl>
-        <dt>Einnahmen</dt>
+        <dt>{t("w.planning.history.income")}</dt>
         <dd>
           {money(summary.totalIncome)} <Delta v={summary.totalIncome - prev.totalIncome} />
         </dd>
-        <dt>Ausgaben (inkl. Raten & Sparen)</dt>
+        <dt>{t("w.planning.history.spendingAll")}</dt>
         <dd>
           {money(out(summary))} <Delta v={out(summary) - out(prev)} inverse />
         </dd>
-        <dt>Saldo</dt>
+        <dt>{t("w.planning.history.balance")}</dt>
         <dd>
           {money(summary.balance)} <Delta v={summary.balance - prev.balance} />
         </dd>
       </dl>
       {changes.length > 0 ? (
         <>
-          <h4>Größte Veränderungen</h4>
+          <h4>{t("w.planning.history.biggest")}</h4>
           {changes.map((c) => (
             <div key={c.label} className="kv-row">
-              <span>{c.label}</span>
+              <span>{categoryLabel(c.label)}</span>
               <Delta v={c.delta} inverse />
             </div>
           ))}
         </>
       ) : (
-        <p className="muted small">Keine Veränderung bei den Kategorien.</p>
+        <p className="muted small">{t("w.planning.history.noChange")}</p>
       )}
     </div>
   );
@@ -102,23 +103,20 @@ export function SnapshotHistory({ planId }: { planId: string }) {
   }, [planId]);
   return (
     <div className="card">
-      <h3>Monatsstände</h3>
+      <h3>{t("w.planning.history.title")}</h3>
       {!rows || rows.length === 0 ? (
-        <p className="muted small">
-          Am Monatsersten wird der Stand des Vormonats automatisch gespeichert. So siehst du später, wie sich eure Finanzen entwickelt
-          haben – auch wenn der Plan inzwischen geändert wurde.
-        </p>
+        <p className="muted small">{t("w.planning.history.empty")}</p>
       ) : (
         <div className="table-wrap">
           <table className="grid compact">
             <thead>
               <tr>
-                <th>Monat</th>
-                <th className="r">Einnahmen</th>
-                <th className="r">Ausgaben</th>
-                <th className="r">Saldo</th>
-                <th className="r">Sparguthaben</th>
-                <th className="r">Restschulden</th>
+                <th>{t("w.planning.history.month")}</th>
+                <th className="r">{t("w.planning.history.income")}</th>
+                <th className="r">{t("w.planning.history.spending")}</th>
+                <th className="r">{t("w.planning.history.balance")}</th>
+                <th className="r">{t("w.planning.history.savings")}</th>
+                <th className="r">{t("w.planning.history.debt")}</th>
               </tr>
             </thead>
             <tbody>

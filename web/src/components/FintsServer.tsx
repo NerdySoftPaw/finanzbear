@@ -2,6 +2,7 @@
 // iPhone/Mac app ("Auf Server-Abruf umstellen"); here: status, fetch now, remove.
 import { useEffect, useState } from "react";
 import { ago, bankConfig, fintsLinks, removeFints, syncFints, type FintsServerLink } from "../bank";
+import { t } from "../i18n";
 import { confirmDialog } from "../platform";
 
 export function FintsServer({ planId }: { planId: string }) {
@@ -23,11 +24,11 @@ export function FintsServer({ planId }: { planId: string }) {
 
   const sync = async (id: string) => {
     const r = await syncFints(planId, id).catch(() => ({ started: false }));
-    setNote(r.started ? "Abruf gestartet – die Buchungen kommen gleich." : "Gerade erst abgerufen – in ein paar Minuten noch einmal.");
+    setNote(r.started ? t("w.accounts.fints.started") : t("w.accounts.fints.tooSoon"));
     setTimeout(() => void load(), 4000);
   };
   const remove = async (l: FintsServerLink) => {
-    if (!(await confirmDialog(`${l.bankName} nicht mehr vom Server abrufen?\n\nDie gespeicherte PIN wird vom Server gelöscht. Abgerufene Buchungen bleiben. In der App kannst du die Verbindung wieder auf dem Gerät nutzen.`)))
+    if (!(await confirmDialog(t("w.accounts.fints.confirmRemove", { bank: l.bankName }))))
       return;
     await removeFints(planId, l.id).catch(() => undefined);
     void load();
@@ -35,7 +36,7 @@ export function FintsServer({ planId }: { planId: string }) {
 
   return (
     <section className="settings-section">
-      <h4>FinTS auf dem Server</h4>
+      <h4>{t("w.accounts.fints.title")}</h4>
       <div className="list-card">
         {list.map((l) => (
           <div key={l.id} className="list-row">
@@ -43,7 +44,7 @@ export function FintsServer({ planId }: { planId: string }) {
               <span className="row-title">{l.bankName}</span>
               <br />
               <span className="small muted">
-                {l.links.filter((x) => x.planAccount).map((x) => x.name).join(", ")} · abgerufen {ago(l.lastSync)}
+                {l.links.filter((x) => x.planAccount).map((x) => x.name).join(", ")} · {t("w.accounts.fints.fetched", { ago: ago(l.lastSync) })}
               </span>
               {l.lastError && (
                 <>
@@ -53,19 +54,18 @@ export function FintsServer({ planId }: { planId: string }) {
               )}
             </span>
             <button type="button" className="link small" onClick={() => sync(l.id)}>
-              Jetzt abrufen
+              {t("w.accounts.fints.syncNow")}
             </button>
             {l.mine && (
               <button type="button" className="link small danger-link" onClick={() => remove(l)}>
-                Entfernen
+                {t("w.accounts.fints.remove")}
               </button>
             )}
           </div>
         ))}
       </div>
       <p className="muted small">
-        Der Server ruft diese Verbindungen stündlich zwischen 6 und 23 Uhr ab. Einrichten und umstellen geht in der iPhone- und Mac-App (Konten → Bankzugang
-        FinTS).
+        {t("w.accounts.fints.hint")}
       </p>
       {note && <p className="small">{note}</p>}
     </section>

@@ -8,16 +8,8 @@ import { expectedPayments, insights } from "../core";
 import type { Booking } from "../types";
 import { isInternal, ownIds } from "../import/internal";
 import { accountName as accountLabel, accountOwner, isMainAccount } from "../util";
-
-const INTERVAL: Record<string, string> = {
-  weekly: "wöchentlich",
-  biweekly: "2-wöchentlich",
-  monthly: "monatlich",
-  bimonthly: "2-monatlich",
-  quarterly: "vierteljährlich",
-  halfyearly: "halbjährlich",
-  yearly: "jährlich",
-};
+import { dayMonth, intervalLabel } from "@finanzbear/core";
+import { t } from "../i18n";
 
 /** Regular payments in the bank data that are not in the plan yet. */
 export function NewRecurring({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
@@ -96,7 +88,7 @@ export function NewRecurring({ project, onChange }: { project: Project; onChange
       owner: accountOwner(project, account),
       account: isMainAccount(project, account) ? null : account,
       category: s.category,
-      note: "aus den Bankdaten",
+      note: t("w.entries.recurring.fromBank"),
     };
     onChange(s.kind === "income" ? { ...project, incomes: [...project.incomes, entry] } : { ...project, costs: [...project.costs, entry] });
   };
@@ -125,58 +117,58 @@ export function NewRecurring({ project, onChange }: { project: Project; onChange
       {actions}
     </div>
   );
-  const fmt = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
+  const fmt = (d: string) => dayMonth(d);
 
   return (
     <div className="card new-recurring" data-tour="new-recurring">
-      <h3>Taler hat etwas gefunden</h3>
-      {more.insights.pace.length > 0 && <h4 className="form-h">Budget läuft schneller als der Monat</h4>}
+      <h3>{t("w.entries.recurring.title")}</h3>
+      {more.insights.pace.length > 0 && <h4 className="form-h">{t("w.entries.recurring.paceHead")}</h4>}
       {more.insights.pace.map((p) =>
         row(
           `pace:${p.category}`,
           p.category,
-          `${Math.round(p.used * 100)} % des Budgets nach ${Math.round(p.elapsed * 100)} % des Monats · so geht's weiter: ca. ${money(p.projected)} von ${money(p.budget)}`,
+          t("w.entries.recurring.pace", { used: Math.round(p.used * 100), elapsed: Math.round(p.elapsed * 100), projected: money(p.projected), budget: money(p.budget) }),
           money(p.spent),
           <span />,
         ),
       )}
-      {anomalies.length > 0 && <h4 className="form-h">Auffällig</h4>}
+      {anomalies.length > 0 && <h4 className="form-h">{t("w.entries.recurring.anomalyHead")}</h4>}
       {anomalies.map((a) =>
         row(
           `anomaly:${a.booking}`,
-          a.payee || "Buchung",
+          a.payee || t("w.entries.recurring.booking"),
           a.kind === "duplicate"
-            ? `zweimal derselbe Betrag kurz hintereinander (${fmt(a.date)}) – doppelt abgebucht?`
-            : `sonst meist ${money(a.typical ?? 0)} – diesmal deutlich mehr (${fmt(a.date)})`,
+            ? t("w.entries.recurring.duplicate", { date: fmt(a.date) })
+            : t("w.entries.recurring.unusual", { typical: money(a.typical ?? 0), date: fmt(a.date) }),
           money(-a.amount),
-          <button className="icon" title="Passt so" onClick={() => dismiss(a.account, `anomaly:${a.booking}`)}>
+          <button className="icon" title={t("w.entries.recurring.fine")} onClick={() => dismiss(a.account, `anomaly:${a.booking}`)}>
             ✓
           </button>,
         ),
       )}
-      {more.owners.length > 0 && <h4 className="form-h">Läuft über ein anderes Konto</h4>}
+      {more.owners.length > 0 && <h4 className="form-h">{t("w.entries.recurring.ownerHead")}</h4>}
       {more.owners.map((o) =>
         row(
           o.key,
           o.name,
-          `im Plan bei ${accountName(o.planned)}, zuletzt ${o.count}× von ${accountName(o.account)} (${fmt(o.lastDate)})`,
+          t("w.entries.recurring.owner", { planned: accountName(o.planned), count: o.count, account: accountName(o.account), date: fmt(o.lastDate) }),
           null,
           <>
             <button className="primary small" onClick={() => onChange(moveOwner(project, o.kind, o.id, o.account))}>
-              Auf {accountName(o.account)} umstellen
+              {t("w.entries.recurring.moveTo", { account: accountName(o.account) })}
             </button>
-            <button className="icon" title="So lassen" onClick={() => dismiss(o.account, o.key)}>
+            <button className="icon" title={t("w.entries.recurring.keep")} onClick={() => dismiss(o.account, o.key)}>
               ✕
             </button>
           </>,
         ),
       )}
-      {more.salary.length > 0 && <h4 className="form-h">Einkommen anders als im Plan</h4>}
+      {more.salary.length > 0 && <h4 className="form-h">{t("w.entries.recurring.salaryHead")}</h4>}
       {more.salary.map((h) =>
         row(
           h.key,
-          `Einkommen ${personName(h.person)}`,
-          `kommt regelmäßig mit ${money(h.amount)} (${h.payee}) – im Plan: ${money(h.planned)}. Davon hängt auch der Anteil am Gemeinschaftskonto ab.`,
+          t("w.entries.recurring.incomeOf", { name: personName(h.person) }),
+          t("w.entries.recurring.salary", { amount: money(h.amount), payee: h.payee, planned: money(h.planned) }),
           money(h.amount),
           <>
             <button
@@ -188,120 +180,119 @@ export function NewRecurring({ project, onChange }: { project: Project; onChange
                       ...project,
                       incomes: [
                         ...project.incomes,
-                        { id: newId(), name: h.payee || "Gehalt", amount: h.amount, interval: "monthly", startDate: todayIso(), endDate: null, owner: h.person, category: "", note: "aus den Bankdaten" },
+                        { id: newId(), name: h.payee || t("w.entries.recurring.salaryName"), amount: h.amount, interval: "monthly", startDate: todayIso(), endDate: null, owner: h.person, category: "", note: t("w.entries.recurring.fromBank") },
                       ],
                     })
               }
             >
-              Übernehmen
+              {t("w.entries.recurring.adopt")}
             </button>
-            <button className="icon" title="Ignorieren" onClick={() => dismiss(h.person, h.key)}>
+            <button className="icon" title={t("w.entries.recurring.ignore")} onClick={() => dismiss(h.person, h.key)}>
               ✕
             </button>
           </>,
         ),
       )}
-      {more.ended.length > 0 && <h4 className="form-h">Nicht mehr abgebucht</h4>}
+      {more.ended.length > 0 && <h4 className="form-h">{t("w.entries.recurring.endedHead")}</h4>}
       {more.ended.map((e) =>
         row(
           e.key,
           e.entry.name,
-          `zuletzt am ${fmt(e.lastDate)} – gekündigt oder anderes Konto?`,
+          t("w.entries.recurring.ended", { date: fmt(e.lastDate) }),
           money(e.entry.amount),
           <>
             <button className="primary small" onClick={() => endEntry(e.kind, e.entry.id, e.lastDate)}>
-              Im Plan beenden
+              {t("w.entries.recurring.endInPlan")}
             </button>
-            <button className="icon" title="Läuft weiter" onClick={() => dismiss(e.account, e.key)}>
+            <button className="icon" title={t("w.entries.recurring.continues")} onClick={() => dismiss(e.account, e.key)}>
               ✕
             </button>
           </>,
         ),
       )}
-      {more.fuel.length > 0 && <h4 className="form-h">Tankkarte stimmt nicht</h4>}
+      {more.fuel.length > 0 && <h4 className="form-h">{t("w.entries.recurring.fuelHead")}</h4>}
       {more.fuel.map((f) =>
         row(
           f.key,
           f.name,
-          `abgebucht ${money(f.debited)} am ${fmt(f.date)}, erfasst ${money(f.recorded)} – ${f.debited > f.recorded ? "fehlt ein Tankvorgang?" : "ein Tankvorgang zu viel erfasst?"}`,
+          t(f.debited > f.recorded ? "w.entries.recurring.fuelMissing" : "w.entries.recurring.fuelExtra", { debited: money(f.debited), date: fmt(f.date), recorded: money(f.recorded) }),
           money(f.debited - f.recorded),
-          <button className="icon" title="Passt so" onClick={() => dismiss(f.account, f.key)}>
+          <button className="icon" title={t("w.entries.recurring.fine")} onClick={() => dismiss(f.account, f.key)}>
             ✓
           </button>,
         ),
       )}
-      {more.refunds.length > 0 && <h4 className="form-h">Rückerstattung?</h4>}
+      {more.refunds.length > 0 && <h4 className="form-h">{t("w.entries.recurring.refundHead")}</h4>}
       {more.refunds.map((r) =>
         row(
           `refund:${r.booking.id}`,
           r.booking.payee || r.booking.purpose,
-          `Geld zurück zum Kauf vom ${fmt(r.original.date)} (${money(-r.original.amount)}) – zählt dann gegen „${r.category}“`,
+          t("w.entries.recurring.refund", { date: fmt(r.original.date), amount: money(-r.original.amount), category: r.category }),
           `+${money(r.booking.amount)}`,
           <>
-            <button className="primary small" onClick={() => setBooking(r.booking.id, { category: r.category, note: "Erstattung" })}>
-              Als Erstattung
+            <button className="primary small" onClick={() => setBooking(r.booking.id, { category: r.category, note: t("w.entries.recurring.refundNote") })}>
+              {t("w.entries.recurring.asRefund")}
             </button>
-            <button className="icon" title="Keine Erstattung" onClick={() => setBooking(r.booking.id, { matched: "none" })}>
+            <button className="icon" title={t("w.entries.recurring.noRefund")} onClick={() => setBooking(r.booking.id, { matched: "none" })}>
               ✕
             </button>
           </>,
         ),
       )}
-      {changes.length > 0 && <h4 className="form-h">Betrag geändert</h4>}
+      {changes.length > 0 && <h4 className="form-h">{t("w.entries.recurring.changedHead")}</h4>}
       {changes.map((c) => (
         <div key={c.key} className="recurring-row">
           <div className="booking-main">
             <strong>{c.entry.name}</strong>
             <span className="muted small">
-              die letzten zwei Buchungen: {money(c.amount)} statt {money(c.entry.amount)} ({c.amount > c.entry.amount ? "+" : "−"}
-              {money(Math.abs(c.amount - c.entry.amount))})
+              {t("w.entries.recurring.changed", { amount: money(c.amount), planned: money(c.entry.amount), diff: `${c.amount > c.entry.amount ? "+" : "−"}${money(Math.abs(c.amount - c.entry.amount))}` })}
             </span>
           </div>
           <strong className="mono">{money(c.amount)}</strong>
           <button className="primary small" onClick={() => adopt(c)}>
-            Im Plan übernehmen
+            {t("w.entries.recurring.adoptInPlan")}
           </button>
-          <button className="icon" title="Ignorieren" onClick={() => dismiss(c.account, c.key)}>
+          <button className="icon" title={t("w.entries.recurring.ignore")} onClick={() => dismiss(c.account, c.key)}>
             ✕
           </button>
         </div>
       ))}
-      {auslagen.length > 0 && <h4 className="form-h">Auslage für den Haushalt?</h4>}
+      {auslagen.length > 0 && <h4 className="form-h">{t("w.entries.recurring.expenseHead")}</h4>}
       {auslagen.map((b) => (
         <div key={b.id} className="recurring-row">
           <div className="booking-main">
             <strong>{b.payee || b.purpose}</strong>
             <span className="muted small">
-              {b.category} · bezahlt von {personName(b.account)} am {b.date.slice(8, 10)}.{b.date.slice(5, 7)}.
+              {t("w.entries.recurring.expense", { category: b.category, name: personName(b.account), date: fmt(b.date) })}
             </span>
           </div>
           <strong className="mono">{money(-b.amount)}</strong>
           <button className="primary small" onClick={() => onChange(toExpense(project, b))}>
-            Als Auslage
+            {t("w.entries.recurring.asExpense")}
           </button>
           <button
             className="icon"
-            title="Keine Auslage"
+            title={t("w.entries.recurring.noExpense")}
             onClick={() => onChange({ ...project, bookings: project.bookings.map((x) => (x.id === b.id ? { ...x, matched: "none" } : x)) })}
           >
             ✕
           </button>
         </div>
       ))}
-      {found.length > 0 && <h4 className="form-h">Neu erkannt – noch nicht im Plan</h4>}
+      {found.length > 0 && <h4 className="form-h">{t("w.entries.recurring.foundHead")}</h4>}
       {found.map((f) => (
         <div key={`${f.account}:${f.s.key}`} className="recurring-row">
           <div className="booking-main">
             <strong>{f.s.name}</strong>
             <span className="muted small">
-              {f.s.kind === "income" ? "Einnahme" : "Kosten"} · {INTERVAL[f.s.interval] ?? f.s.interval} · {f.s.count}× gesehen · {accountName(f.account)}
+              {t(f.s.kind === "income" ? "w.entries.recurring.foundIncome" : "w.entries.recurring.foundCost", { interval: intervalLabel(f.s.interval), count: f.s.count, account: accountName(f.account) })}
             </span>
           </div>
           <strong className="mono">{money(f.s.amount)}</strong>
           <button className="primary small" onClick={() => add(f)}>
-            Zum Plan
+            {t("w.entries.recurring.toPlan")}
           </button>
-          <button className="icon" title="Ignorieren" onClick={() => ignore(f)}>
+          <button className="icon" title={t("w.entries.recurring.ignore")} onClick={() => ignore(f)}>
             ✕
           </button>
         </div>

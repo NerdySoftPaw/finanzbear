@@ -1,32 +1,27 @@
+import { t } from "../i18n";
 import type { PlanSnapshot } from "../sync/store";
 
-const TAB_NAMES: Record<string, string> = {
-  overview: "Übersicht",
-  costs: "Kosten",
-  incomes: "Einkommen",
-  debts: "Kredite & Raten",
-  savings: "Sparen",
-  persons: "Personen",
-};
+const TAB_NAMES = new Set(["overview", "costs", "incomes", "debts", "savings", "persons"]);
+const tabName = (where: string) => (TAB_NAMES.has(where) ? t(`w.shell.sync.tab.${where}`) : where);
 
 export function SyncStatus({ snap }: { snap: PlanSnapshot }) {
   const { status, pending } = snap;
   const [cls, text] =
     status === "online"
       ? pending > 0
-        ? ["syncing", "Speichert …"]
-        : ["live", "Live"]
+        ? ["syncing", t("w.shell.sync.saving")]
+        : ["live", t("w.shell.sync.live")]
       : status === "connecting"
-        ? ["syncing", "Verbinde …"]
+        ? ["syncing", t("w.shell.sync.connecting")]
         : status === "offline"
-          ? ["offline", pending > 0 ? `Offline · ${pending} ${pending === 1 ? "Änderung wartet" : "Änderungen warten"}` : "Offline"]
-          : ["offline", "Getrennt"];
+          ? ["offline", pending > 0 ? t("w.shell.sync.offlinePending", { count: pending }) : t("w.shell.sync.offline")]
+          : ["offline", t("w.shell.sync.disconnected")];
   return (
     <div className="sync-area">
       {snap.presence.length > 0 && (
-        <div className="presence" title="Gerade auch im Plan">
+        <div className="presence" title={t("w.shell.sync.presence")}>
           {dedupe(snap.presence).map((p) => (
-            <span key={p.userId} className="avatar" title={`${p.name}${p.where ? ` · ${TAB_NAMES[p.where] ?? p.where}` : ""}`}>
+            <span key={p.userId} className="avatar" title={`${p.name}${p.where ? ` · ${tabName(p.where)}` : ""}`}>
               {initials(p.name)}
             </span>
           ))}
