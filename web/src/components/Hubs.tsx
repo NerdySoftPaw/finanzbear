@@ -1,5 +1,6 @@
 // Hub pages on phones: "Planen" (forecast, loans, savings, analysis, planning mode) and
 // "Mehr" (everything not in the bottom bar); "Einstellungen" for person, people and device.
+import { BankKeySettings } from "./BankKeySettings";
 import { useEffect, useState, type ReactNode } from "react";
 import { morePages, pageInfo, type Page } from "../nav";
 import { api } from "../sync/http";
@@ -207,6 +208,7 @@ export function Settings({
           <NotificationSettings plan={plan} />
           <Members plan={plan} me={me} onMeChanged={onMeChanged} onLeft={onLeft} />
           <SignInMethods />
+          <BankKeySettings />
           <Connections planId={plan.id} />
         </>
       )}

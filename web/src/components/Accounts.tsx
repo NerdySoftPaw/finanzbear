@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from "react";
-import { ago, aspsps, connectBank, COUNTRIES, disconnectBank, useBankLinks, type Aspsp, type BankLink } from "../bank";
+import { ago, aspsps, BANK_GUIDE, connectBank, COUNTRIES, disconnectBank, useBankLinks, type Aspsp, type BankLink } from "../bank";
 import { PlanContext } from "../paperless";
 import { accountLedger, balanceForecast, suggestSplit } from "../core";
 import { openBookings, planOptions as planOptionsFor } from "../import/candidates";
@@ -374,6 +374,7 @@ export function Accounts({
           initial={editAccount}
           planId={planId}
           bankEnabled={bank.enabled && !planning}
+          bankOwnKey={bank.ownKey}
           link={bank.links.find((l) => l.account === editAccount.id)}
           onDisconnected={bank.reload}
           name={ledger.accounts.find((a) => a.id === editAccount.id)?.name ?? ""}
@@ -428,6 +429,7 @@ function AccountDialog({
   name,
   planId,
   bankEnabled,
+  bankOwnKey,
   link,
   onDisconnected,
   onSave,
@@ -438,6 +440,7 @@ function AccountDialog({
   name: string;
   planId: string;
   bankEnabled: boolean;
+  bankOwnKey: boolean;
   link?: BankLink;
   onDisconnected: () => void;
   onSave: (a: Account) => void;
@@ -584,7 +587,7 @@ function AccountDialog({
           </select>
         </label>
       )}
-      {bankEnabled && <BankSection planId={planId} account={initial.id} link={link} onDisconnected={onDisconnected} />}
+      {bankEnabled && <BankSection planId={planId} account={initial.id} link={link} ownKey={bankOwnKey} onDisconnected={onDisconnected} />}
       {periods.length > 0 && (
         <details className="small">
           <summary>Importierte Kontoauszüge ({periods.length})</summary>
@@ -973,7 +976,19 @@ function BookingDialog({
 }
 
 /** Connect the account with the bank (consent at the bank, ~6 months) or end the connection. */
-function BankSection({ planId, account, link, onDisconnected }: { planId: string; account: string; link?: BankLink; onDisconnected: () => void }) {
+function BankSection({
+  planId,
+  account,
+  link,
+  ownKey,
+  onDisconnected,
+}: {
+  planId: string;
+  account: string;
+  link?: BankLink;
+  ownKey: boolean;
+  onDisconnected: () => void;
+}) {
   const [picking, setPicking] = useState(false);
   const [country, setCountry] = useState("DE");
   const [banks, setBanks] = useState<Aspsp[] | null>(null);
@@ -1024,7 +1039,7 @@ function BankSection({ planId, account, link, onDisconnected }: { planId: string
             )}
           </p>
           <div className="actions">
-            <button type="button" onClick={() => setPicking(true)}>
+            <button type="button" disabled={!ownKey} title={ownKey ? undefined : "Erst eigenen Enable-Banking-Schlüssel hinterlegen"} onClick={() => setPicking(true)}>
               Neu verbinden
             </button>
             <button type="button" className="danger" onClick={disconnect}>
@@ -1032,6 +1047,15 @@ function BankSection({ planId, account, link, onDisconnected }: { planId: string
             </button>
           </div>
         </>
+      ) : !picking && !ownKey ? (
+        <p className="muted small">
+          Für den automatischen Abruf brauchst du eine eigene, kostenlose Enable-Banking-Anwendung. Lege sie an und hinterlege sie unter{" "}
+          <strong>Mehr → Einstellungen → Bankzugang</strong> –{" "}
+          <a href={BANK_GUIDE} target="_blank" rel="noreferrer">
+            Anleitung
+          </a>
+          . Ohne Anwendung: Kontoauszug importieren (CSV, CAMT, MT940).
+        </p>
       ) : !picking ? (
         <>
           <p className="muted small">
