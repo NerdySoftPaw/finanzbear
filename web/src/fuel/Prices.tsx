@@ -5,6 +5,7 @@ import { api } from "../sync/http";
 import type { FuelType, Project, Station, Vehicle } from "../types";
 import { AmountInput } from "../components/Fields";
 import { fuelConfig, nearbyStations, priceFor, recentStations, stationLabel, type StationInfo } from "./api";
+import { formatLocale } from "../util";
 
 interface LivePrice {
   open: boolean;
@@ -14,8 +15,8 @@ interface LivePrice {
 }
 
 const FUEL_LABEL: Record<FuelType, string> = { e10: "E10", e5: "E5", diesel: "Diesel", other: "Andere" };
-const fmt = (v: number) => `${v.toLocaleString("de-DE", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/l`;
-const ct = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 })} ct`;
+const fmt = (v: number) => `${v.toLocaleString(formatLocale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/l`;
+const ct = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} ct`;
 
 /** Own average price per liter at a station (fill-ups with amount and liters). */
 function ownAverage(project: Project, station: Station, fuel: FuelType): number | null {
@@ -148,7 +149,7 @@ export function Prices({
                     {i === 0 && <span className="badge ok best-badge">günstigste</span>}
                   </span>
                   <span className="muted small">
-                    {s.address} · {s.dist.toLocaleString("de-DE", { maximumFractionDigits: 1 })} km
+                    {s.address} · {s.dist.toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} km
                   </span>
                 </span>
                 <span className="row-amount">

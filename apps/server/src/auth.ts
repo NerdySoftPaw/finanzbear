@@ -174,15 +174,25 @@ export function registerAuthApi(api: Hono, s: State) {
     return c.json({ ok: true });
   });
 
-  route(api, "get", "/me", { summary: "Angemeldeter Nutzer" }, (c) => c.json(authUser(s, c).user));
-
-  const UpdateMe = z.object({ name: z.string() });
-  route(api, "patch", "/me", { summary: "Namen ändern", body: UpdateMe }, async (c) => {
+  const langOfUser = (id: string) => s.db.get<{ lang: string | null }>("SELECT lang FROM users WHERE id = ?", id)?.lang ?? null;
+  route(api, "get", "/me", { summary: "Angemeldeter Nutzer" }, (c) => {
     const a = authUser(s, c);
-    const name = (await body(c, UpdateMe)).name.trim();
-    if (!name || Array.from(name).length > 60) throw badRequest("Name muss 1–60 Zeichen haben");
-    s.db.run("UPDATE users SET name = ? WHERE id = ?", name, a.user.id);
-    return c.json({ ...a.user, name });
+    return c.json({ ...a.user, lang: langOfUser(a.user.id) });
+  });
+
+  // name and/or lang ("de" | "en"; null = not set). Old clients send only the name.
+  const UpdateMe = z.object({ name: z.string().optional(), lang: z.enum(["de", "en"]).nullish() });
+  route(api, "patch", "/me", { summary: "Namen oder Sprache ändern", body: UpdateMe }, async (c) => {
+    const a = authUser(s, c);
+    const req = await body(c, UpdateMe);
+    let name = a.user.name;
+    if (req.name !== undefined) {
+      name = req.name.trim();
+      if (!name || Array.from(name).length > 60) throw badRequest("Name muss 1–60 Zeichen haben");
+      s.db.run("UPDATE users SET name = ? WHERE id = ?", name, a.user.id);
+    }
+    if (req.lang !== undefined) s.db.run("UPDATE users SET lang = ? WHERE id = ?", req.lang, a.user.id);
+    return c.json({ ...a.user, name, lang: langOfUser(a.user.id) });
   });
 
   // Delete the own account (App Store rule 5.1.1). Plans only this user is in are deleted;

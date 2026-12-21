@@ -2,6 +2,7 @@
 // Every user brings their own Enable Banking application (BYOK, settings → Bankzugang).
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./sync/http";
+import { formatLocale } from "./util";
 
 export interface BankLink {
   account: string;
@@ -154,7 +155,7 @@ export function ago(seconds: number | null): string {
   if (d < 90) return "gerade eben";
   if (d < 3600) return `vor ${Math.round(d / 60)} Min.`;
   if (d < 86400) return `vor ${Math.round(d / 3600)} Std.`;
-  return new Date(seconds * 1000).toLocaleDateString("de-DE");
+  return new Date(seconds * 1000).toLocaleDateString(formatLocale());
 }
 
 /** `?bank=ok|error&detail=…` after the bank's redirect: read once and removed from the URL. */

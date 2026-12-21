@@ -2,7 +2,7 @@ import { confirmDialog } from "../platform";
 import { useState } from "react";
 import type { Debt, Project, Summary } from "../types";
 import { INTERVALS } from "../types";
-import { fmtDate, money, ownerOptions } from "../util";
+import { fmtDate, money, ownerOptions, formatLocale } from "../util";
 import { DebtDialog, newDebt } from "./DebtDialog";
 import { PaymentPlan } from "./PaymentPlan";
 import { DocCount } from "./Documents";
@@ -173,7 +173,7 @@ export function DebtList({
                     </span>
                     <span className="debt-line muted small">
                       <span>
-                        {[d.provider || "Sonstiges", perInterval(d), d.interestRate > 0 ? `${d.interestRate.toLocaleString("de-DE")} %` : s?.kindLabel].filter(Boolean).join(" · ")}
+                        {[d.provider || "Sonstiges", perInterval(d), d.interestRate > 0 ? `${d.interestRate.toLocaleString(formatLocale())} %` : s?.kindLabel].filter(Boolean).join(" · ")}
                       </span>
                       <span>bis {monthYear(plan?.endDate)}</span>
                     </span>

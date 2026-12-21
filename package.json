@@ -10,7 +10,8 @@
   "scripts": {
     "dev": "npm run dev -w web",
     "build": "npm run build -w web",
-    "test:core": "npm test -w @finanzbear/core"
+    "test:core": "npm test -w @finanzbear/core",
+    "check:i18n": "node scripts/check-i18n.mjs"
   },
   "devDependencies": {
     "glob": "^14.0.6"

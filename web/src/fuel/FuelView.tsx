@@ -5,7 +5,7 @@ import { Sheet } from "../components/SavingsList";
 import { confirmDialog } from "../platform";
 import type { CardStatus, FuelCard, FuelType, FuelUp, Project, Summary, Vehicle } from "../types";
 import { fmtDate, JOINT_OR, money, newId, ownerOptions } from "./util";
-import { currentMonth } from "../util";
+import { currentMonth, formatLocale } from "../util";
 import { locate, monthOf, splitStation, stationKey } from "./api";
 import { FuelMap, vehicleColor } from "./FuelMap";
 import { Prices } from "./Prices";
@@ -185,7 +185,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                   {v.name}
                 </strong>
                 <span className="muted small">
-                  {[v.plate, FUELS.find((x) => x.value === v.fuel)?.label, s?.lastOdometer ? `${s.lastOdometer.toLocaleString("de-DE")} km` : null].filter(Boolean).join(" · ")}
+                  {[v.plate, FUELS.find((x) => x.value === v.fuel)?.label, s?.lastOdometer ? `${s.lastOdometer.toLocaleString(formatLocale())} km` : null].filter(Boolean).join(" · ")}
                 </span>
               </span>
               <button onClick={() => setVehicle({ v, isNew: false })}>Bearbeiten</button>
@@ -197,7 +197,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
               </div>
               <div className="kv">
                 <span>Verbrauch</span>
-                <strong className="mono">{s?.consumption ? `${s.consumption.toLocaleString("de-DE")} l/100 km` : "–"}</strong>
+                <strong className="mono">{s?.consumption ? `${s.consumption.toLocaleString(formatLocale())} l/100 km` : "–"}</strong>
               </div>
               <div className="kv">
                 <span>Kosten</span>
@@ -205,7 +205,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
               </div>
               <div className="kv">
                 <span>Ø Preis</span>
-                <strong className="mono">{s?.avgPrice ? `${s.avgPrice.toLocaleString("de-DE", { minimumFractionDigits: 3 })} €/l` : "–"}</strong>
+                <strong className="mono">{s?.avgPrice ? `${s.avgPrice.toLocaleString(formatLocale(), { minimumFractionDigits: 3 })} €/l` : "–"}</strong>
               </div>
             </div>
             {s && s.months.some((m) => m.spent > 0) && (
@@ -220,7 +220,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
               </div>
             )}
             {!s?.consumption && <p className="muted small">Für den Verbrauch beim Tanken den Kilometerstand eintragen (mindestens zweimal).</p>}
-            {v.priceAlert ? <p className="small">Preis-Alarm: höchstens {v.priceAlert.toLocaleString("de-DE", { minimumFractionDigits: 2 })} €/l</p> : null}
+            {v.priceAlert ? <p className="small">Preis-Alarm: höchstens {v.priceAlert.toLocaleString(formatLocale(), { minimumFractionDigits: 2 })} €/l</p> : null}
           </div>
         );
       })}
@@ -287,7 +287,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                           {v.name}
                         </span>
                       )}
-                      {[f.liters ? `${f.liters.toLocaleString("de-DE")} l` : null, fuel].filter(Boolean).join(" · ")}
+                      {[f.liters ? `${f.liters.toLocaleString(formatLocale())} l` : null, fuel].filter(Boolean).join(" · ")}
                       {docs > 0 && <span className="badge">Beleg</span>}
                     </span>
                   </span>
@@ -295,7 +295,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                     <strong className={`mono ${f.amount ? "" : "warn-text"}`}>{f.amount ? money(f.amount) : "Betrag fehlt"}</strong>
                     {f.amount && f.liters ? (
                       <span className="muted small mono">
-                        {(f.amount / f.liters).toLocaleString("de-DE", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/l
+                        {(f.amount / f.liters).toLocaleString(formatLocale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/l
                       </span>
                     ) : null}
                   </span>
@@ -364,7 +364,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                   <div className="group-head">
                     <span className="eyebrow accent-text">{monthName(now)}</span>
                     <span className="muted small">
-                      {cur.liters > 0 && `${cur.liters.toLocaleString("de-DE", { maximumFractionDigits: 1 })} l · `}
+                      {cur.liters > 0 && `${cur.liters.toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} l · `}
                       <strong className="mono">{money(cur.sum)}</strong> · Abbuchung {fmtDate(debit(c, now)).slice(0, 6)}
                     </span>
                   </div>
@@ -397,7 +397,7 @@ export function FuelView({ project, summary, onChange }: { project: Project; sum
                               <span className="grow">
                                 <span className="row-title">{monthName(m)}</span>
                                 <span className="muted small">
-                                  {list.length}× getankt{t.liters > 0 && ` · ${t.liters.toLocaleString("de-DE", { maximumFractionDigits: 1 })} l`} ·{" "}
+                                  {list.length}× getankt{t.liters > 0 && ` · ${t.liters.toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} l`} ·{" "}
                                   {`Abbuchung ${fmtDate(debitDate).slice(0, 6)}`}
                                 </span>
                               </span>

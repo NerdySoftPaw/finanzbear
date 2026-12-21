@@ -4,7 +4,7 @@ import { useContext, useMemo, useState } from "react";
 import { refinance } from "../core";
 import { PlanContext } from "../paperless";
 import type { Debt, Entry, Project, RefinanceInput } from "../types";
-import { addMonths, fmtDate, money, MONTHS_LONG, newId, todayIso } from "../util";
+import { addMonths, fmtDate, money, MONTHS_LONG, newId, todayIso, formatLocale } from "../util";
 import { AmountInput, DateInput } from "./Fields";
 import { MonthChart } from "./Forecast";
 
@@ -85,7 +85,7 @@ export function Refinance({ project, summaryRemaining, onClose }: { project: Pro
                 <input type="checkbox" checked={picked.has(d.id)} onChange={() => toggle(d.id)} /> {d.name}{" "}
                 <span className="muted small">
                   {d.provider} · Rest {money(summaryRemaining.get(d.id) ?? 0)}
-                  {d.kind === "loan" ? ` · ${d.interestRate.toLocaleString("de-DE")} %` : " · Ratenkauf"}
+                  {d.kind === "loan" ? ` · ${d.interestRate.toLocaleString(formatLocale())} %` : " · Ratenkauf"}
                 </span>
               </label>
               {picked.has(d.id) && (

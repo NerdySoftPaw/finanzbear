@@ -1,6 +1,6 @@
 // Contract terms: mapping of extracted values (OpenAI) onto entries, debts and savings.
 import { INTERVALS, type Contract, type Debt, type Entry, type Interval, type NoticeUnit, type Savings } from "./types";
-import { fmtDate, money } from "./util";
+import { fmtDate, money, formatLocale } from "./util";
 
 export type ExtractTarget = "debt" | "cost" | "income" | "saving";
 export type Extracted = Record<string, string | number | null>;
@@ -20,7 +20,7 @@ const UNITS: Record<NoticeUnit, [string, string]> = { days: ["Tag", "Tage"], wee
 const str = (v: unknown) => (v === null || v === undefined || v === "" ? "–" : String(v));
 const date = (v: unknown) => (v ? fmtDate(String(v)) : "–");
 const eur = (v: unknown) => (typeof v === "number" ? money(v) : "–");
-const pct = (v: unknown) => (typeof v === "number" ? `${v.toLocaleString("de-DE")} %` : "–");
+const pct = (v: unknown) => (typeof v === "number" ? `${v.toLocaleString(formatLocale())} %` : "–");
 const months = (v: unknown) => (typeof v === "number" ? `${v} Monat${v === 1 ? "" : "e"}` : "–");
 const interval = (v: unknown) => INTERVALS.find((i) => i.value === v)?.label ?? "–";
 const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);

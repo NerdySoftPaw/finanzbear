@@ -4,7 +4,7 @@ import { Sheet } from "../components/SavingsList";
 import { usePaperless } from "../paperless";
 import { sendReceipt } from "../quick/receipt";
 import type { FuelType, FuelUp, Project, Station } from "../types";
-import { fmtDate, money, newId, todayIso } from "../util";
+import { fmtDate, money, newId, todayIso, formatLocale } from "../util";
 import { fuelConfig, matchStation, nearbyStations, priceFor, recentStations, searchStations, splitStation, stationLabel, toStation, type StationInfo } from "./api";
 
 const nowTime = () => new Date().toTimeString().slice(0, 5);
@@ -269,10 +269,10 @@ export function FuelUpDialog({
                     <strong>{stationLabel(s)}</strong>
                     <span className="muted small">
                       {s.address}
-                      {hits ? "" : ` · ${s.dist.toLocaleString("de-DE")} km${s.isOpen ? "" : " · geschlossen"}`}
+                      {hits ? "" : ` · ${s.dist.toLocaleString(formatLocale())} km${s.isOpen ? "" : " · geschlossen"}`}
                     </span>
                   </span>
-                  {p && <span className="mono">{p.toLocaleString("de-DE", { minimumFractionDigits: 3 })} €</span>}
+                  {p && <span className="mono">{p.toLocaleString(formatLocale(), { minimumFractionDigits: 3 })} €</span>}
                   {all && <span className="mono small muted">{all.replace(/\./g, ",")}</span>}
                 </button>
               );
@@ -293,7 +293,7 @@ export function FuelUpDialog({
       </div>
       {suggestion && !f.amount && (
         <p className="hint">
-          ≈ {money(suggestion)} bei aktuell {price!.toLocaleString("de-DE", { minimumFractionDigits: 3 })} €/l{" "}
+          ≈ {money(suggestion)} bei aktuell {price!.toLocaleString(formatLocale(), { minimumFractionDigits: 3 })} €/l{" "}
           <button type="button" className="link" onClick={() => set({ amount: suggestion })}>
             übernehmen
           </button>
@@ -309,12 +309,12 @@ export function FuelUpDialog({
           min={0}
           step={1}
           value={f.odometer ?? ""}
-          placeholder={lastKm ? `zuletzt ${lastKm.toLocaleString("de-DE")} km` : "z. B. 123456"}
+          placeholder={lastKm ? `zuletzt ${lastKm.toLocaleString(formatLocale())} km` : "z. B. 123456"}
           onChange={(e) => set({ odometer: e.target.value === "" ? null : Math.round(Number(e.target.value)) })}
         />
       </label>
       {f.odometer != null && lastKm != null && f.odometer < lastKm && (
-        <p className="hint">Kleiner als der letzte Stand ({lastKm.toLocaleString("de-DE")} km) – Tippfehler?</p>
+        <p className="hint">Kleiner als der letzte Stand ({lastKm.toLocaleString(formatLocale())} km) – Tippfehler?</p>
       )}
 
       <div className="form-row">

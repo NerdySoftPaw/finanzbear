@@ -52,6 +52,11 @@ final class Engine: @unchecked Sendable {
             context.evaluateScript(code, withSourceURL: url)
         }
         fb = context.objectForKeyedSubscript("FB")
+        // Texts in the app's language, numbers and dates in the device's region.
+        let region = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
+        if let args = try? Self.encode([AppLanguage.current, region]) {
+            _ = fb.invokeMethod("call", withArguments: ["engine.setLang", args])
+        }
     }
 
     /// Calls `<module>.<function>` with JSON-encodable arguments and decodes the result.

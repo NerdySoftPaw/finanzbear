@@ -94,6 +94,12 @@ const SPECIAL: Record<string, Fn> = {
   },
   "xlsx.export": (project, today) => exportXlsx(core.parseProject(project), String(today)),
   "engine.version": () => "1",
+  // Language of texts and region of numbers/dates, set by the app at start.
+  "engine.setLang": (lang, region) => {
+    core.i18n.setLang(lang);
+    if (typeof region === "string" && region) core.i18n.setFormatLocale(region);
+    return core.i18n.getLang();
+  },
 };
 
 function plan(key: unknown): PlanState {

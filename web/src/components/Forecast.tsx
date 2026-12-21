@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { coreReady, projection as computeProjection } from "../core";
 import type { Project, Projection, ProjectionMonth } from "../types";
-import { fmtDate, MONTHS, MONTHS_LONG, money } from "../util";
+import { fmtDate, MONTHS, MONTHS_LONG, money, formatLocale } from "../util";
 import { forecastStats } from "../planning";
 
 const HORIZONS = [12, 24, 36, 60];
@@ -26,7 +26,7 @@ function ticks(min: number, max: number, count = 4): number[] {
 }
 
 const short = (v: number) =>
-  Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 })} T€` : `${Math.round(v)} €`;
+  Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} T€` : `${Math.round(v)} €`;
 const monthLabel = (m: string) => {
   const [y, mm] = m.split("-").map(Number);
   return `${MONTHS_LONG[mm - 1]} ${y}`;

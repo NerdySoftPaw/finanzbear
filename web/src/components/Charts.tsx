@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Summary } from "../types";
-import { fmtDate, MONTHS, MONTHS_LONG, money } from "../util";
+import { fmtDate, MONTHS, MONTHS_LONG, money, formatLocale } from "../util";
 
 const W = 640;
 const H = 220;
@@ -21,7 +21,7 @@ function ticks(min: number, max: number, count = 4): number[] {
 }
 
 const short = (v: number) =>
-  Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 })} T€` : `${Math.round(v)} €`;
+  Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} T€` : `${Math.round(v)} €`;
 
 /** Monthly household balance (income − costs − instalments − savings) of the plan year. */
 export function BalanceChart({ summary }: { summary: Summary }) {

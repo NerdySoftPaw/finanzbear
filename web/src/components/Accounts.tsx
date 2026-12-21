@@ -18,7 +18,7 @@ import { MissingReceipts } from "./Receipts";
 import { BulkAssign } from "./BulkAssign";
 import { confirmDialog } from "../platform";
 import { JOINT, type Account, type AccountKind, type AccountStatus, type Expected, type Forecast, type Booking, type LedgerRow, type Project, type Rule, type RowStatus } from "../types";
-import { ACCOUNT_KINDS, accountName as accountLabel, accountOf, accountOptions, accountOwner, addMonths, currentMonth, fmtDate, isMainAccount, money, MONTHS_LONG, newId, ownerOptions, todayIso } from "../util";
+import { ACCOUNT_KINDS, accountName as accountLabel, accountOf, accountOptions, accountOwner, addMonths, currentMonth, fmtDate, isMainAccount, money, MONTHS_LONG, newId, ownerOptions, todayIso, formatLocale } from "../util";
 import { AmountInput, DateInput, OwnerSelect } from "./Fields";
 import { Mascot } from "./Mascot";
 import { Sheet } from "./SavingsList";
@@ -1029,7 +1029,7 @@ function BankSection({
             <strong>{link.aspspName}</strong> {link.iban && `· ${maskIban(link.iban)}`}
             <br />
             <span className="muted">
-              Abgerufen {ago(link.lastSync)} · Freigabe bis {new Date(link.validUntil * 1000).toLocaleDateString("de-DE")}
+              Abgerufen {ago(link.lastSync)} · Freigabe bis {new Date(link.validUntil * 1000).toLocaleDateString(formatLocale())}
             </span>
             {link.lastError && (
               <>

@@ -4,7 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FuelType, FuelUp, Project } from "../types";
-import { fmtDate, money } from "../util";
+import { fmtDate, money, formatLocale } from "../util";
 import { mapKey, stationKey } from "./api";
 
 /** Categorical palette (PACE brand colours, distinguishable on the dark map). */
@@ -34,7 +34,7 @@ function since(p: Period): string {
 }
 
 const perLiter = (f: FuelUp) => (f.amount && f.liters ? f.amount / f.liters : null);
-const fmtPrice = (v: number) => `${v.toLocaleString("de-DE", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/l`;
+const fmtPrice = (v: number) => `${v.toLocaleString(formatLocale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/l`;
 
 interface StationGroup {
   key: string;
@@ -176,7 +176,7 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
             .slice(0, 6)
             .map((f) => {
               const pl = perLiter(f);
-              return `<tr><td>${fmtDate(f.date)}</td><td>${f.liters ? `${f.liters.toLocaleString("de-DE")} l` : ""}</td><td class="r">${f.amount ? money(f.amount) : "–"}</td><td class="r muted">${pl ? fmtPrice(pl) : ""}</td></tr>`;
+              return `<tr><td>${fmtDate(f.date)}</td><td>${f.liters ? `${f.liters.toLocaleString(formatLocale())} l` : ""}</td><td class="r">${f.amount ? money(f.amount) : "–"}</td><td class="r muted">${pl ? fmtPrice(pl) : ""}</td></tr>`;
             })
             .join("");
           return `<div class="map-pop-sub"><span class="map-dot" style="background:${colorOf(vid || null)}"></span><strong>${esc(vname(vid || null))}</strong> · ${list.length}× getankt</div><table>${rows}</table>`;
@@ -275,7 +275,7 @@ export function FuelMap({ project, card, onFix }: { project: Project; card: stri
                   <span className="row-amount">
                     <strong className="mono">{fmtPrice(r.avg)}</strong>
                     {top !== r && (
-                      <span className="small mono warn-text">+{((r.avg - top.avg) * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 })} ct/l</span>
+                      <span className="small mono warn-text">+{((r.avg - top.avg) * 100).toLocaleString(formatLocale(), { maximumFractionDigits: 1 })} ct/l</span>
                     )}
                   </span>
                 </div>

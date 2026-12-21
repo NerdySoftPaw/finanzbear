@@ -31,11 +31,17 @@ extension Color {
     }
 }
 
-/// German money formatting like the web app ("1.234,56 €").
+/// Language of the app's texts: the localization iOS picked for the app ("de" or "en").
+/// Numbers and dates follow the device's region instead (Locale.current).
+enum AppLanguage {
+    static var current: String { Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? "en" : "de" }
+}
+
+/// Money in the device's region ("1.234,56 €" in Germany), always EUR.
 enum Fmt {
     private static let eur: NumberFormatter = {
         let f = NumberFormatter()
-        f.locale = Locale(identifier: "de_DE")
+        f.locale = Locale.current
         f.numberStyle = .currency
         f.currencyCode = "EUR"
         return f

@@ -155,6 +155,11 @@ final class AppModel {
             self.me = try await me
             self.plans = try await plans
             offline = false
+            // The server sends push notifications and reminders in the app's language.
+            Task { [api] in
+                struct Lang: Encodable, Sendable { let lang: String }
+                let _: JSON? = try? await api.send("/api/me", method: "PATCH", body: Lang(lang: AppLanguage.current))
+            }
             Cache.save(self.me, "me")
             Cache.save(self.plans, "plans")
             ready()

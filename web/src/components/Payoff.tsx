@@ -2,7 +2,7 @@ import { useContext, useMemo, useState } from "react";
 import { payoff, payoffSchedule } from "../core";
 import { PlanContext } from "../paperless";
 import type { PayoffResult, PayoffStrategy, Project } from "../types";
-import { money } from "../util";
+import { money, formatLocale } from "../util";
 import { AmountInput } from "./Fields";
 
 const LABELS: Record<PayoffStrategy, { title: string; hint: string }> = {
@@ -14,7 +14,7 @@ const LABELS: Record<PayoffStrategy, { title: string; hint: string }> = {
 const monthLabel = (m: string | null) => {
   if (!m) return "über 50 Jahre";
   const [y, mo] = m.split("-").map(Number);
-  return new Date(y, mo - 1, 1).toLocaleDateString("de-DE", { month: "short", year: "numeric" });
+  return new Date(y, mo - 1, 1).toLocaleDateString(formatLocale(), { month: "short", year: "numeric" });
 };
 
 const monthsBetween = (a: string | null, b: string | null) => {

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { confirmDialog } from "../platform";
 import { INTERVALS, type ContractStatus, type Project, type Savings, type SavingsSummary, type Summary } from "../types";
-import { fmtDate, money, newId, ownerOptions, todayIso } from "../util";
+import { fmtDate, money, newId, ownerOptions, todayIso, formatLocale } from "../util";
 import { Documents } from "./Documents";
 import { DocCount } from "./Documents";
 import { ContractSection } from "./ContractSection";
@@ -120,7 +120,7 @@ export function SavingsList({
                             ? `${money(acc.rate)} ${acc.interval === "once" ? "einmalig" : intervalLabel(acc.interval)}`
                             : "keine Sparrate"}
                           {acc.endDate && ` bis ${fmtDate(acc.endDate)}`}
-                          {(acc.interestRate ?? 0) > 0 && ` · ${acc.interestRate!.toLocaleString("de-DE")} % Zinsen`}
+                          {(acc.interestRate ?? 0) > 0 && ` · ${acc.interestRate!.toLocaleString(formatLocale())} % Zinsen`}
                         </div>
                       </div>
                       <div className="savings-balance">

@@ -8,6 +8,7 @@ import { cache } from "./sync/cache";
 import { api, HttpError } from "./sync/http";
 import type { PlanInfo, User } from "./sync/types";
 import { Mascot } from "./components/Mascot";
+import { lang } from "./i18n";
 import type { Project } from "./types";
 
 const PLAN_KEY = "finanzbear.plan";
@@ -23,6 +24,9 @@ async function loadSession(): Promise<Boot> {
   try {
     const [me, plans] = await Promise.all([api<User>("/api/me"), api<PlanInfo[]>("/api/plans")]);
     void cache.setMe(me);
+    // The server sends push notifications and reminders in this language.
+    const l = lang();
+    if ((me as User & { lang?: string | null }).lang !== l) void api("/api/me", { method: "PATCH", body: { lang: l } }).catch(() => undefined);
     void cache.setPlans(plans);
     return { state: "ready", me, plans, offline: false };
   } catch (e) {

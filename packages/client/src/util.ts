@@ -1,10 +1,19 @@
+import { formatLocale } from "@finanzbear/core";
+
+export { formatLocale };
 import { JOINT, JOINT_NAME, type AccountKind, type Project } from "./types";
 
-const eur = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
-const pct = new Intl.NumberFormat("de-DE", { style: "percent", maximumFractionDigits: 1 });
+// Formats follow the device's region (formatLocale: "de-DE" unless set otherwise), not the language.
+const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
+function fmt<T extends Intl.NumberFormat | Intl.DateTimeFormat>(kind: string, make: (loc: string) => T): T {
+  const key = `${kind}|${formatLocale()}`;
+  let f = cache.get(key) as T | undefined;
+  if (!f) cache.set(key, (f = make(formatLocale())));
+  return f;
+}
 
-export const money = (v: number) => eur.format(v);
-export const percent = (v: number) => pct.format(v);
+export const money = (v: number) => fmt("eur", (l) => new Intl.NumberFormat(l, { style: "currency", currency: "EUR" })).format(v);
+export const percent = (v: number) => fmt("pct", (l) => new Intl.NumberFormat(l, { style: "percent", maximumFractionDigits: 1 })).format(v);
 
 export const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 export const MONTHS_LONG = [
@@ -18,7 +27,8 @@ export const newId = () => crypto.randomUUID();
 export const fmtDate = (iso?: string | null) => {
   if (!iso) return "–";
   const [y, m, d] = iso.split("-");
-  return `${d}.${m}.${y}`;
+  if (!d || formatLocale() === "de-DE") return `${d}.${m}.${y}`;
+  return fmt("date", (l) => new Intl.DateTimeFormat(l, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" })).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -71,6 +81,7 @@ export const parseAmount = (s: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+// Input fields stay German ("1234,56") until the parser follows the region too (i18n phase I3).
 export const formatAmount = (n: number) =>
   n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

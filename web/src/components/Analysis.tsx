@@ -1,6 +1,6 @@
 // "Auswertung": the detailed breakdown per person, analyses and charts of a reference month.
 import { JOINT_NAME, type Project, type Summary } from "../types";
-import { fmtDate, MONTHS, MONTHS_LONG, money, percent } from "../util";
+import { fmtDate, MONTHS, MONTHS_LONG, money, percent, formatLocale } from "../util";
 import { useContext } from "react";
 import { PlanContext } from "../paperless";
 import { BudgetCard } from "./Budgets";
@@ -306,10 +306,10 @@ export function Analysis({
                     <td>{o ?? "Haushalt"}</td>
                     {bal.map((v, i) => (
                       <td key={i} className={`r mono ${v < 0 ? "neg" : ""}`} title={`Einnahmen ${money(inc[i])} · Ausgaben ${money(out[i])}`}>
-                        {Math.round(v).toLocaleString("de-DE")}
+                        {Math.round(v).toLocaleString(formatLocale())}
                       </td>
                     ))}
-                    <td className={`r mono strong ${total < 0 ? "neg" : ""}`}>{Math.round(total).toLocaleString("de-DE")}</td>
+                    <td className={`r mono strong ${total < 0 ? "neg" : ""}`}>{Math.round(total).toLocaleString(formatLocale())}</td>
                   </tr>
                 );
               })}
