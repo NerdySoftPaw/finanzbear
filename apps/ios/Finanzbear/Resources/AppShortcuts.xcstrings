@@ -17,7 +17,7 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "Log an Apple Pay payment in ${applicationName}",
+              "Log a card payment in ${applicationName}",
               "Log a payment in ${applicationName}"
             ]
           }
