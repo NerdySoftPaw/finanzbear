@@ -58,6 +58,7 @@ private struct SettingsList: View {
                 // Sharing, connections and logins need the sync server.
                 if !model.local {
                     MembersSection(plan: plan, me: me)
+                    BankKeySection()
                     ConnectionsSection(plan: plan)
                     if let authMethods { SignInSection(methods: authMethods) }
                 }
@@ -172,7 +173,7 @@ private struct SettingsList: View {
 }
 
 /// Shared error/feedback footer text.
-private struct ErrorText: View {
+struct ErrorText: View {
     let text: String?
     var body: some View {
         if let text { Text(text).font(.footnote).foregroundStyle(Theme.neg) }

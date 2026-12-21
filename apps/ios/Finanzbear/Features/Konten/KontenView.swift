@@ -109,7 +109,7 @@ struct KontenView: View {
                     if bank.enabled {
                         NavigationLink(value: KontenRoute.bank) {
                             KontenNavRow(symbol: "building.columns", tone: bank.links.contains { $0.warn } ? .warn : .accent, title: "Bankverbindungen",
-                                         sub: bank.links.isEmpty ? "Kontostand und Buchungen automatisch abrufen" : "\(bank.links.count) verbunden · \(KT.ago(bank.links.compactMap(\.lastSync).max()))")
+                                         sub: bank.links.isEmpty ? (bank.ownKey ? "Kontostand und Buchungen automatisch abrufen" : "Eigene Enable-Banking-Anwendung hinterlegen") : "\(bank.links.count) verbunden · \(KT.ago(bank.links.compactMap(\.lastSync).max()))")
                         }
                     }
                 }
@@ -1300,11 +1300,13 @@ struct KontenAccountSheet: View {
                     Text("Abgerufen \(KT.ago(link.lastSync)) · Freigabe bis \(KT.day(link.validUntil))").font(.caption).foregroundStyle(Theme.muted)
                     if let e = link.lastError { Text(e).font(.caption).foregroundStyle(Theme.warn) }
                 }
-                Button("Neu verbinden") { connecting = true }
+                Button("Neu verbinden") { connecting = true }.disabled(!bank.ownKey)
                 Button("Trennen", role: .destructive) { confirmDisconnect = true }
                     .confirmationDialog("Verbindung zur Bank trennen? Bereits abgerufene Buchungen bleiben erhalten.", isPresented: $confirmDisconnect, titleVisibility: .visible) {
                         Button("Trennen", role: .destructive) { Task { await bank.disconnect(initial.id) } }
                     }
+            } else if !bank.ownKey {
+                KontenBankKeyHint()
             } else {
                 Text("Kontostand und Buchungen automatisch von der Bank holen (mehrmals täglich). Du meldest dich dafür einmal bei deiner Bank an – finanzbear bekommt nur Lesezugriff, nie deine Zugangsdaten. Die Freigabe gilt rund 6 Monate.")
                     .font(.footnote).foregroundStyle(Theme.muted)
@@ -2186,7 +2188,10 @@ struct KontenAspsp: Codable, Hashable, Sendable {
 @MainActor
 @Observable
 final class KontenBank {
+    /// The server does bank access (connections of others in the plan are shown even without an own key).
     var enabled = false
+    /// This user stored their own Enable Banking key (BYOK) and can connect banks.
+    var ownKey = false
     var links: [KontenBankLink] = []
     var busy = false
     var error: String?
@@ -2206,9 +2211,14 @@ final class KontenBank {
             links = []
             self.planId = planId
         }
-        struct Config: Decodable, Sendable { let enabled: Bool }
+        struct Config: Decodable, Sendable {
+            let enabled: Bool
+            let byok: Bool?
+        }
         guard let c: Config = try? await api.get("/api/bank/config") else { return }
-        enabled = c.enabled
+        // Servers before BYOK only send `enabled`.
+        enabled = c.byok ?? c.enabled
+        ownKey = c.enabled
         if enabled { await reload() }
     }
 
@@ -2299,8 +2309,12 @@ struct KontenBankView: View {
         let linked = Set(bank.links.map(\.account))
         List {
             Section {
-                Text("Kontostand und Buchungen automatisch von der Bank holen (mehrmals täglich). Du meldest dich dafür einmal bei deiner Bank an – finanzbear bekommt nur Lesezugriff, nie deine Zugangsdaten. Die Freigabe gilt rund 6 Monate.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                if bank.ownKey {
+                    Text("Kontostand und Buchungen automatisch von der Bank holen (mehrmals täglich). Du meldest dich dafür einmal bei deiner Bank an – finanzbear bekommt nur Lesezugriff, nie deine Zugangsdaten. Die Freigabe gilt rund 6 Monate.")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                } else {
+                    KontenBankKeyHint()
+                }
                 if let e = bank.error { Text(e).font(.footnote).foregroundStyle(Theme.neg) }
             }
             .listRowBackground(Theme.surface)
@@ -2318,10 +2332,14 @@ struct KontenBankView: View {
                             Button("Trennen", systemImage: "link.badge.plus", role: .destructive) { disconnecting = l }
                         }
                         .swipeActions(edge: .leading) {
-                            Button("Neu verbinden", systemImage: "arrow.triangle.2.circlepath") { connectFor = KontenConnectTarget(id: l.account) }.tint(Theme.accent)
+                            if bank.ownKey {
+                                Button("Neu verbinden", systemImage: "arrow.triangle.2.circlepath") { connectFor = KontenConnectTarget(id: l.account) }.tint(Theme.accent)
+                            }
                         }
                         .contextMenu {
-                            Button("Neu verbinden", systemImage: "arrow.triangle.2.circlepath") { connectFor = KontenConnectTarget(id: l.account) }
+                            if bank.ownKey {
+                                Button("Neu verbinden", systemImage: "arrow.triangle.2.circlepath") { connectFor = KontenConnectTarget(id: l.account) }
+                            }
                             Button("Trennen", systemImage: "xmark", role: .destructive) { disconnecting = l }
                         }
                     }
@@ -2329,7 +2347,7 @@ struct KontenBankView: View {
                 .listRowBackground(Theme.surface)
             }
             let free = KT.accountOptions(p).filter { !linked.contains($0.id) }
-            if !free.isEmpty {
+            if !free.isEmpty && bank.ownKey {
                 Section("Mit Bank verbinden") {
                     ForEach(free, id: \.id) { o in
                         Button { connectFor = KontenConnectTarget(id: o.id) } label: {
@@ -2349,6 +2367,17 @@ struct KontenBankView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .refreshable { await bank.sync() }
+    }
+}
+
+/// No own Enable Banking application yet: where to set it up (BYOK, docs/enable-banking.md).
+struct KontenBankKeyHint: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Für den automatischen Abruf (z. B. PayPal, Revolut, Volkswagen Bank) brauchst du eine eigene, kostenlose Enable-Banking-Anwendung. Hinterlege sie unter Mehr → Einstellungen → Bankzugang. Ohne Anwendung: Kontoauszug importieren oder – bei deutschen Banken – Bankzugang (FinTS).")
+                .font(.footnote).foregroundStyle(Theme.muted)
+            Link("Anleitung (ca. 10 Min.)", destination: BankKeySection.guide).font(.footnote)
+        }
     }
 }
 
