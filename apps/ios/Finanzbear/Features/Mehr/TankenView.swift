@@ -172,9 +172,9 @@ struct TankenView: View {
         Section {
             let n = derived.checks.count
             PillSwitch(items: [
-                (id: TKTab.list.rawValue, label: n > 0 ? "Tankvorgänge · \(n)" : "Tankvorgänge"),
-                (id: TKTab.prices.rawValue, label: "Preise"),
-                (id: TKTab.vehicles.rawValue, label: "Fahrzeuge"),
+                (id: TKTab.list.rawValue, label: n > 0 ? String(localized: "Tankvorgänge · \(n)") : String(localized: "Tankvorgänge")),
+                (id: TKTab.prices.rawValue, label: String(localized: "Preise")),
+                (id: TKTab.vehicles.rawValue, label: String(localized: "Fahrzeuge")),
             ], selection: $tab)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
@@ -233,7 +233,7 @@ struct TankenView: View {
         Section {
             if current.isEmpty {
                 HStack {
-                    Text("Im \(MONTHS_LONG[(Int(now.suffix(2)) ?? 1) - 1]) noch nicht getankt.").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text("Im \(TK.month(Int(now.suffix(2)) ?? 1)) noch nicht getankt.").font(.subheadline).foregroundStyle(Theme.muted)
                     Spacer()
                     Button("+ Getankt") { sheet = .fuelUp(newFuelUp(project, card: c), true) }
                         .buttonStyle(.bordered).tint(Theme.accent).controlSize(.small)
@@ -284,7 +284,7 @@ struct TankenView: View {
 
     private func monthSummary(_ t: (sum: Double, liters: Double), _ c: FuelCard, _ m: String) -> String {
         let l = t.liters > 0 ? "\(TK.num(t.liters, max: 1)) l · " : ""
-        return "\(l)\(Fmt.money(t.sum)) · Abbuchung \(String(Fmt.date(derived.debit["\(c.id)|\(m)"]).prefix(6)))"
+        return String(localized: "\(l)\(Fmt.money(t.sum)) · Abbuchung \(String(Fmt.date(derived.debit["\(c.id)|\(m)"]).prefix(6)))")
     }
 
     @ViewBuilder
@@ -513,17 +513,28 @@ private enum TK {
         if let i = list.firstIndex(where: { $0[keyPath: id] == x[keyPath: id] }) { list[i] = x } else { list.append(x) }
     }
 
-    static let fuels: [(FuelType, String)] = [(.e10, "Super E10"), (.e5, "Super E5"), (.diesel, "Diesel"), (.other, "Sonstiges")]
-    static let shortFuels: [(FuelType, String)] = [(.e10, "E10"), (.e5, "E5"), (.diesel, "Diesel"), (.other, "Andere")]
+    static var fuels: [(FuelType, String)] {
+        [(.e10, String(localized: "Super E10")), (.e5, String(localized: "Super E5")), (.diesel, String(localized: "Diesel")), (.other, String(localized: "Sonstiges"))]
+    }
+    static var shortFuels: [(FuelType, String)] {
+        [(.e10, "E10"), (.e5, "E5"), (.diesel, String(localized: "Diesel")), (.other, String(localized: "Andere"))]
+    }
     static func fuelLabel(_ f: FuelType?) -> String? { fuels.first { $0.0 == f }?.1 }
     static func shortLabel(_ f: FuelType) -> String { shortFuels.first { $0.0 == f }?.1 ?? f.rawValue }
 
+    /// Month name (1…12) in the device language.
+    static func month(_ m: Int) -> String {
+        let f = DateFormatter()
+        f.locale = .current
+        return f.standaloneMonthSymbols[Swift.max(0, Swift.min(11, m - 1))]
+    }
+
     static func monthName(_ ym: String) -> String {
-        "\(MONTHS_LONG[max(0, min(11, (Int(ym.dropFirst(5).prefix(2)) ?? 1) - 1))]) \(ym.prefix(4))"
+        "\(month(Int(ym.dropFirst(5).prefix(2)) ?? 1)) \(ym.prefix(4))"
     }
 
     static func num(_ v: Double, min: Int = 0, max: Int = 3) -> String {
-        v.formatted(.number.precision(.fractionLength(min...max)).locale(Locale(identifier: "de_DE")))
+        v.formatted(.number.precision(.fractionLength(min...max)).locale(Locale.current))
     }
     static func price(_ v: Double) -> String { "\(num(v, min: 3, max: 3)) €/l" }
     static func ct(_ v: Double) -> String { "\(v > 0 ? "+" : "−")\(num(abs(v * 100), max: 1)) ct" }
@@ -640,24 +651,36 @@ private enum TK {
         )
     }
 
-    /// Accepts "1.234,56", "1234,56", "3.000" and "1234.56" (like util.parseAmount).
+    /// Comma-decimal regions: "1.234,56", "1234,56", "3.000" and "1234.56" (like util.parseAmount).
+    /// Point-decimal regions: "1,234.56", "1234.56", "3,000" and "1234,56".
     static func parse(_ s: String) -> Double? {
-        let t = s.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "€", with: "")
+        let t = s.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: "\u{202F}", with: "").replacingOccurrences(of: "€", with: "")
         guard !t.isEmpty else { return nil }
         let normalized: String
-        if t.contains(",") {
-            normalized = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
-        } else if t.range(of: #"^-?\d{1,3}(\.\d{3})+$"#, options: .regularExpression) != nil {
-            normalized = t.replacingOccurrences(of: ".", with: "")
+        if (Locale.current.decimalSeparator ?? ",") == "," {
+            if t.contains(",") {
+                normalized = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+            } else if t.range(of: #"^-?\d{1,3}(\.\d{3})+$"#, options: .regularExpression) != nil {
+                normalized = t.replacingOccurrences(of: ".", with: "")
+            } else {
+                normalized = t
+            }
         } else {
-            normalized = t
+            if t.contains(".") {
+                normalized = t.replacingOccurrences(of: ",", with: "")
+            } else if t.range(of: #"^-?\d{1,3}(,\d{3})+$"#, options: .regularExpression) != nil {
+                normalized = t.replacingOccurrences(of: ",", with: "")
+            } else {
+                normalized = t.replacingOccurrences(of: ",", with: ".")
+            }
         }
         return Double(normalized)
     }
 
     static func editText(_ v: Double?, digits: Int) -> String {
         guard let v else { return "" }
-        return v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Locale(identifier: "de_DE")))
+        return v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never).locale(Locale.current))
     }
 }
 
@@ -677,7 +700,7 @@ private enum TKLocation {
     }
 
     static func current() async throws -> (lat: Double, lng: Double) {
-        guard configured else { throw TKError("Standort ist in dieser App-Version nicht freigeschaltet – such nach Ort oder PLZ.") }
+        guard configured else { throw TKError(String(localized: "Standort ist in dieser App-Version nicht freigeschaltet – such nach Ort oder PLZ.")) }
         let r = try await withThrowingTaskGroup(of: [Double].self) { group in
             group.addTask {
                 #if os(iOS)
@@ -685,19 +708,19 @@ private enum TKLocation {
                 defer { session.invalidate() }
                 #endif
                 for try await u in CLLocationUpdate.liveUpdates() {
-                    if u.authorizationDenied || u.authorizationDeniedGlobally || u.authorizationRestricted { throw TKError("Standort nicht freigegeben.") }
+                    if u.authorizationDenied || u.authorizationDeniedGlobally || u.authorizationRestricted { throw TKError(String(localized: "Standort nicht freigegeben.")) }
                     if let l = u.location { return [l.coordinate.latitude, l.coordinate.longitude] }
                 }
-                throw TKError("Standort nicht verfügbar.")
+                throw TKError(String(localized: "Standort nicht verfügbar."))
             }
             group.addTask {
                 try await Task.sleep(for: .seconds(15))
-                throw TKError("Standort nicht verfügbar.")
+                throw TKError(String(localized: "Standort nicht verfügbar."))
             }
             defer { group.cancelAll() }
             return try await group.next() ?? []
         }
-        guard r.count == 2 else { throw TKError("Standort nicht verfügbar.") }
+        guard r.count == 2 else { throw TKError(String(localized: "Standort nicht verfügbar.")) }
         return (r[0], r[1])
     }
 }
@@ -707,11 +730,11 @@ private enum TKLocation {
 // ============================================================================
 
 private struct TKGroupHead: View {
-    let title: String
+    let title: LocalizedStringKey
     var trailing: String?
     var body: some View {
         HStack {
-            Text(title.uppercased()).font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted)
+            Text(title).textCase(.uppercase).font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted)
             Spacer()
             if let trailing { Text(trailing).font(.caption).foregroundStyle(Theme.muted) }
         }
@@ -776,7 +799,7 @@ private struct TKCardTile: View {
             }
             HStack(spacing: 6) {
                 if let r = status.remaining {
-                    Text(over ? "\(Fmt.money(-r)) über dem Limit" : "noch \(Fmt.money(r)) frei")
+                    Text(over ? String(localized: "\(Fmt.money(-r)) über dem Limit") : String(localized: "noch \(Fmt.money(r)) frei"))
                         .foregroundStyle(over ? Theme.neg : warn ? Theme.warn : Theme.text)
                     Text("·").foregroundStyle(Theme.faint)
                 }
@@ -801,8 +824,8 @@ private struct TKCardTile: View {
 
     private var debitLine: String {
         let c = status.current, p = status.previous
-        var s = "Abbuchung \(Fmt.date(c.debitDate)): \(Fmt.money(c.spent))"
-        if p.spent > 0 { s += " · \(MONTHS_LONG[(Int(p.month.suffix(2)) ?? 1) - 1]): \(Fmt.money(p.spent)) am \(Fmt.date(p.debitDate))" }
+        var s = String(localized: "Abbuchung \(Fmt.date(c.debitDate)): \(Fmt.money(c.spent))")
+        if p.spent > 0 { s += " · " + String(localized: "\(TK.month(Int(p.month.suffix(2)) ?? 1)): \(Fmt.money(p.spent)) am \(Fmt.date(p.debitDate))") }
         return s
     }
 }
@@ -887,7 +910,7 @@ private struct TKVehicleCard: View {
             }
             if let s, s.months.contains(where: { $0.spent > 0 }) {
                 Chart(s.months, id: \.month) { m in
-                    BarMark(x: .value("Monat", String(MONTHS_LONG[(Int(m.month.suffix(2)) ?? 1) - 1].prefix(3))), y: .value("Betrag", m.spent))
+                    BarMark(x: .value("Monat", String(TK.month(Int(m.month.suffix(2)) ?? 1).prefix(3))), y: .value("Betrag", m.spent))
                         .foregroundStyle(color.gradient)
                         .cornerRadius(4)
                         .annotation(position: .top) {
@@ -911,7 +934,7 @@ private struct TKVehicleCard: View {
         .padding(.vertical, 6)
     }
 
-    private func kv(_ label: String, _ value: String) -> some View {
+    private func kv(_ label: LocalizedStringKey, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption).foregroundStyle(Theme.muted)
             Text(value).font(.subheadline.monospacedDigit().weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
@@ -920,9 +943,9 @@ private struct TKVehicleCard: View {
     }
 }
 
-/// Decimal input in German format bound to an optional number.
+/// Decimal input in the device's number format bound to an optional number.
 private struct TKNumberField: View {
-    let title: String
+    var title: LocalizedStringKey?
     @Binding var value: Double?
     var placeholder = ""
     var suffix: String?
@@ -932,7 +955,7 @@ private struct TKNumberField: View {
 
     var body: some View {
         HStack {
-            Text(title)
+            if let title { Text(title) }
             Spacer()
             TextField(placeholder, text: $text)
                 .keyboardType(integer ? .numberPad : .decimalPad)
@@ -1027,7 +1050,7 @@ private struct TKPrices: View {
                                 Text(r.s.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                                 if let price = r.price, price == best, rows.count > 1 { TKBadge(text: "günstigste") }
                             }
-                            Text([r.s.address.isEmpty ? nil : r.s.address, r.p.map { $0.open ? nil : "geschlossen" } ?? nil, r.avg.map { "euer Ø \(TK.price($0))" }].compactMap { $0 }.joined(separator: " · "))
+                            Text([r.s.address.isEmpty ? nil : r.s.address, r.p.map { $0.open ? nil : String(localized: "geschlossen") } ?? nil, r.avg.map { String(localized: "euer Ø \(TK.price($0))") }].compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
                         }
                         Spacer(minLength: 4)
@@ -1056,7 +1079,7 @@ private struct TKPrices: View {
                     Text("Die günstigsten offenen Tankstellen um deinen Standort.").font(.subheadline).foregroundStyle(Theme.muted)
                     if TKLocation.configured {
                         Button { Task { await findNear() } } label: {
-                            Label(busy ? "Suche …" : "Standort nutzen", systemImage: "location.fill")
+                            Label(busy ? String(localized: "Suche …") : String(localized: "Standort nutzen"), systemImage: "location.fill")
                         }
                         .buttonStyle(.bordered).tint(Theme.accent)
                         .disabled(busy || enabled == false)
@@ -1064,7 +1087,7 @@ private struct TKPrices: View {
                         HStack {
                             TextField("Ort oder PLZ", text: $place).textContentType(.addressCity).submitLabel(.search)
                                 .onSubmit { Task { await findNear(place: place) } }
-                            Button(busy ? "Suche …" : "Suchen") { Task { await findNear(place: place) } }
+                            Button(busy ? String(localized: "Suche …") : String(localized: "Suchen")) { Task { await findNear(place: place) } }
                                 .buttonStyle(.bordered).tint(Theme.accent)
                                 .disabled(busy || enabled == false || place.trimmingCharacters(in: .whitespaces).count < 3)
                         }
@@ -1103,7 +1126,7 @@ private struct TKPrices: View {
                 Text(error).font(.footnote).foregroundStyle(Theme.neg).listRowBackground(Theme.surface)
             }
         } header: {
-            TKGroupHead(title: "Jetzt günstig in der Nähe", trailing: near != nil ? "5 km um dich" : nil)
+            TKGroupHead(title: "Jetzt günstig in der Nähe", trailing: near != nil ? String(localized: "5 km um dich") : nil)
         } footer: {
             if near != nil {
                 Button("Neu suchen") {
@@ -1120,7 +1143,7 @@ private struct TKPrices: View {
                     TKPriceAlertRow(vehicle: v, onSave: onVehicle).listRowBackground(Theme.surface)
                 }
             } header: {
-                TKGroupHead(title: "Preis-Alarm", trailing: "Push bei günstigem Preis")
+                TKGroupHead(title: "Preis-Alarm", trailing: String(localized: "Push bei günstigem Preis"))
             } footer: {
                 Text("Push, wenn eine eurer Tankstellen so günstig ist. Geprüft wird bis 22 Uhr, höchstens ein Push pro Fahrzeug und Tag – an alle mit Benachrichtigungen.")
             }
@@ -1135,7 +1158,7 @@ private struct TKPrices: View {
             let pos: (lat: Double, lng: Double)
             if let place {
                 guard let hit = await TK.locate(api, Station(address: place, geo: nil, id: "", lat: nil, lng: nil, name: place)) else {
-                    throw TKError("Ort nicht gefunden.")
+                    throw TKError(String(localized: "Ort nicht gefunden."))
                 }
                 pos = hit
             } else {
@@ -1149,7 +1172,7 @@ private struct TKPrices: View {
 }
 
 private struct TKBadge: View {
-    let text: String
+    let text: LocalizedStringKey
     var body: some View {
         Text(text).font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2)
             .foregroundStyle(Theme.pos).background(Theme.pos.opacity(0.15), in: .capsule)
@@ -1166,12 +1189,12 @@ private struct TKPriceAlertRow: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(vehicle.name).font(.subheadline.weight(.semibold))
-                Text(vehicle.fuel == .other ? "Kraftstoff ohne Live-Preis" : "\(TK.shortLabel(vehicle.fuel)) höchstens").font(.caption).foregroundStyle(Theme.muted)
+                Text(vehicle.fuel == .other ? String(localized: "Kraftstoff ohne Live-Preis") : String(localized: "\(TK.shortLabel(vehicle.fuel)) höchstens")).font(.caption).foregroundStyle(Theme.muted)
             }
-            TKNumberField(title: "", value: $value, placeholder: "z. B. 1,65", suffix: "€/l", digits: 3)
+            TKNumberField(value: $value, placeholder: String(localized: "z. B. \(TK.num(1.65, min: 2))"), suffix: "€/l", digits: 3)
                 .frame(maxWidth: 150)
             if dirty {
-                Button((value ?? 0) > 0 ? "Speichern" : "Aus") {
+                Button((value ?? 0) > 0 ? String(localized: "Speichern") : String(localized: "Aus")) {
                     var v = vehicle
                     v.priceAlert = (value ?? 0) > 0 ? value : nil
                     onSave(v)
@@ -1218,7 +1241,9 @@ private struct TKFuelMap: View {
     @State private var position: MapCameraPosition = .automatic
     @State private var picked: String?
 
-    private static let periods: [(String, String)] = [("month", "Dieser Monat"), ("3m", "3 Monate"), ("year", "12 Monate"), ("all", "Alles")]
+    private static var periods: [(String, String)] {
+        [("month", String(localized: "Dieser Monat")), ("3m", String(localized: "3 Monate")), ("year", String(localized: "12 Monate")), ("all", String(localized: "Alles"))]
+    }
 
     private func since(_ p: String) -> String {
         let today = todayISO()
@@ -1236,7 +1261,7 @@ private struct TKFuelMap: View {
         return a / l
     }
 
-    private func vname(_ id: String?) -> String { project.vehicles.first { $0.id == id }?.name ?? "ohne Fahrzeug" }
+    private func vname(_ id: String?) -> String { project.vehicles.first { $0.id == id }?.name ?? String(localized: "ohne Fahrzeug") }
 
     var body: some View {
         let from = since(period)
@@ -1255,7 +1280,7 @@ private struct TKFuelMap: View {
                 if project.vehicles.count > 1 {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            TKChip(label: "Alle Fahrzeuge", active: vehicle == "all") { vehicle = "all" }
+                            TKChip(label: String(localized: "Alle Fahrzeuge"), active: vehicle == "all") { vehicle = "all" }
                             ForEach(project.vehicles, id: \.id) { v in
                                 TKChip(label: v.name, active: vehicle == v.id, color: TK.vehicleColor(project, v.id)) { vehicle = v.id }
                             }
@@ -1340,7 +1365,7 @@ private struct TKFuelMap: View {
                                 Text(r.station.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                                 if isTop { TKBadge(text: "günstigste") }
                             }
-                            Text([r.station.address.isEmpty ? nil : r.station.address, fuels.count > 1 ? TK.shortLabel(r.fuel) : nil, "\(r.count)× getankt"].compactMap { $0 }.joined(separator: " · "))
+                            Text([r.station.address.isEmpty ? nil : r.station.address, fuels.count > 1 ? TK.shortLabel(r.fuel) : nil, String(localized: "\(r.count)× getankt")].compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
                         }
                         Spacer(minLength: 4)
@@ -1354,7 +1379,7 @@ private struct TKFuelMap: View {
                     .listRowBackground(Theme.surface)
                 }
             } header: {
-                TKGroupHead(title: "Preisvergleich", trailing: "Ø Betrag ÷ Liter")
+                TKGroupHead(title: "Preisvergleich", trailing: String(localized: "Ø Betrag ÷ Liter"))
             }
         }
     }
@@ -1422,7 +1447,7 @@ private struct TKFuelMap: View {
             }
             if !g.address.isEmpty { Text(g.address).font(.caption).foregroundStyle(Theme.muted) }
             if !avg.isEmpty {
-                Text("Ø hier: " + avg.map { "\(TK.shortLabel($0.fuel)) \(TK.price($0.avg))" }.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted)
+                Text(String(localized: "Ø hier: \(avg.map { "\(TK.shortLabel($0.fuel)) \(TK.price($0.avg))" }.joined(separator: " · "))")).font(.caption).foregroundStyle(Theme.muted)
             }
             ForEach(byVehicle(g), id: \.vehicle) { e in
                 VStack(alignment: .leading, spacing: 4) {
@@ -1511,7 +1536,7 @@ private struct TKCardSheet: View {
                     TextField("Name auf dem Kontoauszug – z. B. Hoyer", text: $c.provider)
                 }
                 Section {
-                    TKNumberField(title: "Limit pro Monat (optional)", value: $limit, placeholder: "kein", suffix: "€")
+                    TKNumberField(title: "Limit pro Monat (optional)", value: $limit, placeholder: String(localized: "kein"), suffix: "€")
                     Stepper(value: $c.debitDay, in: 1...31, step: 1) {
                         HStack {
                             Text("Abbuchung am")
@@ -1549,7 +1574,7 @@ private struct TKCardSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
-            .navigationTitle(isNew ? "Tankkarte anlegen" : "Tankkarte bearbeiten")
+            .navigationTitle(isNew ? String(localized: "Tankkarte anlegen") : String(localized: "Tankkarte bearbeiten"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
@@ -1578,7 +1603,7 @@ private struct TKCardSheet: View {
 
     private var deleteText: String {
         let n = project.fuelUps.filter { $0.card == c.id }.count
-        return "„\(c.name)“ löschen?\(n > 0 ? " Die \(n) Tankvorgänge werden mit gelöscht." : "")"
+        return n > 0 ? String(localized: "„\(c.name)“ löschen? Die \(n) Tankvorgänge werden mit gelöscht.") : String(localized: "„\(c.name)“ löschen?")
     }
 }
 
@@ -1645,7 +1670,7 @@ private struct TKVehicleSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
-            .navigationTitle(isNew ? "Fahrzeug anlegen" : "Fahrzeug bearbeiten")
+            .navigationTitle(isNew ? String(localized: "Fahrzeug anlegen") : String(localized: "Fahrzeug bearbeiten"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
@@ -1765,7 +1790,7 @@ private struct TKFuelUpSheet: View {
                 stationSection
 
                 Section {
-                    TKNumberField(title: "Betrag", value: $f.amount, placeholder: "laut Kasse", suffix: "€")
+                    TKNumberField(title: "Betrag", value: $f.amount, placeholder: String(localized: "laut Kasse"), suffix: "€")
                     TKNumberField(title: "Liter (optional)", value: $f.liters, placeholder: "0", suffix: "l", digits: 2)
                 } footer: {
                     if let s = suggestion, (f.amount ?? 0) <= 0, let p = currentPrice {
@@ -1779,7 +1804,7 @@ private struct TKFuelUpSheet: View {
                 }
 
                 Section {
-                    TKNumberField(title: "Kilometerstand", value: $f.odometer, placeholder: lastKm.map { "zuletzt \(TK.num($0, max: 0)) km" } ?? "z. B. 123456", suffix: "km", digits: 0, integer: true)
+                    TKNumberField(title: "Kilometerstand", value: $f.odometer, placeholder: lastKm.map { String(localized: "zuletzt \(TK.num($0, max: 0)) km") } ?? String(localized: "z. B. 123456"), suffix: "km", digits: 0, integer: true)
                 } footer: {
                     if let o = f.odometer, let last = lastKm, o < last {
                         Text("Kleiner als der letzte Stand (\(TK.num(last, max: 0)) km) – Tippfehler?").foregroundStyle(Theme.warn)
@@ -1792,11 +1817,10 @@ private struct TKFuelUpSheet: View {
                     DatePicker("Datum", selection: TK.dateBinding($f.date), displayedComponents: .date)
                     DatePicker("Uhrzeit", selection: TK.timeBinding($f.time), displayedComponents: .hourAndMinute)
                 }
-                .environment(\.locale, Locale(identifier: "de_DE"))
 
                 if receipts { receiptSection }
 
-                DocumentsSection(documents: $f.documents, suggest: f.station.name.isEmpty ? "Tankbeleg" : "Tankbeleg \(f.station.name)", header: "Belege")
+                DocumentsSection(documents: $f.documents, suggest: f.station.name.isEmpty ? String(localized: "Tankbeleg") : String(localized: "Tankbeleg \(f.station.name)"), header: String(localized: "Belege"))
 
                 if let msg {
                     Section { Text(msg).font(.footnote).foregroundStyle(Theme.muted) }
@@ -1812,7 +1836,7 @@ private struct TKFuelUpSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
-            .navigationTitle(isNew ? "Getankt" : "Tankvorgang bearbeiten")
+            .navigationTitle(isNew ? String(localized: "Getankt") : String(localized: "Tankvorgang bearbeiten"))
             .paperlessPreload()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1831,7 +1855,7 @@ private struct TKFuelUpSheet: View {
                 Task {
                     defer { photo = nil }
                     guard let data = try? await item.loadTransferable(type: Data.self) else {
-                        msg = "Foto konnte nicht geladen werden."
+                        msg = String(localized: "Foto konnte nicht geladen werden.")
                         return
                     }
                     await readSlip(Paperless.jpeg(data) ?? data, mime: "image/jpeg", name: "lieferschein.jpg")
@@ -1842,7 +1866,7 @@ private struct TKFuelUpSheet: View {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 guard let data = try? Data(contentsOf: url) else {
-                    msg = "Datei konnte nicht gelesen werden."
+                    msg = String(localized: "Datei konnte nicht gelesen werden.")
                     return
                 }
                 let isPDF = url.pathExtension.lowercased() == "pdf"
@@ -1894,7 +1918,7 @@ private struct TKFuelUpSheet: View {
                     f.station.lng = nil
                 }))
                 HStack {
-                    Label(f.station.lat != nil ? "auf der Karte" : "Ort wird über die Adresse gesucht", systemImage: f.station.lat != nil ? "mappin.circle.fill" : "mappin.slash")
+                    Label(f.station.lat != nil ? String(localized: "auf der Karte") : String(localized: "Ort wird über die Adresse gesucht"), systemImage: f.station.lat != nil ? "mappin.circle.fill" : "mappin.slash")
                         .font(.caption).foregroundStyle(Theme.muted)
                     Spacer()
                     Button("andere Tankstelle") {
@@ -1909,7 +1933,7 @@ private struct TKFuelUpSheet: View {
                         HStack(spacing: 8) {
                             if canSearch {
                                 if TKLocation.configured {
-                                    TKChip(label: searching ? "suche …" : "In der Nähe", active: false, color: nil) { Task { await searchNear() } }
+                                    TKChip(label: searching ? String(localized: "suche …") : String(localized: "In der Nähe"), active: false, color: nil) { Task { await searchNear() } }
                                         .disabled(searching)
                                 }
                             }
@@ -1919,7 +1943,7 @@ private struct TKFuelUpSheet: View {
                         }
                     }
                 }
-                TextField(canSearch ? "Suchen: Name und Ort, z. B. „Q1 Leipzig“" : "Name der Tankstelle", text: $query)
+                TextField(canSearch ? String(localized: "Suchen: Name und Ort, z. B. „Q1 Leipzig“") : String(localized: "Name der Tankstelle"), text: $query)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
                 if finding { HStack { ProgressView(); Text("suche …").font(.caption).foregroundStyle(Theme.muted) } }
@@ -1944,7 +1968,7 @@ private struct TKFuelUpSheet: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(s.label).font(.subheadline.weight(.semibold))
-                Text(s.address + (hits != nil ? "" : " · \(TK.num(s.dist)) km\(s.isOpen ? "" : " · geschlossen")")).font(.caption).foregroundStyle(Theme.muted)
+                Text(s.address + (hits != nil ? "" : " · \(TK.num(s.dist)) km\(s.isOpen ? "" : " · " + String(localized: "geschlossen"))")).font(.caption).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 4)
             if let p = s.price(fuel) {
@@ -1981,7 +2005,7 @@ private struct TKFuelUpSheet: View {
             let pos = try await TKLocation.current()
             let list = try await TK.nearby(api, lat: pos.lat, lng: pos.lng)
             stations = list
-            if list.isEmpty { msg = "Keine Tankstelle im Umkreis von 5 km gefunden." }
+            if list.isEmpty { msg = String(localized: "Keine Tankstelle im Umkreis von 5 km gefunden.") }
             return list
         } catch {
             msg = error.localizedDescription
@@ -2010,7 +2034,7 @@ private struct TKFuelUpSheet: View {
                 Button { importing = true } label: { Label("PDF oder Datei", systemImage: "doc") }
             }
         } header: {
-            Text(docs > 0 ? "Lieferschein verknüpft – anderen auslesen" : "Lieferschein auslesen (PDF/Foto)")
+            Text(docs > 0 ? String(localized: "Lieferschein verknüpft – anderen auslesen") : String(localized: "Lieferschein auslesen (PDF/Foto)"))
         }
     }
 
@@ -2047,9 +2071,9 @@ private struct TKFuelUpSheet: View {
                 f.station = TK.matchStation(sname, address, list).map(TK.toStation) ?? Station(address: address, geo: nil, id: "", lat: nil, lng: nil, name: sname)
             }
             let warnings = r["warnings"]?.array.compactMap(\.string) ?? []
-            msg = warnings.isEmpty ? "Lieferschein gelesen – bitte prüfen." : warnings.joined(separator: " ")
+            msg = warnings.isEmpty ? String(localized: "Lieferschein gelesen – bitte prüfen.") : warnings.joined(separator: " ")
         } catch {
-            msg = "Lieferschein: \(error.localizedDescription)"
+            msg = String(localized: "Lieferschein: \(error.localizedDescription)")
         }
     }
 

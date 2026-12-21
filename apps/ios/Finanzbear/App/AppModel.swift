@@ -23,7 +23,7 @@ final class AppModel {
     }
     static let localKey = "finanzbear.local"
     /// The user in local mode (plans are not shared, so it never leaves the device).
-    static let localUser = User(email: "", id: "local", name: "Ich")
+    static let localUser = User(email: "", id: "local", name: String(localized: "Ich"))
 
     var server: String {
         didSet {
@@ -123,7 +123,7 @@ final class AppModel {
         do {
             s.notice(StatementImport.summary(try await StatementImport.run(files, store: s)))
         } catch {
-            s.notice("Kontoauszug: \(error.localizedDescription)")
+            s.notice(String(localized: "Kontoauszug: \(error.localizedDescription)"))
         }
     }
 
@@ -173,7 +173,7 @@ final class AppModel {
                 offline = true
                 ready()
             } else {
-                phase = .login("Server nicht erreichbar und noch keine Daten auf diesem Gerät.")
+                phase = .login(String(localized: "Server nicht erreichbar und noch keine Daten auf diesem Gerät."))
             }
         }
     }
@@ -232,7 +232,7 @@ final class AppModel {
         selectedPlanId = nil
         Cache.wipe()
         WidgetSnapshot.clear()
-        phase = .login("Dein Konto wurde gelöscht.")
+        phase = .login(String(localized: "Dein Konto wurde gelöscht."))
     }
 
     func logout() async {
@@ -365,10 +365,10 @@ final class AppModel {
             json = try JSONDecoder().decode(JSON.self, from: try Data(contentsOf: url))
             let _: JSON = try await Engine.shared.call("core.parseProject", [json])
         } catch {
-            throw API.Failure.network("Datei konnte nicht gelesen werden: \(error.localizedDescription)")
+            throw API.Failure.network(String(localized: "Datei konnte nicht gelesen werden: \(error.localizedDescription)"))
         }
         let name = url.deletingPathExtension().lastPathComponent
-        try await createPlan(name: name.isEmpty ? "Importierter Plan" : name, project: json)
+        try await createPlan(name: name.isEmpty ? String(localized: "Importierter Plan") : name, project: json)
     }
 }
 

@@ -124,11 +124,11 @@ struct MacFileCommands: ViewModifier {
             .fileImporter(isPresented: $importing, allowedContentTypes: KostenplanFile.importTypes) { result in
                 switch result {
                 case .success(let url): run { try await model.importPlan(from: url) }
-                case .failure(let e): error = "Datei konnte nicht gelesen werden: \(e.localizedDescription)"
+                case .failure(let e): error = String(localized: "Datei konnte nicht gelesen werden: \(e.localizedDescription)")
                 }
             }
             .fileExporter(isPresented: $exporting, document: file, contentType: file?.type ?? .json, defaultFilename: file?.name) { result in
-                if case .failure(let e) = result { error = "Export fehlgeschlagen: \(e.localizedDescription)" }
+                if case .failure(let e) = result { error = String(localized: "Export fehlgeschlagen: \(e.localizedDescription)") }
                 file = nil
             }
             .overlay {

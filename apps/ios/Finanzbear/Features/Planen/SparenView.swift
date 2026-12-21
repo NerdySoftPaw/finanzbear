@@ -31,7 +31,7 @@ struct SparenView: View {
             }
         }
         .savingsDialogs($dialog)
-        .confirmationDialog(deleting.map { "Sparkonto „\($0.name)“ mit Verlauf löschen?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { s in
+        .confirmationDialog(deleting.map { String(localized: "Sparkonto „\($0.name)“ mit Verlauf löschen?") } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { s in
             Button("Löschen", role: .destructive) { Task { await deleteSavings(model.store, s.id) } }
         }
     }
@@ -61,7 +61,7 @@ struct SparenView: View {
                 Section { hero(project, summary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
             }
             Section {
-                PillSwitch(items: [(id: "all", label: "Alle")] + KS.owners(project), selection: $filter)
+                PillSwitch(items: [(id: "all", label: String(localized: "Alle"))] + KS.owners(project), selection: $filter)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             if groups.isEmpty {
@@ -123,7 +123,7 @@ struct SparenView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text("ERSPARTES GESAMT").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(SavingsColor.tone)
             Money(value: total, font: .system(size: 40, weight: .heavy).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
-            Text("+ \(Fmt.money(s.totalSavings)) pro Monat · \(n) \(n == 1 ? "Sparkonto" : "Sparkonten")").font(.subheadline).foregroundStyle(Theme.muted)
+            Text("+ \(Fmt.money(s.totalSavings)) pro Monat · \(n) Sparkonten").font(.subheadline).foregroundStyle(Theme.muted)
         }
         .card(padding: 20)
         .background(LinearGradient(colors: [SavingsColor.tone.opacity(0.12), Theme.accent.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing).clipShape(.rect(cornerRadius: 18)))
@@ -156,9 +156,9 @@ private func newSavings(_ p: Project, owner: String?) async -> Savings? {
 }
 
 private func rateLine(_ acc: Savings) -> String {
-    var t = acc.rate > 0 ? "\(Fmt.money(acc.rate)) \(acc.interval == .once ? "einmalig" : KS.intervalLabel(acc.interval))" : "keine Sparrate"
-    if let e = acc.endDate { t += " bis \(Fmt.date(e))" }
-    if let i = acc.interestRate, i > 0 { t += " · \(KS.number(i)) % Zinsen" }
+    var t = acc.rate > 0 ? "\(Fmt.money(acc.rate)) \(acc.interval == .once ? String(localized: "einmalig") : KS.intervalLabel(acc.interval))" : String(localized: "keine Sparrate")
+    if let e = acc.endDate { t += " " + String(localized: "bis \(Fmt.date(e))") }
+    if let i = acc.interestRate, i > 0 { t += " · " + String(localized: "\(KS.number(i)) % Zinsen") }
     return t
 }
 
@@ -221,17 +221,17 @@ private struct GoalView: View {
     var compact = false
 
     var body: some View {
-        let status = g.reached ? "Ziel erreicht!" : g.reachedOn.map { "voraussichtlich erreicht am \(Fmt.date($0))" } ?? "mit der aktuellen Sparrate nicht erreichbar"
+        let status = g.reached ? String(localized: "Ziel erreicht!") : g.reachedOn.map { String(localized: "voraussichtlich erreicht am \(Fmt.date($0))") } ?? String(localized: "mit der aktuellen Sparrate nicht erreichbar")
         let color: Color = g.onTrack == false ? Theme.warn : g.reached ? Theme.pos : SavingsColor.tone
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text("Ziel \(Fmt.money(g.target))\(g.goalDate.map { " bis \(Fmt.date($0))" } ?? "")").font(.caption)
+                Text(g.goalDate.map { String(localized: "Ziel \(Fmt.money(g.target)) bis \(Fmt.date($0))") } ?? String(localized: "Ziel \(Fmt.money(g.target))")).font(.caption)
                 Spacer()
                 if g.reached && !compact { Taler(pose: .celebrate, size: 32) }
                 Text("\(Int((g.progress * 100).rounded())) %").font(.caption.monospacedDigit().weight(.semibold))
             }
             KSProgress(value: g.progress, color: color)
-            Text("\(status)\(g.onTrack == false ? g.neededPerMonth.map { " – nötig: \(Fmt.money($0)) pro Monat" } ?? "" : "")")
+            Text("\(status)\(g.onTrack == false ? g.neededPerMonth.map { " – " + String(localized: "nötig: \(Fmt.money($0)) pro Monat") } ?? "" : "")")
                 .font(.caption).foregroundStyle(g.onTrack == false ? Theme.neg : Theme.muted)
         }
     }
@@ -312,7 +312,7 @@ private struct SavingsDetailView: View {
                                 .annotation(position: .top, alignment: .leading) { Text("Ziel").font(.caption2).foregroundStyle(Theme.pos) }
                         }
                     }
-                    .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.money(d).replacingOccurrences(of: ",00", with: "")) } } } }
+                    .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(KS.axisMoney(d)) } } } }
                     .frame(height: 170)
                     .padding(.vertical, 6)
                 }
@@ -332,13 +332,13 @@ private struct SavingsDetailView: View {
                     let before = t.date < acc.balanceDate
                     HStack {
                         Text(Fmt.date(t.date)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
-                        Text(t.note.isEmpty ? (t.amount >= 0 ? "Einzahlung" : "Auszahlung") : t.note).font(.subheadline).lineLimit(1)
+                        Text(t.note.isEmpty ? (t.amount >= 0 ? String(localized: "Einzahlung") : String(localized: "Auszahlung")) : t.note).font(.subheadline).lineLimit(1)
                         Spacer()
                         Text("\(t.amount > 0 ? "+" : "")\(t.amount < 0 ? "−\(Fmt.money(-t.amount))" : Fmt.money(t.amount))")
                             .font(.subheadline.monospacedDigit()).foregroundStyle(t.amount < 0 ? Theme.neg : Theme.pos)
                     }
                     .opacity(before ? 0.5 : 1)
-                    .accessibilityHint(before ? "Vor dem eingetragenen Stand – schon enthalten" : "")
+                    .accessibilityHint(before ? "Vor dem eingetragenen Stand – schon enthalten" : "" as LocalizedStringKey)
                     .swipeActions(edge: .trailing) {
                         Button("Buchung löschen", systemImage: "trash", role: .destructive) {
                             var a = acc
@@ -461,12 +461,12 @@ private struct SavingsEditor: View {
                 }
                 .ksForm()
                 .paperlessPreload()
-                .navigationTitle(isNew ? "Sparkonto anlegen" : "Sparkonto bearbeiten")
+                .navigationTitle(isNew ? "Sparkonto anlegen" : "Sparkonto bearbeiten" as LocalizedStringKey)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(isNew ? "Anlegen" : "Speichern") {
+                        Button(isNew ? "Anlegen" : "Speichern" as LocalizedStringKey) {
                             var out = s
                             out.name = s.name.trimmingCharacters(in: .whitespaces)
                             Task {
@@ -501,19 +501,19 @@ private struct TxSheet: View {
                 Section {
                     KSAmountField("Betrag", amount: $amount)
                     KSDateField("Datum", required: $date)
-                    TextField(sign > 0 ? "Notiz, z. B. Bonus, Rückzahlung" : "Notiz, z. B. Reparatur, Urlaub", text: $note)
+                    TextField(sign > 0 ? "Notiz, z. B. Bonus, Rückzahlung" : "Notiz, z. B. Reparatur, Urlaub" as LocalizedStringKey, text: $note)
                 } footer: {
-                    Text("Zählt im Monat der Buchung wie \(sign > 0 ? "eine Ausgabe" : "eine Einnahme") im Budget.")
+                    Text(sign > 0 ? "Zählt im Monat der Buchung wie eine Ausgabe im Budget." : "Zählt im Monat der Buchung wie eine Einnahme im Budget." as LocalizedStringKey)
                 }
                 .listRowBackground(Theme.surface)
             }
             .ksForm()
-            .navigationTitle("\(sign > 0 ? "Einzahlung auf" : "Auszahlung von") „\(name)“")
+            .navigationTitle(sign > 0 ? "Einzahlung auf „\(name)“" : "Auszahlung von „\(name)“" as LocalizedStringKey)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(sign > 0 ? "Einzahlen" : "Auszahlen") {
+                    Button(sign > 0 ? "Einzahlen" : "Auszahlen" as LocalizedStringKey) {
                         guard var acc = model.store?.project?.savings.first(where: { $0.id == savingsId }) else { return }
                         acc.transactions[KS.newId()] = SavingsTx(amount: sign * amount, date: date, note: note.trimmingCharacters(in: .whitespaces))
                         Task {

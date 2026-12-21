@@ -15,10 +15,10 @@ enum HeadlessStore {
     static func with<T>(_ body: (PlanStore, Project) async throws -> T) async throws -> (T, pending: Int) {
         let local = UserDefaults.standard.bool(forKey: AppModel.localKey)
         let token = Keychain.get()
-        guard local || token != nil else { throw Failure(message: "Nicht angemeldet – bitte finanzbear öffnen und anmelden.") }
+        guard local || token != nil else { throw Failure(message: String(localized: "Nicht angemeldet – bitte finanzbear öffnen und anmelden.")) }
         let server = (UserDefaults.standard.string(forKey: "finanzbear.server") ?? AppGroup.server).map(AppGroup.migrated) ?? API.defaultServer
         guard let planId = UserDefaults.standard.string(forKey: "finanzbear.plan") ?? AppGroup.planId else {
-            throw Failure(message: "Kein Plan ausgewählt – bitte finanzbear einmal öffnen.")
+            throw Failure(message: String(localized: "Kein Plan ausgewählt – bitte finanzbear einmal öffnen."))
         }
         let api = API(server: server, token: token, local: local)
 
@@ -36,7 +36,7 @@ enum HeadlessStore {
             } else if let cached: User = Cache.load("me") {
                 me = cached
             } else {
-                do { me = try await api.get("/api/me") } catch { throw Failure(message: "Server nicht erreichbar und noch keine Daten auf diesem Gerät.") }
+                do { me = try await api.get("/api/me") } catch { throw Failure(message: String(localized: "Server nicht erreichbar und noch keine Daten auf diesem Gerät.")) }
             }
             store = PlanStore(planId: planId, api: api, myUserId: me.id, local: local)
             own = store
@@ -48,11 +48,11 @@ enum HeadlessStore {
 
         if store.status == .unauthorized {
             await own?.shutdown()
-            throw Failure(message: "Sitzung abgelaufen – bitte finanzbear öffnen und neu anmelden.")
+            throw Failure(message: String(localized: "Sitzung abgelaufen – bitte finanzbear öffnen und neu anmelden."))
         }
         guard let project = store.project else {
             await own?.shutdown()
-            throw Failure(message: "Plan noch nicht auf diesem Gerät – bitte finanzbear einmal öffnen.")
+            throw Failure(message: String(localized: "Plan noch nicht auf diesem Gerät – bitte finanzbear einmal öffnen."))
         }
         do {
             let result = try await body(store, project)

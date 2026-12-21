@@ -42,22 +42,22 @@ struct PlanenView: View {
             Section {
                 NavigationLink { VorhersageView() } label: {
                     HubRow(symbol: "chart.line.uptrend.xyaxis", tone: .accent, title: "Vorhersage",
-                           value: s.map { "\(Fmt.money($0.balance)) / Monat" } ?? "…",
-                           sub: "Rest diesen Monat · Vorhersage für 12 bis 60 Monate")
+                           value: s.map { String(localized: "\(Fmt.money($0.balance)) / Monat") } ?? "…",
+                           sub: String(localized: "Rest diesen Monat · Vorhersage für 12 bis 60 Monate"))
                 }
                 NavigationLink { KrediteView() } label: {
                     HubRow(symbol: "creditcard.and.123", tone: .warn, title: "Kredite & Raten",
-                           value: project.debts.isEmpty ? "Keine Kredite" : "\(Fmt.money(debt)) offen",
-                           sub: project.debts.isEmpty ? "Kredite, Ratenkäufe, später bezahlen" : "\(project.debts.count) laufend · \(Fmt.money(s?.totalDebt ?? 0)) / Monat")
+                           value: project.debts.isEmpty ? String(localized: "Keine Kredite") : String(localized: "\(Fmt.money(debt)) offen"),
+                           sub: project.debts.isEmpty ? String(localized: "Kredite, Ratenkäufe, später bezahlen") : String(localized: "\(project.debts.count) laufend · \(Fmt.money(s?.totalDebt ?? 0)) / Monat"))
                 }
                 NavigationLink { SparenView() } label: {
                     HubRow(symbol: "banknote", tone: .pos, title: "Sparen",
-                           value: project.savings.isEmpty ? "Noch kein Sparziel" : Fmt.money(saved),
-                           sub: project.savings.isEmpty ? "Notgroschen, Urlaub, Rücklage für Jahreskosten" : "\(project.savings.count) Sparkonten · \(Fmt.money(s?.totalSavings ?? 0)) / Monat")
+                           value: project.savings.isEmpty ? String(localized: "Noch kein Sparziel") : Fmt.money(saved),
+                           sub: project.savings.isEmpty ? String(localized: "Notgroschen, Urlaub, Rücklage für Jahreskosten") : String(localized: "\(project.savings.count) Sparkonten · \(Fmt.money(s?.totalSavings ?? 0)) / Monat"))
                 }
                 NavigationLink { AuswertungView() } label: {
                     HubRow(symbol: "chart.bar.xaxis", tone: .accent, title: "Auswertung", value: nil,
-                           sub: "Kategorien, Budgets, Vermögen, Abos, Monatsvergleich, Verlauf, Monatsplan")
+                           sub: String(localized: "Kategorien, Budgets, Vermögen, Abos, Monatsvergleich, Verlauf, Monatsplan"))
                 }
             }
             .listRowBackground(Theme.surface)
@@ -86,7 +86,7 @@ struct PlanenView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: "flask").font(.headline).foregroundStyle(Theme.plan)
-                Text(active.map { "Planspiel: \($0.name)" } ?? "Planspiel").font(.headline).foregroundStyle(Theme.plan)
+                Text(active.map { String(localized: "Planspiel: \($0.name)") } ?? String(localized: "Planspiel")).font(.headline).foregroundStyle(Theme.plan)
                 Spacer()
                 Menu {
                     ForEach(store.scenarios, id: \.id) { sc in
@@ -105,19 +105,25 @@ struct PlanenView: View {
                         Button("Planmodus beenden (echte Daten)", systemImage: "xmark.circle") { Task { await store.setScenario(nil) } }
                     }
                 } label: {
-                    Text(active != nil ? "● Planspiel" : "Planspiel")
+                    Text(active != nil ? "● Planspiel" : "Planspiel" as LocalizedStringKey)
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .foregroundStyle(active != nil ? Color.black : Theme.plan)
                         .background(active != nil ? Theme.plan : Theme.plan.opacity(0.14), in: .capsule)
                 }
             }
-            Text(active != nil
-                 ? "Echte Daten bleiben unverändert\(active!.changes > 0 ? " · \(Int(active!.changes)) \(active!.changes == 1 ? "Änderung" : "Änderungen")" : "")."
-                 : "Was wäre, wenn … Umschuldung, Sondertilgung oder neue Kosten ausprobieren, ohne echte Daten zu ändern.")
-                .font(.footnote).foregroundStyle(Theme.muted)
+            Group {
+                if let active, active.changes > 0 {
+                    Text("Echte Daten bleiben unverändert · \(Int(active.changes)) Änderungen.")
+                } else if active != nil {
+                    Text("Echte Daten bleiben unverändert.")
+                } else {
+                    Text("Was wäre, wenn … Umschuldung, Sondertilgung oder neue Kosten ausprobieren, ohne echte Daten zu ändern.")
+                }
+            }
+            .font(.footnote).foregroundStyle(Theme.muted)
             NavigationLink { PlanspieleView() } label: {
-                Text(store.scenarios.isEmpty ? "Planspiele" : "Planspiele verwalten (\(store.scenarios.count))")
+                Text(store.scenarios.isEmpty ? "Planspiele" : "Planspiele verwalten (\(store.scenarios.count))" as LocalizedStringKey)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.plan)
             }
         }
@@ -139,7 +145,7 @@ struct PlanenView: View {
 private struct HubRow: View {
     let symbol: String
     let tone: Tone
-    let title: String
+    let title: LocalizedStringKey
     let value: String?
     let sub: String
 

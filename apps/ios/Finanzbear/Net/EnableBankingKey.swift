@@ -52,7 +52,7 @@ enum EnableBankingKey {
 
     enum KeyError: LocalizedError {
         case unreadable(String)
-        var errorDescription: String? { if case .unreadable(let m) = self { "Privater Schlüssel nicht lesbar: \(m)" } else { nil } }
+        var errorDescription: String? { if case .unreadable(let m) = self { String(localized: "Privater Schlüssel nicht lesbar: \(m)") } else { nil } }
     }
 
     /// PEM (PKCS#8 "PRIVATE KEY" or PKCS#1 "RSA PRIVATE KEY") → SecKey. The env form with
@@ -61,12 +61,12 @@ enum EnableBankingKey {
         let text = pem.replacingOccurrences(of: "\\n", with: "\n")
         let pkcs1 = text.contains("BEGIN RSA PRIVATE KEY")
         let body = text.split(separator: "\n").filter { !$0.hasPrefix("-----") }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let der = Data(base64Encoded: body, options: .ignoreUnknownCharacters), !der.isEmpty else { throw KeyError.unreadable("kein PEM") }
-        guard let rsa = pkcs1 ? der : pkcs1FromPkcs8(der) else { throw KeyError.unreadable("kein RSA-Schlüssel (PKCS#8)") }
+        guard let der = Data(base64Encoded: body, options: .ignoreUnknownCharacters), !der.isEmpty else { throw KeyError.unreadable(String(localized: "kein PEM")) }
+        guard let rsa = pkcs1 ? der : pkcs1FromPkcs8(der) else { throw KeyError.unreadable(String(localized: "kein RSA-Schlüssel (PKCS#8)")) }
         let attrs: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeyClass as String: kSecAttrKeyClassPrivate]
         var error: Unmanaged<CFError>?
         guard let key = SecKeyCreateWithData(rsa as CFData, attrs as CFDictionary, &error) else {
-            throw KeyError.unreadable((error?.takeRetainedValue() as Error?)?.localizedDescription ?? "unbekannt")
+            throw KeyError.unreadable((error?.takeRetainedValue() as Error?)?.localizedDescription ?? String(localized: "unbekannt"))
         }
         return key
     }

@@ -158,36 +158,36 @@ final class FintsRunner {
                     methodWait = cont
                     phase = .chooseTan(step.methods ?? [])
                 }
-                guard let id else { return .failure("Abgebrochen.") }
-                phase = .working("Verbinde mit der Bank …")
-                step = (try? await e.callAsync("fints.selectTanMethod", [session, id])) ?? .failure("Keine Antwort vom Rechenkern.")
+                guard let id else { return .failure(String(localized: "Abgebrochen.")) }
+                phase = .working(String(localized: "Verbinde mit der Bank …"))
+                step = (try? await e.callAsync("fints.selectTanMethod", [session, id])) ?? .failure(String(localized: "Keine Antwort vom Rechenkern."))
             case "tan":
                 let ref = step.reference ?? ""
                 if step.decoupled == true {
                     // Approve in the banking app; ask the bank every few seconds (at most ~5 minutes).
-                    phase = .tan(challenge: step.challenge ?? "Bitte in deiner Banking-App freigeben.", decoupled: true, photo: nil)
+                    phase = .tan(challenge: step.challenge ?? String(localized: "Bitte in deiner Banking-App freigeben."), decoupled: true, photo: nil)
                     for _ in 0..<100 where !cancelled {
                         try? await Task.sleep(for: .seconds(3))
                         if cancelled { break }
-                        let next: FintsStep = (try? await e.callAsync("fints.sendTan", [session, ref, JSON.null])) ?? .failure("Keine Antwort vom Rechenkern.")
+                        let next: FintsStep = (try? await e.callAsync("fints.sendTan", [session, ref, JSON.null])) ?? .failure(String(localized: "Keine Antwort vom Rechenkern."))
                         if next.state != "tan" { step = next; break }
                     }
-                    if step.state == "tan" { return .failure(cancelled ? "Abgebrochen." : "Die Freigabe kam nicht rechtzeitig.") }
+                    if step.state == "tan" { return .failure(cancelled ? String(localized: "Abgebrochen.") : String(localized: "Die Freigabe kam nicht rechtzeitig.")) }
                 } else {
                     let tan: String? = await withCheckedContinuation { cont in
                         tanWait = cont
-                        phase = .tan(challenge: step.challenge ?? "Bitte TAN eingeben.", decoupled: false, photo: step.photo)
+                        phase = .tan(challenge: step.challenge ?? String(localized: "Bitte TAN eingeben."), decoupled: false, photo: step.photo)
                     }
-                    guard let tan, !tan.isEmpty else { return .failure("Abgebrochen.") }
-                    phase = .working("Sende TAN …")
-                    step = (try? await e.callAsync("fints.sendTan", [session, ref, tan])) ?? .failure("Keine Antwort vom Rechenkern.")
+                    guard let tan, !tan.isEmpty else { return .failure(String(localized: "Abgebrochen.")) }
+                    phase = .working(String(localized: "Sende TAN …"))
+                    step = (try? await e.callAsync("fints.sendTan", [session, ref, tan])) ?? .failure(String(localized: "Keine Antwort vom Rechenkern."))
                 }
             default:
                 phase = .idle
                 return step
             }
         }
-        return .failure("Abgebrochen.")
+        return .failure(String(localized: "Abgebrochen."))
     }
 }
 
@@ -261,10 +261,10 @@ enum FintsSync {
         let session = UUID().uuidString
         let e = Engine.shared
         defer { Task { _ = try? await e.call("fints.close", [session], as: Bool.self) } }
-        runner.phase = .working("Verbinde mit \(c.bankName) …")
-        let first: FintsStep = (try? await e.callAsync("fints.connect", [session, login(c, pin: pin)])) ?? .failure("Keine Antwort vom Rechenkern.")
+        runner.phase = .working(String(localized: "Verbinde mit \(c.bankName) …"))
+        let first: FintsStep = (try? await e.callAsync("fints.connect", [session, login(c, pin: pin)])) ?? .failure(String(localized: "Keine Antwort vom Rechenkern."))
         let ready = await runner.drive(session, first)
-        guard ready.state == "ready" else { runner.phase = .idle; return (ready.message ?? "Verbindung fehlgeschlagen.", false) }
+        guard ready.state == "ready" else { runner.phase = .idle; return (ready.message ?? String(localized: "Verbindung fehlgeschlagen."), false) }
         if let saved = ready.saved { c.saved = saved }
 
         let today = todayISO()
@@ -273,10 +273,10 @@ enum FintsSync {
         var failed = false
         for link in c.links {
             guard let target = link.planAccount, var project = store.project else { continue }
-            runner.phase = .working("Rufe \(link.name) ab …")
-            let s0: FintsStep = (try? await e.callAsync("fints.fetchStatements", [session, link.iban ?? link.accountNumber, since])) ?? .failure("Keine Antwort vom Rechenkern.")
+            runner.phase = .working(String(localized: "Rufe \(link.name) ab …"))
+            let s0: FintsStep = (try? await e.callAsync("fints.fetchStatements", [session, link.iban ?? link.accountNumber, since])) ?? .failure(String(localized: "Keine Antwort vom Rechenkern."))
             let s = await runner.drive(session, s0)
-            guard s.state == "statements" else { parts.append("\(link.name): \(s.message ?? "Abruf fehlgeschlagen")"); failed = true; continue }
+            guard s.state == "statements" else { parts.append("\(link.name): \(s.message ?? String(localized: "Abruf fehlgeschlagen"))"); failed = true; continue }
             var added = 0
             var balance = false
             for st in s.statements ?? [] {
@@ -287,12 +287,12 @@ enum FintsSync {
                 }
             }
             if added > 0 || balance { await store.update(project) }
-            parts.append("\(link.name): \(added == 1 ? "1 neue Buchung" : "\(added) neue Buchungen")\(balance ? ", Kontostand aktualisiert" : "")")
+            parts.append("\(link.name): \(String(localized: "\(added) neue Buchungen"))\(balance ? String(localized: ", Kontostand aktualisiert") : "")")
         }
         c.lastSync = today
         FintsConnections.upsert(c)
         runner.phase = .idle
-        return (parts.isEmpty ? "Keine Konten zum Abrufen verknüpft." : parts.joined(separator: " · "), !failed && !parts.isEmpty)
+        return (parts.isEmpty ? String(localized: "Keine Konten zum Abrufen verknüpft.") : parts.joined(separator: " · "), !failed && !parts.isEmpty)
     }
 }
 
@@ -323,8 +323,8 @@ struct FintsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(serverOn
-                         ? "finanzbear spricht per FinTS direkt mit deiner Bank. Die PIN bleibt auf diesem Gerät – außer du stellst eine Verbindung auf Server-Abruf um: dann liegt sie verschlüsselt auf deinem Server, und er ruft stündlich (6–23 Uhr) ab."
-                         : "finanzbear spricht per FinTS direkt mit deiner Bank – ohne Umweg über einen Dienstleister. Die PIN bleibt auf diesem Gerät (auf Wunsch im Schlüsselbund).")
+                         ? String(localized: "finanzbear spricht per FinTS direkt mit deiner Bank. Die PIN bleibt auf diesem Gerät – außer du stellst eine Verbindung auf Server-Abruf um: dann liegt sie verschlüsselt auf deinem Server, und er ruft stündlich (6–23 Uhr) ab.")
+                         : String(localized: "finanzbear spricht per FinTS direkt mit deiner Bank – ohne Umweg über einen Dienstleister. Die PIN bleibt auf diesem Gerät (auf Wunsch im Schlüsselbund)."))
                     if let message { Text(message).foregroundStyle(Theme.pos) }
                 }
             }
@@ -362,9 +362,9 @@ struct FintsView: View {
         .task { await loadServer() }
         .refreshable { await loadServer() }
         .sheet(isPresented: $adding, onDismiss: reload) { FintsConnectSheet().formSheet() }
-        .alert("PIN für \(askPin?.0.bankName ?? "die Bank")", isPresented: Binding(get: { askPin != nil }, set: { if !$0 { askPin = nil } })) {
+        .alert("PIN für \(askPin?.0.bankName ?? String(localized: "die Bank"))", isPresented: Binding(get: { askPin != nil }, set: { if !$0 { askPin = nil } })) {
             SecureField("PIN", text: $pin)
-            Button(askPin?.1 == .upload ? "Umstellen" : "Abrufen") {
+            Button(askPin?.1 == .upload ? String(localized: "Umstellen") : String(localized: "Abrufen")) {
                 if let (c, use) = askPin {
                     if use == .upload { Task { await upload(c, pin: pin) } } else { run(c, pin: pin) }
                 }
@@ -391,7 +391,7 @@ struct FintsView: View {
                 Button { Task { await backToDevice(c) } } label: { Label("Zurück auf dieses Gerät", systemImage: "iphone") }
                     .disabled(busy != nil)
             } else {
-                Text(c.lastSync.map { "zuletzt abgerufen \(Fmt.date($0))" } ?? "noch nie abgerufen").font(.caption).foregroundStyle(Theme.muted)
+                Text(c.lastSync.map { String(localized: "zuletzt abgerufen \(Fmt.date($0))") } ?? String(localized: "noch nie abgerufen")).font(.caption).foregroundStyle(Theme.muted)
                 Button {
                     if c.savePin, let saved = Keychain.get(c.pinKey) { run(c, pin: saved) } else { askPin = (c, .fetch) }
                 } label: {
@@ -450,7 +450,7 @@ struct FintsView: View {
             var x = c
             x.onServer = true
             FintsConnections.upsert(x)
-            message = "\(c.bankName): Der Server ruft ab jetzt ab – der erste Abruf läuft."
+            message = String(localized: "\(c.bankName): Der Server ruft ab jetzt ab – der erste Abruf läuft.")
             reload()
             try? await Task.sleep(for: .seconds(3))
             await loadServer()
@@ -466,7 +466,7 @@ struct FintsView: View {
         var x = c
         x.onServer = false
         FintsConnections.upsert(x)
-        message = "\(c.bankName): wieder auf diesem Gerät – die PIN ist vom Server gelöscht."
+        message = String(localized: "\(c.bankName): wieder auf diesem Gerät – die PIN ist vom Server gelöscht.")
         reload()
         await loadServer()
     }
@@ -476,7 +476,7 @@ struct FintsView: View {
         busy = id
         defer { busy = nil }
         let started = await FintsServer.sync(model.api, planId: planId, id: id)
-        message = started ? "Abruf gestartet – Buchungen kommen gleich per Sync." : "Gerade erst abgerufen – in ein paar Minuten noch einmal."
+        message = started ? String(localized: "Abruf gestartet – Buchungen kommen gleich per Sync.") : String(localized: "Gerade erst abgerufen – in ein paar Minuten noch einmal.")
         try? await Task.sleep(for: .seconds(4))
         await loadServer()
     }
@@ -586,7 +586,7 @@ struct FintsConnectSheet: View {
                             }
                         }
                     } header: {
-                        Text("Konten bei \(ready.bankName ?? "der Bank")")
+                        Text("Konten bei \(ready.bankName ?? String(localized: "der Bank"))")
                     } footer: {
                         Text("Konten mit passender IBAN sind schon zugeordnet. Trag die IBAN beim Konto ein, damit es auch beim Auszugs-Import erkannt wird.")
                     }
@@ -596,7 +596,7 @@ struct FintsConnectSheet: View {
                         TextField("Bankleitzahl", text: $blz).keyboardType(.numberPad)
                             .onChange(of: blz) { _, v in fill(FintsBanks.byBlz(v)) }
                         if let known = FintsBanks.byBlz(blz) {
-                            Text("\(known.name) · \(known.city)").font(.caption).foregroundStyle(Theme.muted)
+                            Text(verbatim: "\(known.name) · \(known.city)").font(.caption).foregroundStyle(Theme.muted)
                         }
                         TextField("FinTS-Adresse (https://…)", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         TextField("Anmeldename / Legitimations-ID", text: $userId).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -605,8 +605,8 @@ struct FintsConnectSheet: View {
                         Toggle("PIN im Schlüsselbund speichern", isOn: $savePin)
                     } footer: {
                         Text(FintsBanks.available
-                             ? "Die FinTS-Adresse kommt aus der Bankenliste der Deutschen Kreditwirtschaft. Fehlt sie, nennt sie dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“)."
-                             : "Die FinTS-Adresse nennt dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“).")
+                             ? String(localized: "Die FinTS-Adresse kommt aus der Bankenliste der Deutschen Kreditwirtschaft. Fehlt sie, nennt sie dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“).")
+                             : String(localized: "Die FinTS-Adresse nennt dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“)."))
                     }
                     .listRowBackground(Theme.surface)
                 }
@@ -617,7 +617,7 @@ struct FintsConnectSheet: View {
             }
             .scrollContentBackground(.hidden)
             .pageBackground()
-            .navigationTitle(preset?.name ?? "Bank hinzufügen")
+            .navigationTitle(preset?.name ?? String(localized: "Bank hinzufügen"))
             .onAppear {
                 if let preset, blz.isEmpty { blz = preset.blz; fill(preset) }
             }
@@ -659,8 +659,8 @@ struct FintsConnectSheet: View {
             "blz": .string(blz), "userId": .string(userId.trimmingCharacters(in: .whitespaces)),
             "customerId": customerId.isEmpty ? .null : .string(customerId), "pin": .string(pin), "saved": .null,
         ])
-        runner.phase = .working("Verbinde mit der Bank …")
-        let first: FintsStep = (try? await Engine.shared.callAsync("fints.connect", [session, login])) ?? .failure("Keine Antwort vom Rechenkern.")
+        runner.phase = .working(String(localized: "Verbinde mit der Bank …"))
+        let first: FintsStep = (try? await Engine.shared.callAsync("fints.connect", [session, login])) ?? .failure(String(localized: "Keine Antwort vom Rechenkern."))
         let step = await runner.drive(session, first)
         guard step.state == "ready" else { error = step.message; return }
         let project = model.store?.project
@@ -690,9 +690,9 @@ struct FintsConnectSheet: View {
             // Enable Banking ends only when FinTS really delivered (else both stay, nothing lost).
             if ok && c.links.contains(where: { $0.planAccount == r.account }) {
                 await r.end()
-                note += " · Enable Banking für dieses Konto getrennt."
+                note += String(localized: " · Enable Banking für dieses Konto getrennt.")
             } else {
-                note += " · Enable Banking bleibt aktiv, bis der FinTS-Abruf klappt."
+                note += String(localized: " · Enable Banking bleibt aktiv, bis der FinTS-Abruf klappt.")
             }
         }
         store.notice(note)

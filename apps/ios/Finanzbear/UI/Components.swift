@@ -25,7 +25,7 @@ extension View {
 
 /// Section title with an optional count or trailing action.
 struct SectionHead<Trailing: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack {
@@ -38,7 +38,7 @@ struct SectionHead<Trailing: View>: View {
 }
 
 extension SectionHead where Trailing == EmptyView {
-    init(_ title: String) {
+    init(_ title: LocalizedStringKey) {
         self.title = title
         trailing = EmptyView()
     }
@@ -60,7 +60,7 @@ struct Money: View {
 struct CountPill: View {
     let count: Int
     var body: some View {
-        Text("\(count)").font(.caption.weight(.bold)).foregroundStyle(.black)
+        Text(verbatim: "\(count)").font(.caption.weight(.bold)).foregroundStyle(.black)
             .padding(.horizontal, 8).padding(.vertical, 2)
             .background(Theme.warn, in: .capsule)
     }
@@ -150,7 +150,12 @@ struct PillSwitch<ID: Hashable>: View {
 struct DateTile: View {
     let iso: String
     var now = false
-    private static let months = ["JAN", "FEB", "MÄR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"]
+    /// "JAN" … "DEZ" in the device's language/region.
+    private static let months: [String] = {
+        let f = DateFormatter()
+        f.locale = Locale.current
+        return f.shortStandaloneMonthSymbols.map { $0.replacingOccurrences(of: ".", with: "").uppercased(with: Locale.current) }
+    }()
     var body: some View {
         VStack(spacing: 0) {
             if now {
@@ -166,6 +171,12 @@ struct DateTile: View {
     }
 }
 
-let MONTHS_LONG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+/// Month names ("Januar" … "Dezember") in the device's language/region.
+let MONTHS_LONG: [String] = {
+    let f = DateFormatter()
+    f.locale = Locale.current
+    return f.standaloneMonthSymbols
+}()
 
-func percent(_ v: Double) -> String { String(format: "%.1f %%", v * 100).replacingOccurrences(of: ".", with: ",") }
+/// 0.123 → "12,3 %" (Germany), "12.3%" (US).
+func percent(_ v: Double) -> String { v.formatted(.percent.precision(.fractionLength(1)).locale(Locale.current)) }

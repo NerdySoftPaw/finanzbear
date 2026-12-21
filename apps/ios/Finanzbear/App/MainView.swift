@@ -6,11 +6,11 @@ enum Area: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .start: "Start"
-        case .konten: "Konten"
-        case .fixkosten: "Fixkosten"
-        case .planen: "Planen"
-        case .mehr: "Mehr"
+        case .start: String(localized: "Start")
+        case .konten: String(localized: "Konten")
+        case .fixkosten: String(localized: "Fixkosten")
+        case .planen: String(localized: "Planen")
+        case .mehr: String(localized: "Mehr")
         }
     }
     var symbol: String {
@@ -61,14 +61,14 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .vorhersage: "Vorhersage"
-        case .kredite: "Kredite & Raten"
-        case .sparen: "Sparen"
-        case .auswertung: "Auswertung"
-        case .planspiele: "Planspiele"
-        case .auslagen: "Auslagen"
-        case .tanken: "Tanken"
-        case .einstellungen: "Einstellungen"
+        case .vorhersage: String(localized: "Vorhersage")
+        case .kredite: String(localized: "Kredite & Raten")
+        case .sparen: String(localized: "Sparen")
+        case .auswertung: String(localized: "Auswertung")
+        case .planspiele: String(localized: "Planspiele")
+        case .auslagen: String(localized: "Auslagen")
+        case .tanken: String(localized: "Tanken")
+        case .einstellungen: String(localized: "Einstellungen")
         default: area.title
         }
     }
@@ -314,7 +314,7 @@ struct SyncDot: View {
         HStack(spacing: 6) {
             Circle().fill(color(status)).frame(width: 9, height: 9)
             if status != .online && status != .local || pending > 0 {
-                Text(status == .online ? "\(pending) offen" : label(status)).font(.caption).foregroundStyle(Theme.muted)
+                Text(status == .online ? String(localized: "\(pending) offen") : label(status)).font(.caption).foregroundStyle(Theme.muted)
             }
         }
         .accessibilityLabel(label(status))
@@ -330,12 +330,12 @@ struct SyncDot: View {
     }
     private func label(_ s: PlanStore.Status) -> String {
         switch s {
-        case .online: "Live"
-        case .connecting: "Verbinde …"
-        case .offline: "Offline"
-        case .unauthorized: "Abgemeldet"
-        case .gone: "Plan gelöscht"
-        case .local: "Auf diesem Gerät"
+        case .online: String(localized: "Live")
+        case .connecting: String(localized: "Verbinde …")
+        case .offline: String(localized: "Offline")
+        case .unauthorized: String(localized: "Abgemeldet")
+        case .gone: String(localized: "Plan gelöscht")
+        case .local: String(localized: "Auf diesem Gerät")
         }
     }
 }

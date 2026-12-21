@@ -60,7 +60,7 @@ struct BankKeySection: View {
 
             if info.configured && !editing {
                 VStack(alignment: .leading, spacing: 3) {
-                    Label(info.readable ? "Hinterlegt" : "Hinterlegt, aber nicht mehr lesbar – bitte neu eingeben",
+                    Label(info.readable ? String(localized: "Hinterlegt") : String(localized: "Hinterlegt, aber nicht mehr lesbar – bitte neu eingeben"),
                           systemImage: info.readable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(info.readable ? Theme.pos : Theme.warn)
@@ -73,7 +73,7 @@ struct BankKeySection: View {
                 TextField("App-ID (Application ID)", text: $appId)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .font(.footnote.monospaced())
-                Button(key.isEmpty ? "Schlüsseldatei (.pem) wählen" : "Schlüssel geladen – andere Datei wählen", systemImage: "key") { importing = true }
+                Button(key.isEmpty ? String(localized: "Schlüsseldatei (.pem) wählen") : String(localized: "Schlüssel geladen – andere Datei wählen"), systemImage: "key") { importing = true }
                 Button {
                     Task { await save() }
                 } label: {
@@ -111,7 +111,7 @@ struct BankKeySection: View {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let s = try? String(contentsOf: url, encoding: .utf8), s.contains("PRIVATE KEY") else {
-            error = "Die Datei enthält keinen privaten Schlüssel (-----BEGIN PRIVATE KEY-----)."
+            error = String(localized: "Die Datei enthält keinen privaten Schlüssel (-----BEGIN PRIVATE KEY-----).")
             return
         }
         error = nil

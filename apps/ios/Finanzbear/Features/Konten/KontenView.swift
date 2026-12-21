@@ -96,42 +96,42 @@ struct KontenView: View {
             }
             Section {
                 NavigationLink(value: KontenRoute.ledger(nil)) {
-                    KontenNavRow(symbol: "list.bullet.rectangle", tone: .accent, title: "Alle Buchungen", sub: "Monatsweise mit Status und Kontostand")
+                    KontenNavRow(symbol: "list.bullet.rectangle", tone: .accent, title: String(localized: "Alle Buchungen"), sub: String(localized: "Monatsweise mit Status und Kontostand"))
                 }
                 if !planning {
                     NavigationLink(value: KontenRoute.open) {
-                        KontenNavRow(symbol: "link", tone: derived.openCount > 0 ? .warn : .pos, title: "Offene Buchungen",
-                                     sub: derived.openCount == 0 ? "Alles zugeordnet" : "Zuordnen – von Hand, mit Taler oder nach Empfänger", count: derived.openCount)
+                        KontenNavRow(symbol: "link", tone: derived.openCount > 0 ? .warn : .pos, title: String(localized: "Offene Buchungen"),
+                                     sub: derived.openCount == 0 ? String(localized: "Alles zugeordnet") : String(localized: "Zuordnen – von Hand, mit Taler oder nach Empfänger"), count: derived.openCount)
                     }
                     if derived.receipts > 0 {
                         NavigationLink(value: KontenRoute.receipts) {
-                            KontenNavRow(symbol: "doc.text.magnifyingglass", tone: .warn, title: "Belege fehlen", sub: "\(derived.receipts) Käufe ab 100 € ohne Beleg (Garantie, Steuer)", count: derived.receipts)
+                            KontenNavRow(symbol: "doc.text.magnifyingglass", tone: .warn, title: String(localized: "Belege fehlen"), sub: String(localized: "\(derived.receipts) Käufe ab 100 € ohne Beleg (Garantie, Steuer)"), count: derived.receipts)
                         }
                     }
                     NavigationLink(value: KontenRoute.rules) {
-                        KontenNavRow(symbol: "arrow.triangle.branch", tone: .accent, title: "Zuordnungsregeln", sub: p.rules.isEmpty ? "noch keine" : "\(p.rules.count) aktiv")
+                        KontenNavRow(symbol: "arrow.triangle.branch", tone: .accent, title: String(localized: "Zuordnungsregeln"), sub: p.rules.isEmpty ? String(localized: "noch keine") : String(localized: "\(p.rules.count) aktiv"))
                     }
                     if !planning && (Fints.available || bank.enabled || model.local) {
                         Button { connectingBank = true } label: {
-                            KontenNavRow(symbol: "plus.circle", tone: .accent, title: "Bank verbinden", sub: "Suchen – finanzbear wählt den Weg (FinTS oder Enable Banking)")
+                            KontenNavRow(symbol: "plus.circle", tone: .accent, title: String(localized: "Bank verbinden"), sub: String(localized: "Suchen – finanzbear wählt den Weg (FinTS oder Enable Banking)"))
                         }
                         .buttonStyle(.plain)
                     }
                     if Fints.available {
                         NavigationLink(value: KontenRoute.fints) {
-                            KontenNavRow(symbol: "building.columns.circle", tone: .accent, title: "Bankzugang (FinTS)", sub: "Umsätze und Kontostand direkt von deiner Bank")
+                            KontenNavRow(symbol: "building.columns.circle", tone: .accent, title: String(localized: "Bankzugang (FinTS)"), sub: String(localized: "Umsätze und Kontostand direkt von deiner Bank"))
                         }
                     }
                     if model.local {
                         NavigationLink(value: KontenRoute.ebLocal) {
-                            KontenNavRow(symbol: "building.columns", tone: .accent, title: "Bankverbindungen (Enable Banking)",
-                                         sub: EnableBankingKey.stored ? "PayPal, Revolut, Volkswagen Bank & Co. abrufen" : "Eigene Enable-Banking-Anwendung hinterlegen")
+                            KontenNavRow(symbol: "building.columns", tone: .accent, title: String(localized: "Bankverbindungen (Enable Banking)"),
+                                         sub: EnableBankingKey.stored ? String(localized: "PayPal, Revolut, Volkswagen Bank & Co. abrufen") : String(localized: "Eigene Enable-Banking-Anwendung hinterlegen"))
                         }
                     }
                     if bank.enabled {
                         NavigationLink(value: KontenRoute.bank) {
-                            KontenNavRow(symbol: "building.columns", tone: bank.links.contains { $0.warn } ? .warn : .accent, title: "Bankverbindungen",
-                                         sub: bank.links.isEmpty ? (bank.ownKey ? "Kontostand und Buchungen automatisch abrufen" : "Eigene Enable-Banking-Anwendung hinterlegen") : "\(bank.links.count) verbunden · \(KT.ago(bank.links.compactMap(\.lastSync).max()))")
+                            KontenNavRow(symbol: "building.columns", tone: bank.links.contains { $0.warn } ? .warn : .accent, title: String(localized: "Bankverbindungen"),
+                                         sub: bank.links.isEmpty ? (bank.ownKey ? String(localized: "Kontostand und Buchungen automatisch abrufen") : String(localized: "Eigene Enable-Banking-Anwendung hinterlegen")) : String(localized: "\(bank.links.count) verbunden · \(KT.ago(bank.links.compactMap(\.lastSync).max()))"))
                         }
                     }
                 }
@@ -193,7 +193,7 @@ struct KontenView: View {
                         Button("Kontoauszug importieren", systemImage: "doc.text") { sheet = .importCSV }
                         Button("Konto hinzufügen", systemImage: "creditcard") { sheet = .account(KT.newAccount(p, me: store.myPersonId), name: "") }
                         if !bank.links.isEmpty {
-                            Button(bank.busy ? "Abruf …" : "Jetzt abrufen", systemImage: "arrow.clockwise") { Task { await bank.sync() } }
+                            Button(bank.busy ? "Abruf …" : "Jetzt abrufen" as LocalizedStringKey, systemImage: "arrow.clockwise") { Task { await bank.sync() } }
                                 .disabled(bank.busy)
                         }
                     }
@@ -557,14 +557,14 @@ struct KontenLedgerView: View {
         .searchable(text: $query, prompt: "Suchen …")
         .kontenSheets($sheet, bank: bank, toast: $toast)
         .kontenToast($toast)
-        .confirmationDialog(deleting.map { "Buchung „\(KT.title($0))“ löschen?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { b in
+        .confirmationDialog(deleting.map { String(localized: "Buchung „\(KT.title($0))“ löschen?") } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { b in
             Button("Löschen", role: .destructive) { Task { await delete(b) } }
         }
     }
 
     private var title: String {
-        guard let accountId else { return "Alle Buchungen" }
-        return ledger?.accounts.first { $0.id == accountId }?.name ?? model.store?.project.map { KT.accountName($0, accountId) } ?? "Konto"
+        guard let accountId else { return String(localized: "Alle Buchungen") }
+        return ledger?.accounts.first { $0.id == accountId }?.name ?? model.store?.project.map { KT.accountName($0, accountId) } ?? String(localized: "Konto")
     }
 
     private func derive(_ p: Project) async {
@@ -624,13 +624,13 @@ struct KontenLedgerView: View {
                 Section {
                     HStack(spacing: 14) {
                         Taler(pose: .sleep, size: 64)
-                        Text(q.isEmpty ? "In diesem Monat gibt es noch keine Buchungen." : "Keine Buchung gefunden.").foregroundStyle(Theme.muted)
+                        Text(q.isEmpty ? "In diesem Monat gibt es noch keine Buchungen." : "Keine Buchung gefunden." as LocalizedStringKey).foregroundStyle(Theme.muted)
                     }
                 }
                 .listRowBackground(Theme.surface)
             } else {
                 ForEach(days, id: \.day) { d in
-                    Section(d.day == today ? "Heute" : Fmt.date(d.day)) {
+                    Section(d.day == today ? String(localized: "Heute") : Fmt.date(d.day)) {
                         ForEach(d.rows, id: \.ktId) { r in rowView(p, r, date: nil) }
                     }
                     .listRowBackground(Theme.surface)
@@ -671,7 +671,7 @@ struct KontenLedgerView: View {
                         if KT.openBookings(p).count > 1 { Button("Nach Empfänger zuordnen", systemImage: "person.2") { sheet = .bulk } }
                         Button("Kontoauszug importieren", systemImage: "doc.text") { sheet = .importCSV }
                         if !bank.links.isEmpty {
-                            Button(bank.busy ? "Abruf …" : "Jetzt abrufen", systemImage: "arrow.clockwise") { Task { await bank.sync() } }.disabled(bank.busy)
+                            Button(bank.busy ? "Abruf …" : "Jetzt abrufen" as LocalizedStringKey, systemImage: "arrow.clockwise") { Task { await bank.sync() } }.disabled(bank.busy)
                         }
                     }
                 } label: {
@@ -681,7 +681,7 @@ struct KontenLedgerView: View {
         }
     }
 
-    private func legend(_ s: RowStatus, _ text: String) -> some View {
+    private func legend(_ s: RowStatus, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             KontenStatusBadge(status: s)
             Text(text).font(.caption).foregroundStyle(Theme.muted)
@@ -689,14 +689,12 @@ struct KontenLedgerView: View {
     }
 
     private var monthNav: some View {
-        let y = Int(month.prefix(4)) ?? 2026
-        let m = Int(month.suffix(2)) ?? 1
-        return HStack {
+        HStack {
             Button { month = KT.shiftMonth(month, -1) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 32) }
                 .buttonStyle(.borderless).accessibilityLabel("Vormonat")
             Spacer()
             Button { month = String(todayISO().prefix(7)) } label: {
-                Text("\(MONTHS_LONG[m - 1]) \(String(y))").font(.headline).foregroundStyle(Theme.text)
+                Text(verbatim: KT.monthTitle(month)).font(.headline).foregroundStyle(Theme.text)
             }
             .buttonStyle(.borderless)
             Spacer()
@@ -796,6 +794,21 @@ struct KontenBookingSheet: View {
 
     private static let taxes = ["Handwerker", "Haushaltsnahe Dienstleistung", "Spende", "Versicherung", "Arbeitsmittel", "Fortbildung", "Kinderbetreuung", "Gesundheit"]
 
+    /// Display name of a stored tax category (the German value stays the stored data).
+    static func taxLabel(_ t: String) -> String {
+        switch t {
+        case "Handwerker": String(localized: "Handwerker")
+        case "Haushaltsnahe Dienstleistung": String(localized: "Haushaltsnahe Dienstleistung")
+        case "Spende": String(localized: "Spende")
+        case "Versicherung": String(localized: "Versicherung")
+        case "Arbeitsmittel": String(localized: "Arbeitsmittel")
+        case "Fortbildung": String(localized: "Fortbildung")
+        case "Kinderbetreuung": String(localized: "Kinderbetreuung")
+        case "Gesundheit": String(localized: "Gesundheit")
+        default: t
+        }
+    }
+
     init(initial: Booking, isNew: Bool, toast: Binding<String?>) {
         self.initial = initial
         self.isNew = isNew
@@ -835,7 +848,7 @@ struct KontenBookingSheet: View {
                     ProgressView()
                 }
             }
-            .navigationTitle(isNew ? "Buchung eintragen" : "Buchung")
+            .navigationTitle(isNew ? "Buchung eintragen" : "Buchung" as LocalizedStringKey)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
@@ -868,7 +881,7 @@ struct KontenBookingSheet: View {
                 Picker("Konto", selection: $b.account) {
                     ForEach(KT.accountOptions(p, keep: b.account), id: \.id) { o in Text(o.name).tag(o.id) }
                 }
-                TextField(out ? "Empfänger" : "Von", text: $b.payee)
+                TextField(out ? "Empfänger" : "Von" as LocalizedStringKey, text: $b.payee)
                 TextField("Verwendungszweck", text: $b.purpose, axis: .vertical)
             }
             .listRowBackground(Theme.surface)
@@ -909,7 +922,7 @@ struct KontenBookingSheet: View {
                     Picker("Steuer", selection: Binding(get: { b.tax ?? "?" }, set: { b.tax = $0 == "?" ? nil : $0 })) {
                         Text("– noch nicht geprüft –").tag("?")
                         Text("nicht relevant").tag("")
-                        ForEach(Self.taxes, id: \.self) { t in Text(t).tag(t) }
+                        ForEach(Self.taxes, id: \.self) { t in Text(Self.taxLabel(t)).tag(t) }
                     }
                 }
                 .listRowBackground(Theme.surface)
@@ -923,13 +936,14 @@ struct KontenBookingSheet: View {
                         Text("Liegt am oder vor dem eingetragenen Kontostand (\(Fmt.date(day))) – der aktuelle Kontostand ändert sich dadurch nicht.")
                     }
                     if b.source != .manual {
-                        Text((b.source == .csv ? "Aus einem Kontoauszug importiert." : "Von der Bank abgerufen.") + (b.matched != nil ? " Einer geplanten Zahlung zugeordnet." : ""))
+                        Text([b.source == .csv ? String(localized: "Aus einem Kontoauszug importiert.") : String(localized: "Von der Bank abgerufen."),
+                              b.matched != nil ? String(localized: "Einer geplanten Zahlung zugeordnet.") : nil].compactMap { $0 }.joined(separator: " "))
                     }
                 }
             }
             .listRowBackground(Theme.surface)
 
-            DocumentsSection(documents: $b.documents, suggest: KT.title(b), header: "Belege")
+            DocumentsSection(documents: $b.documents, suggest: KT.title(b), header: String(localized: "Belege"))
 
             if !isNew {
                 Section {
@@ -943,7 +957,7 @@ struct KontenBookingSheet: View {
     }
 
     private func label(_ p: Project, _ e: Expected) -> String {
-        "\(Fmt.date(e.date)) · \(e.name) · \(Fmt.money(e.amount)) · \(KT.accountName(p, e.account))\(takenBy(p, e.ktKey) ? " (schon belegt)" : "")"
+        "\(Fmt.date(e.date)) · \(e.name) · \(Fmt.money(e.amount)) · \(KT.accountName(p, e.account))\(takenBy(p, e.ktKey) ? " " + String(localized: "(schon belegt)") : "")"
     }
 
     private func takenBy(_ p: Project, _ k: String) -> Bool {
@@ -961,7 +975,7 @@ struct KontenBookingSheet: View {
                     defer { busy = false }
                     if let next: Project = try? await Engine.shared.call("returns.undo", [cur, initial.id]) {
                         await store.update(next)
-                        toast = "Rücklastschrift-Zuordnung aufgehoben"
+                        toast = String(localized: "Rücklastschrift-Zuordnung aufgehoben")
                         dismiss()
                     }
                 }
@@ -980,12 +994,12 @@ struct KontenBookingSheet: View {
         let fitting = absAmount > 0 ? Array(options.fitting.prefix(3)) : []
         Section {
             ForEach(fitting, id: \.ktKey) { e in
-                KontenRadio(on: matchedPlan == e.ktKey, title: e.name.isEmpty ? "(ohne Bezeichnung)" : e.name,
-                            sub: "\(Fmt.date(e.date)) · \(Fmt.money(e.amount)) · \(KT.accountName(p, e.account)) · \(takenBy(p, e.ktKey) ? "schon belegt" : "passt")") {
+                KontenRadio(on: matchedPlan == e.ktKey, title: e.name.isEmpty ? String(localized: "(ohne Bezeichnung)") : e.name,
+                            sub: "\(Fmt.date(e.date)) · \(Fmt.money(e.amount)) · \(KT.accountName(p, e.account)) · \(takenBy(p, e.ktKey) ? String(localized: "schon belegt") : String(localized: "passt"))") {
                     b.matched = e.ktKey
                 }
             }
-            KontenRadio(on: matchedPlan == "none", title: "Gehört zu nichts im Plan") { b.matched = "none" }
+            KontenRadio(on: matchedPlan == "none", title: String(localized: "Gehört zu nichts im Plan")) { b.matched = "none" }
             Picker("Andere Zahlung aus dem Plan", selection: Binding(get: { matchedPlan }, set: { b.matched = $0.isEmpty ? nil : $0 })) {
                 Text("– nicht zugeordnet –").tag("")
                 Text("gehört zu nichts im Plan").tag("none")
@@ -1006,7 +1020,7 @@ struct KontenBookingSheet: View {
                 }
             }
             if canRule, let r = proposed {
-                Toggle("Künftig immer so zuordnen" + (r.iban.isEmpty ? " („\(r.payee)“)" : " (gleiche IBAN)"), isOn: $always)
+                Toggle(r.iban.isEmpty ? String(localized: "Künftig immer so zuordnen („\(r.payee)“)") : String(localized: "Künftig immer so zuordnen (gleiche IBAN)"), isOn: $always)
             }
             if let o = entryOwner, o != b.account {
                 Toggle("Planeintrag läuft über \(KT.accountName(p, o)) – im Plan auf \(KT.accountName(p, b.account)) umstellen", isOn: $move)
@@ -1025,7 +1039,7 @@ struct KontenBookingSheet: View {
             Button("Passende Kombination suchen", systemImage: "wand.and.stars") { Task { await suggestSplit(p) } }
             Button("nur eine Zahlung") { split = nil }
             ForEach(options.all, id: \.ktKey) { e in
-                KontenCheck(on: chosen.contains(e.ktKey), title: "\(Fmt.date(e.date)) · \(e.name) · \(Fmt.money(e.amount))\(takenBy(p, e.ktKey) ? " (schon belegt)" : "")") {
+                KontenCheck(on: chosen.contains(e.ktKey), title: "\(Fmt.date(e.date)) · \(e.name) · \(Fmt.money(e.amount))\(takenBy(p, e.ktKey) ? " " + String(localized: "(schon belegt)") : "")") {
                     var s = split ?? []
                     if let i = s.firstIndex(of: e.ktKey) { s.remove(at: i) } else { s.append(e.ktKey) }
                     split = s
@@ -1079,7 +1093,7 @@ struct KontenBookingSheet: View {
         x.also = []
         let s: [Expected] = (try? await Engine.shared.call("core.suggestSplit", [p, x])) ?? []
         split = s.map(\.ktKey)
-        if s.isEmpty { toast = "Keine passende Kombination gefunden" }
+        if s.isEmpty { toast = String(localized: "Keine passende Kombination gefunden") }
     }
 
     private func submit() async {
@@ -1165,7 +1179,7 @@ struct KontenAccountSheet: View {
                     ProgressView()
                 }
             }
-            .navigationTitle(isNew ? "Neues Konto" : (name.isEmpty ? "Konto" : name))
+            .navigationTitle(isNew ? String(localized: "Neues Konto") : (name.isEmpty ? String(localized: "Konto") : name))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
@@ -1197,7 +1211,7 @@ struct KontenAccountSheet: View {
                 DatePicker("am Ende von", selection: KT.dateBinding(Binding(get: { a.balanceDate ?? todayISO() }, set: { a.balanceDate = $0 })), displayedComponents: .date)
                 if kind == .giro {
                     LabeledContent("Dispo") {
-                        TextField("kein Dispo", value: Binding(get: { a.creditLimit }, set: { a.creditLimit = ($0 ?? 0) > 0 ? $0 : nil }), format: .number.locale(Locale(identifier: "de_DE")))
+                        TextField("kein Dispo", value: Binding(get: { a.creditLimit }, set: { a.creditLimit = ($0 ?? 0) > 0 ? $0 : nil }), format: .number.locale(Locale.current))
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .monospacedDigit()
@@ -1209,7 +1223,7 @@ struct KontenAccountSheet: View {
             .listRowBackground(Theme.surface)
 
             Section {
-                TextField(name.isEmpty ? "Name, z. B. ING Girokonto, Visa, PayPal Kevin" : name, text: $a.name)
+                TextField(name.isEmpty ? String(localized: "Name, z. B. ING Girokonto, Visa, PayPal Kevin") : name, text: $a.name)
                 if !main {
                     Picker("Art", selection: Binding(get: { kind }, set: { setKind(p, $0) })) {
                         ForEach(EngineLabels.accountKinds, id: \.value) { k in Text(k.label).tag(k.value) }
@@ -1228,7 +1242,7 @@ struct KontenAccountSheet: View {
                             ForEach(1...28, id: \.self) { d in Text("\(d). des Monats").tag(d) }
                         }
                         LabeledContent("Kreditlimit") {
-                            TextField("z. B. 2.000", value: Binding(get: { a.creditLimit }, set: { a.creditLimit = ($0 ?? 0) > 0 ? $0 : nil }), format: .number.locale(Locale(identifier: "de_DE")))
+                            TextField("z. B. 2.000", value: Binding(get: { a.creditLimit }, set: { a.creditLimit = ($0 ?? 0) > 0 ? $0 : nil }), format: .number.locale(Locale.current))
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
                                 .monospacedDigit()
@@ -1281,7 +1295,7 @@ struct KontenAccountSheet: View {
                 Section("Importierte Kontoauszüge (\(periods.count))") {
                     ForEach(periods, id: \.key) { f, t in
                         HStack {
-                            Text("\(Fmt.date(f)) – \(Fmt.date(t))").font(.subheadline.monospacedDigit())
+                            Text(verbatim: "\(Fmt.date(f)) – \(Fmt.date(t))").font(.subheadline.monospacedDigit())
                             Spacer()
                             Button("Zeitraum entfernen", systemImage: "xmark.circle.fill") { a.statements.removeValue(forKey: f) }
                                 .labelStyle(.iconOnly).foregroundStyle(Theme.neg).buttonStyle(.borderless)
@@ -1388,7 +1402,7 @@ struct KontenBalanceSheet: View {
                 .listRowBackground(Theme.surface)
             }
             .kontenForm()
-            .navigationTitle(model.store?.project.map { KT.accountName($0, accountId) } ?? "Kontostand")
+            .navigationTitle(model.store?.project.map { KT.accountName($0, accountId) } ?? String(localized: "Kontostand"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
@@ -1451,12 +1465,12 @@ struct KontenOpenView: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if store.scenarioId == nil && !open.isEmpty {
                     Button { sheet = .taler(recent.isEmpty ? open : recent) } label: {
-                        KontenNavRow(symbol: "sparkles", tone: .accent, title: "Taler ordnet zu", sub: "Offene Buchungen den geplanten Zahlungen zuordnen")
+                        KontenNavRow(symbol: "sparkles", tone: .accent, title: String(localized: "Taler ordnet zu"), sub: String(localized: "Offene Buchungen den geplanten Zahlungen zuordnen"))
                     }
                     .buttonStyle(.plain)
                     if open.count > 1 {
                         Button { sheet = .bulk } label: {
-                            KontenNavRow(symbol: "person.2", tone: .accent, title: "Nach Empfänger zuordnen", sub: "Eine Entscheidung je Empfänger, optional als Regel")
+                            KontenNavRow(symbol: "person.2", tone: .accent, title: String(localized: "Nach Empfänger zuordnen"), sub: String(localized: "Eine Entscheidung je Empfänger, optional als Regel"))
                         }
                         .buttonStyle(.plain)
                     }
@@ -1473,7 +1487,7 @@ struct KontenOpenView: View {
                 .listRowBackground(Theme.surface)
             }
             ForEach(months, id: \.month) { m in
-                Section("\(MONTHS_LONG[(Int(m.month.suffix(2)) ?? 1) - 1]) \(m.month.prefix(4)) (\(m.list.count))") {
+                Section("\(KT.monthTitle(m.month)) (\(m.list.count))") {
                     ForEach(m.list, id: \.id) { b in
                         Button { sheet = .booking(b, isNew: false) } label: { KontenBookingRow(b: b, accountName: KT.accountName(p, b.account)) }
                             .buttonStyle(.plain)
@@ -1573,7 +1587,7 @@ struct KontenTalerSheet: View {
                         Taler(pose: .sleep, size: 64)
                         Text(payments.isEmpty
                              ? "Für diese Konten gibt es im Zeitraum keine offenen geplanten Zahlungen. Gehören die Kosten im Plan vielleicht einer anderen Person bzw. dem Gemeinschaftskonto?"
-                             : "Zu den \(payments.count) offenen geplanten Zahlungen gibt es keine Buchung mit ähnlichem Betrag (±30 %) und Datum (±12 Tage) auf dem Konto. Stimmen Betrag, Fälligkeit oder Konto im Plan?")
+                             : "Zu den \(payments.count) offenen geplanten Zahlungen gibt es keine Buchung mit ähnlichem Betrag (±30 %) und Datum (±12 Tage) auf dem Konto. Stimmen Betrag, Fälligkeit oder Konto im Plan?" as LocalizedStringKey)
                             .font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
@@ -1640,16 +1654,16 @@ struct KontenTalerSheet: View {
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(chosen.map { bookingLabel(p, $0) } ?? "Buchung wählen").font(.subheadline)
+                    Text(chosen.map { bookingLabel(p, $0) } ?? String(localized: "Buchung wählen")).font(.subheadline)
                 }
             }
             .pickerStyle(.navigationLink)
             if let s {
-                Text("★ Taler: \(s.sure ? "sicher" : "vermutlich") · \(s.reason)").font(.caption).foregroundStyle(Theme.accent)
+                Text("★ Taler: \(s.sure ? String(localized: "sicher") : String(localized: "vermutlich")) · \(s.reason)").font(.caption).foregroundStyle(Theme.accent)
             }
             if let chosen {
                 if let rule = rules[k] {
-                    Toggle("Künftig immer so zuordnen" + (rule.iban.isEmpty ? " („\(rule.payee)“)" : " (gleiche IBAN)"), isOn: KT.member($always, k)).font(.subheadline)
+                    Toggle(rule.iban.isEmpty ? String(localized: "Künftig immer so zuordnen („\(rule.payee)“)") : String(localized: "Künftig immer so zuordnen (gleiche IBAN)"), isOn: KT.member($always, k)).font(.subheadline)
                 }
                 if chosen.account != r.e.account && !r.e.entity.hasPrefix("fuel:") {
                     Toggle("läuft über \(KT.accountName(p, chosen.account)) – im Plan umstellen (statt \(KT.accountName(p, r.e.account)))", isOn: KT.member($moves, k)).font(.subheadline)
@@ -1756,7 +1770,7 @@ struct KontenTalerSheet: View {
             if !newRules.isEmpty { p = try await e.call("rules.addRules", [p, newRules]) }
             await store.update(p)
             let n = picks.count
-            toast = "\(n) Buchung\(n == 1 ? "" : "en") zugeordnet"
+            toast = String(localized: "\(n) Buchungen zugeordnet")
             dismiss()
         } catch {
             self.error = error.localizedDescription
@@ -1882,7 +1896,7 @@ struct KontenBulkSheet: View {
                     if a == "none" { x.matched = "none" } else { x.category = cat }
                     return x
                 }
-                msg = "\(g.ids.count) erledigt"
+                msg = String(localized: "\(g.ids.count) erledigt")
                 if a == "none" && remember { next = try await e.call("rules.addRules", [next, [KT.rule("none", payee: g.key)]]) }
             } else if !a.isEmpty {
                 let r = KT.rule(a, payee: g.key)
@@ -1890,14 +1904,16 @@ struct KontenBulkSheet: View {
                 let res: Applied = try await e.call("native.applyRuleTo", [p, r, g.ids])
                 let assigned = res.assigned
                 next = remember ? try await e.call("rules.addRules", [res.project, [r]]) : res.project
-                msg = "\(assigned) von \(g.ids.count) zugeordnet\(assigned < g.ids.count ? " (Rest: Betrag oder Datum passt nicht)" : "")"
+                msg = assigned < g.ids.count
+                    ? String(localized: "\(assigned) von \(g.ids.count) zugeordnet (Rest: Betrag oder Datum passt nicht)")
+                    : String(localized: "\(assigned) von \(g.ids.count) zugeordnet")
             } else {
                 return
             }
             await store.update(next)
             done[k] = msg
         } catch {
-            done[k] = "Fehler: \(error.localizedDescription)"
+            done[k] = String(localized: "Fehler: \(error.localizedDescription)")
         }
     }
 }
@@ -1936,12 +1952,12 @@ struct KontenRulesView: View {
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .listRowBackground(Theme.surface)
-            Section(rules.isEmpty ? "noch keine" : "\(rules.count) aktiv") {
+            Section(rules.isEmpty ? "noch keine" : "\(rules.count) aktiv" as LocalizedStringKey) {
                 ForEach(rules, id: \.id) { r in
                     Button { sheet = .rule(r, isNew: false) } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(title(r) + " → " + KT.targetName(p, r.target)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                            Text([r.account.isEmpty ? "alle Konten" : KT.accountName(p, r.account), "±\(Int((r.tolerance * 100).rounded())) %", hits[r.id].map { "\($0) Buchungen" }]
+                            Text([r.account.isEmpty ? String(localized: "alle Konten") : KT.accountName(p, r.account), "±\(Int((r.tolerance * 100).rounded())) %", hits[r.id].map { String(localized: "\($0) Buchungen") }]
                                 .compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(Theme.muted)
                         }
@@ -1967,7 +1983,7 @@ struct KontenRulesView: View {
     }
 
     private func title(_ r: Rule) -> String {
-        (r.iban.isEmpty ? "„\(r.payee)“" : "IBAN \(r.iban)") + (r.purpose.isEmpty ? "" : " + Zweck „\(r.purpose)“")
+        (r.iban.isEmpty ? String(localized: "„\(r.payee)“") : "IBAN \(r.iban)") + (r.purpose.isEmpty ? "" : " " + String(localized: "+ Zweck „\(r.purpose)“"))
     }
 
     /// How many bookings a rule describes (assigned or not) – shows whether it works.
@@ -1986,12 +2002,12 @@ struct KontenRulesView: View {
         guard let store = model.store, let p = store.project else { return }
         let before = p.bookings.filter { $0.matched != nil }.count
         guard let next = (try? await Engine.shared.call("core.applyRules", [p, todayISO()], as: Project?.self)) ?? nil else {
-            toast = "Keine offene Buchung passt zu einer Regel"
+            toast = String(localized: "Keine offene Buchung passt zu einer Regel")
             return
         }
         await store.update(next)
         let n = next.bookings.filter { $0.matched != nil }.count - before
-        toast = "\(n) Buchung\(n == 1 ? "" : "en") per Regel zugeordnet"
+        toast = String(localized: "\(n) Buchungen per Regel zugeordnet")
     }
 }
 
@@ -2017,7 +2033,7 @@ struct KontenRuleSheet: View {
             Group {
                 if let p = model.store?.project { form(p) } else { ProgressView() }
             }
-            .navigationTitle(isNew ? "Neue Zuordnungsregel" : "Zuordnungsregel")
+            .navigationTitle(isNew ? "Neue Zuordnungsregel" : "Zuordnungsregel" as LocalizedStringKey)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
@@ -2148,7 +2164,7 @@ struct KontenReceiptsView: View {
                                     onLink: { d in Task { await link(b, d) } },
                                     onError: { if let m = $0 { toast = m } }
                                 ) { busy in
-                                    Text(busy ? "Lädt …" : "Beleg hinzufügen")
+                                    Text(busy ? "Lädt …" : "Beleg hinzufügen" as LocalizedStringKey)
                                 }
                                 .buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(.black)
                             }
@@ -2181,7 +2197,7 @@ struct KontenReceiptsView: View {
         docs[String(doc.id)] = DocRef(added: todayISO(), title: doc.title)
         p.bookings[i].documents = docs
         await store.update(p)
-        toast = "Beleg verknüpft"
+        toast = String(localized: "Beleg verknüpft")
     }
 }
 
@@ -2220,10 +2236,13 @@ final class KontenBank {
     private var api: API?
     private var planId = ""
 
-    static let countries: [(code: String, label: String)] = [
-        ("DE", "Deutschland"), ("LT", "Litauen (z. B. Revolut)"), ("AT", "Österreich"), ("NL", "Niederlande"), ("FR", "Frankreich"),
-        ("ES", "Spanien"), ("IE", "Irland"), ("BE", "Belgien"), ("LU", "Luxemburg"),
-    ]
+    static var countries: [(code: String, label: String)] {
+        [
+            ("DE", String(localized: "Deutschland")), ("LT", String(localized: "Litauen (z. B. Revolut)")), ("AT", String(localized: "Österreich")),
+            ("NL", String(localized: "Niederlande")), ("FR", String(localized: "Frankreich")), ("ES", String(localized: "Spanien")),
+            ("IE", String(localized: "Irland")), ("BE", String(localized: "Belgien")), ("LU", String(localized: "Luxemburg")),
+        ]
+    }
 
     func link(_ account: String) -> KontenBankLink? { links.first { $0.account == account } }
 
@@ -2276,7 +2295,7 @@ final class KontenBank {
 
     /// Starts the consent at the bank; returns the bank's page.
     func connect(account: String, aspsp: KontenAspsp) async throws -> URL {
-        guard let api else { throw API.Failure.network("Nicht angemeldet") }
+        guard let api else { throw API.Failure.network(String(localized: "Nicht angemeldet")) }
         struct Body: Encodable, Sendable {
             struct A: Encodable, Sendable { let name: String, country: String }
             let account: String
@@ -2286,7 +2305,7 @@ final class KontenBank {
         }
         struct Answer: Decodable, Sendable { let url: String }
         let a: Answer = try await api.send("/api/plans/\(planId)/bank/connect", body: Body(account: account, aspsp: .init(name: aspsp.name ?? "", country: aspsp.country ?? "DE")))
-        guard let url = URL(string: a.url) else { throw API.Failure.network("Ungültige Adresse der Bank") }
+        guard let url = URL(string: a.url) else { throw API.Failure.network(String(localized: "Ungültige Adresse der Bank")) }
         return url
     }
 }
@@ -2353,7 +2372,7 @@ struct KontenBankView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(KT.accountName(p, l.account)).font(.subheadline.weight(.semibold))
                             Text([l.aspspName, l.iban.isEmpty ? "" : KT.maskIban(l.iban)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted)
-                            Text(l.daysLeft < 0 ? "Bankfreigabe abgelaufen – neu verbinden" : "Abgerufen \(KT.ago(l.lastSync)) · Freigabe bis \(KT.day(l.validUntil))")
+                            Text(l.daysLeft < 0 ? "Bankfreigabe abgelaufen – neu verbinden" : "Abgerufen \(KT.ago(l.lastSync)) · Freigabe bis \(KT.day(l.validUntil))" as LocalizedStringKey)
                                 .font(.caption).foregroundStyle(l.daysLeft <= 14 ? Theme.warn : Theme.muted)
                             if let e = l.lastError { Text(e).font(.caption).foregroundStyle(Theme.warn) }
                         }
@@ -2510,7 +2529,7 @@ struct KontenConnectSheet: View {
             if items.first(where: { $0.name == "bank" })?.value == "ok" {
                 dismiss()
             } else {
-                self.error = items.first(where: { $0.name == "detail" })?.value ?? "Die Bank hat die Verbindung nicht freigegeben."
+                self.error = items.first(where: { $0.name == "detail" })?.value ?? String(localized: "Die Bank hat die Verbindung nicht freigegeben.")
             }
         } catch {
             self.error = error.localizedDescription
@@ -2560,7 +2579,7 @@ struct KontenImportSheet: View {
     @State private var error: String?
     @State private var busy = false
 
-    private static let kindLabel: [ExpectedKind: String] = [.cost: "Kosten", .income: "Einkommen", .debt: "Rate"]
+    private static var kindLabel: [ExpectedKind: String] { [.cost: String(localized: "Kosten"), .income: String(localized: "Einkommen"), .debt: String(localized: "Rate")] }
 
     var body: some View {
         NavigationStack {
@@ -2591,7 +2610,7 @@ struct KontenImportSheet: View {
             Section {
                 Text("CSV-Export der Umsätze (Sparkasse, Volksbank, ING, DKB, Comdirect, N26, Revolut, C24, PayPal …). Die Datei wird auf diesem Gerät ausgewertet. Mit „Buchungen speichern“ landen die Umsätze im gewählten Konto (Buchungsliste und Kontostand), sonst werden nur die geplanten Zahlungen bestätigt. Tipp: mindestens 3 Monate exportieren.")
                     .font(.footnote).foregroundStyle(Theme.muted)
-                Button(result == nil ? "CSV-Datei wählen …" : "Andere Datei wählen …", systemImage: "doc.badge.plus") { picking = true }
+                Button(result == nil ? "CSV-Datei wählen …" : "Andere Datei wählen …" as LocalizedStringKey, systemImage: "doc.badge.plus") { picking = true }
                 if busy { ProgressView() }
                 if let error { Text(error).font(.footnote).foregroundStyle(Theme.neg) }
             }
@@ -2654,7 +2673,7 @@ struct KontenImportSheet: View {
         let k = e.ktKey
         VStack(alignment: .leading, spacing: 4) {
             KontenCheck(on: chosen.contains(k), title: "\(e.name) · \(Self.kindLabel[e.kind] ?? "")",
-                        sub: "fällig \(Fmt.date(e.date)) · \(Fmt.money(e.amount))\n↔ \(Fmt.date(m.tx.date)) \(m.tx.payee.isEmpty ? m.tx.purpose : m.tx.payee) \(Fmt.money(abs(m.tx.amount))) · \(m.reasons.joined(separator: ", "))") {
+                        sub: String(localized: "fällig \(Fmt.date(e.date)) · \(Fmt.money(e.amount))") + "\n↔ \(Fmt.date(m.tx.date)) \(m.tx.payee.isEmpty ? m.tx.purpose : m.tx.payee) \(Fmt.money(abs(m.tx.amount))) · \(m.reasons.joined(separator: ", "))") {
                 KT.toggle(&chosen, k)
             }
             if m.amountDiffers {
@@ -2673,7 +2692,7 @@ struct KontenImportSheet: View {
         defer { busy = false }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { error = "Die Datei konnte nicht gelesen werden."; return }
+        guard let data = try? Data(contentsOf: url) else { error = String(localized: "Die Datei konnte nicht gelesen werden."); return }
         // UTF-8 if valid, otherwise Windows-1252 (Sparkasse, Volksbank) – like csv.decode.
         var text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) ?? ""
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
@@ -2692,15 +2711,15 @@ struct KontenImportSheet: View {
             if let byIban = try await e.call("bookings.accountByIban", [p, text], as: String?.self) { account = byIban }
             guard let parsed else {
                 result = nil
-                error = "Das Format wurde nicht erkannt. Ist es ein CSV-Export der Umsätze?"
+                error = String(localized: "Das Format wurde nicht erkannt. Ist es ein CSV-Export der Umsätze?")
                 return
             }
-            source = parsed["source"]?.string ?? "Unbekannt"
+            source = parsed["source"]?.string ?? String(localized: "Unbekannt")
             txs = try await e.call("csv.transactions", [parsed])
             let dates = txs.map(\.date).sorted()
             guard let first = dates.first, let last = dates.last else {
                 result = nil
-                error = "Keine Buchungen in der Datei."
+                error = String(localized: "Keine Buchungen in der Datei.")
                 return
             }
             let expected: [Expected] = try await e.call("core.expected", [p, KT.addDays(first, -10), KT.addDays(last, 10)])
@@ -2749,7 +2768,9 @@ struct KontenImportSheet: View {
                 p = try await e.call("native.storeStatement", [p, account, txs, matched])
             }
             await store.update(p)
-            toast = "\(picked.count) Zahlungen bestätigt\(open.isEmpty ? "" : ", \(open.count) als offen markiert")\(keep ? ", \(txs.count) Buchungen gespeichert" : "")"
+            toast = [String(localized: "\(picked.count) Zahlungen bestätigt"),
+                     open.isEmpty ? nil : String(localized: "\(open.count) als offen markiert"),
+                     keep ? String(localized: "\(txs.count) Buchungen gespeichert") : nil].compactMap { $0 }.joined(separator: ", ")
             dismiss()
         } catch {
             self.error = error.localizedDescription
@@ -2790,24 +2811,24 @@ enum KT {
 
     static func status(_ s: RowStatus) -> (label: String, color: Color) {
         switch s {
-        case .planned: ("Plan", Theme.yellow)
-        case .confirmed: ("bestätigt", Theme.pos)
-        case .bank: ("Bank", Theme.accent)
-        case .manual: ("manuell", Theme.muted)
-        case .upcoming: ("anstehend", Theme.faint)
-        case .missing: ("fehlt", Theme.warn)
+        case .planned: (String(localized: "Plan"), Theme.yellow)
+        case .confirmed: (String(localized: "bestätigt"), Theme.pos)
+        case .bank: (String(localized: "Bank"), Theme.accent)
+        case .manual: (String(localized: "manuell"), Theme.muted)
+        case .upcoming: (String(localized: "anstehend"), Theme.faint)
+        case .missing: (String(localized: "fehlt"), Theme.warn)
         }
     }
 
     static func rowKind(_ k: LedgerRowKind) -> String {
         switch k {
-        case .cost: "Kosten"
-        case .income: "Einkommen"
-        case .debt: "Rate"
-        case .saving: "Sparen"
-        case .transfer: "Überweisung"
-        case .expense: "Auslage"
-        case .booking: "Buchung"
+        case .cost: String(localized: "Kosten")
+        case .income: String(localized: "Einkommen")
+        case .debt: String(localized: "Rate")
+        case .saving: String(localized: "Sparen")
+        case .transfer: String(localized: "Überweisung")
+        case .expense: String(localized: "Auslage")
+        case .booking: String(localized: "Buchung")
         }
     }
 
@@ -2839,9 +2860,9 @@ enum KT {
         let a = p.accounts.first { $0.id == id }
         let n = (a?.name ?? "").trimmingCharacters(in: .whitespaces)
         if !n.isEmpty { return n }
-        if id == joint { return "Gemeinschaftskonto" }
+        if id == joint { return String(localized: "Gemeinschaftskonto") }
         let o = owner(p, id)
-        let ownerName = p.persons.first { $0.id == o }?.name ?? "Gemeinsam"
+        let ownerName = p.persons.first { $0.id == o }?.name ?? String(localized: "Gemeinsam")
         return "\(kindLabel(a?.kind ?? .giro)) \(ownerName)"
     }
 
@@ -2864,7 +2885,7 @@ enum KT {
     }
 
     static func ownerOptions(_ p: Project) -> [(id: String, name: String)] {
-        p.persons.map { (id: $0.id, name: $0.name) } + [(id: joint, name: "Gemeinsam")]
+        p.persons.map { (id: $0.id, name: $0.name) } + [(id: joint, name: String(localized: "Gemeinsam"))]
     }
 
     struct AccountGroup: Identifiable {
@@ -2877,7 +2898,7 @@ enum KT {
 
     /// Accounts grouped by person (own first) and "Gemeinsam".
     static func groups(_ p: Project, _ accounts: [AccountStatus], me: String?) -> [AccountGroup] {
-        let all = p.persons.map { (id: $0.id, name: $0.id == me ? "\($0.name) (ich)" : $0.name) } + [(id: joint, name: "Gemeinsam")]
+        let all = p.persons.map { (id: $0.id, name: $0.id == me ? String(localized: "\($0.name) (ich)") : $0.name) } + [(id: joint, name: String(localized: "Gemeinsam"))]
         let owners = all.filter { $0.id == me } + all.filter { $0.id != me }
         return owners.compactMap { o in
             let list = accounts.filter { owner(p, $0.id) == o.id }
@@ -2893,11 +2914,11 @@ enum KT {
         if !a.iban.isEmpty { parts.append((maskIban(a.iban), false)) }
         if let link {
             let expired = link.daysLeft < 0
-            parts.append((expired ? "Bankfreigabe abgelaufen – neu verbinden" : (link.lastError ?? "Bank \(ago(link.lastSync))"), link.warn))
+            parts.append((expired ? String(localized: "Bankfreigabe abgelaufen – neu verbinden") : (link.lastError ?? String(localized: "Bank \(ago(link.lastSync))")), link.warn))
         } else if let c = a.coveredUntil {
-            parts.append(("Auszug bis \(Fmt.date(c).prefix(6))", false))
+            parts.append((String(localized: "Auszug bis \(Fmt.dayMonth(c))"), false))
         }
-        if let n = forecast?.negativeFrom { parts.append(("ab \(Fmt.date(n).prefix(6)) im Minus", true)) }
+        if let n = forecast?.negativeFrom { parts.append((String(localized: "ab \(Fmt.dayMonth(n)) im Minus"), true)) }
         return parts
     }
 
@@ -2965,32 +2986,33 @@ enum KT {
 
     /// Name of the plan entry a booking is matched to.
     static func matchedName(_ p: Project, _ m: String?) -> String {
-        guard let (kind, id) = parsePlan(m) else { return "anderes" }
+        let other = String(localized: "anderes")
+        guard let (kind, id) = parsePlan(m) else { return other }
         switch kind {
-        case "cost": return p.costs.first { $0.id == id }?.name ?? "anderes"
-        case "income": return p.incomes.first { $0.id == id }?.name ?? "anderes"
-        default: return p.debts.first { $0.id == id }?.name ?? "anderes"
+        case "cost": return p.costs.first { $0.id == id }?.name ?? other
+        case "income": return p.incomes.first { $0.id == id }?.name ?? other
+        default: return p.debts.first { $0.id == id }?.name ?? other
         }
     }
 
     static func targetName(_ p: Project, _ target: String) -> String {
-        if target == "none" { return "gehört zu nichts im Plan" }
+        if target == "none" { return String(localized: "gehört zu nichts im Plan") }
         let parts = target.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return "(gelöschter Eintrag)" }
+        guard parts.count == 2 else { return String(localized: "(gelöschter Eintrag)") }
         let name: String? = switch parts[0] {
         case "cost": p.costs.first { $0.id == parts[1] }?.name
         case "income": p.incomes.first { $0.id == parts[1] }?.name
         case "debt": p.debts.first { $0.id == parts[1] }?.name
         default: nil
         }
-        return name ?? "(gelöschter Eintrag)"
+        return name ?? String(localized: "(gelöschter Eintrag)")
     }
 
     /// Plan entries a rule or a payee group can point to.
     static func targets(_ p: Project, incoming: Bool?) -> [(value: String, label: String)] {
-        let costs = p.costs.filter { $0.interval != .once }.map { (value: "cost:\($0.id)", label: "Kosten · \($0.name)") }
-        let incomes = p.incomes.map { (value: "income:\($0.id)", label: "Einkommen · \($0.name)") }
-        let debts = p.debts.map { (value: "debt:\($0.id)", label: "Rate · \($0.name)") }
+        let costs = p.costs.filter { $0.interval != .once }.map { (value: "cost:\($0.id)", label: String(localized: "Kosten · \($0.name)")) }
+        let incomes = p.incomes.map { (value: "income:\($0.id)", label: String(localized: "Einkommen · \($0.name)")) }
+        let debts = p.debts.map { (value: "debt:\($0.id)", label: String(localized: "Rate · \($0.name)")) }
         switch incoming {
         case .some(true): return incomes
         case .some(false): return costs + debts
@@ -3083,22 +3105,46 @@ enum KT {
 
     static func signed(_ v: Double) -> String { v > 0 ? "+\(Fmt.money(v))" : v < 0 ? "−\(Fmt.money(-v))" : Fmt.money(v) }
 
-    /// Accepts "1.234,56", "1234,56", "3.000" (thousands) and "1234.56".
+    /// Decimal separator of the device region ("," in Germany, "." in the US/UK).
+    private static var decimalSeparator: String { Locale.current.decimalSeparator == "," ? "," : "." }
+
+    /// Accepts amounts in the device region's notation and the other one:
+    /// German region: "1.234,56", "1234,56", "3.000" (thousands) and "1234.56";
+    /// "." region: "1,234.56", "1234.56", "3,000" (thousands) and "1234,56".
+    /// With both separators, the last one is the decimal separator.
     static func parseAmount(_ s: String) -> Double? {
-        let t = s.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "€", with: "").replacingOccurrences(of: "−", with: "-")
+        var t = s.replacingOccurrences(of: "−", with: "-")
+        for junk in [" ", "\u{00A0}", "\u{202F}", "€", "'", "’"] { t = t.replacingOccurrences(of: junk, with: "") }
         if t.isEmpty { return nil }
+        let sep = decimalSeparator
+        let other = sep == "," ? "." : ","
         let normalized: String
-        if t.contains(",") {
-            normalized = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
-        } else if t.range(of: #"^-?\d{1,3}(\.\d{3})+$"#, options: .regularExpression) != nil {
-            normalized = t.replacingOccurrences(of: ".", with: "")
+        if let lastComma = t.lastIndex(of: ","), let lastDot = t.lastIndex(of: ".") {
+            // Both present: the later one separates the decimals, the other groups thousands.
+            let (dec, group) = lastComma > lastDot ? (",", ".") : (".", ",")
+            normalized = t.replacingOccurrences(of: group, with: "").replacingOccurrences(of: dec, with: ".")
+        } else if t.contains(sep) {
+            // Several of them can only group thousands ("1.234.567" in a "." region).
+            let several = t.filter { String($0) == sep }.count > 1
+            normalized = t.replacingOccurrences(of: sep, with: several ? "" : ".")
+        } else if t.contains(other) {
+            // The other region's separator: thousands if it groups exactly (e.g. "3.000" in Germany), else decimals.
+            let g = other == "." ? #"\."# : ","
+            let grouped = t.range(of: #"^-?\d{1,3}("# + g + #"\d{3})+$"#, options: .regularExpression) != nil
+            normalized = grouped ? t.replacingOccurrences(of: other, with: "") : t.replacingOccurrences(of: other, with: ".")
         } else {
             normalized = t
         }
         return Double(normalized)
     }
 
-    static func formatAmount(_ v: Double) -> String { String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",") }
+    /// Amount for an input field in the device region's notation, without grouping ("1234,56" / "1234.56").
+    static func formatAmount(_ v: Double) -> String { String(format: "%.2f", v).replacingOccurrences(of: ".", with: decimalSeparator) }
+
+    /// "2026-05" → "Mai 2026" (month name in the device language).
+    static func monthTitle(_ ym: String) -> String {
+        date("\(ym)-01").formatted(.dateTime.month(.wide).year())
+    }
 
     static func date(_ iso: String) -> Date {
         let p = iso.prefix(10).split(separator: "-").compactMap { Int($0) }
@@ -3131,11 +3177,11 @@ enum KT {
 
     /// "vor 5 Min." / "vor 3 Std." / date.
     static func ago(_ seconds: Double?) -> String {
-        guard let s = seconds, s > 0 else { return "noch nie" }
+        guard let s = seconds, s > 0 else { return String(localized: "noch nie") }
         let d = Date().timeIntervalSince1970 - s
-        if d < 90 { return "gerade eben" }
-        if d < 3600 { return "vor \(Int((d / 60).rounded())) Min." }
-        if d < 86400 { return "vor \(Int((d / 3600).rounded())) Std." }
+        if d < 90 { return String(localized: "gerade eben") }
+        if d < 3600 { return String(localized: "vor \(Int((d / 60).rounded())) Min.") }
+        if d < 86400 { return String(localized: "vor \(Int((d / 3600).rounded())) Std.") }
         return day(s)
     }
 }
@@ -3149,7 +3195,7 @@ private struct KontenReturnInfo: View {
     private struct Pair: Decodable, Sendable { let text: String? }
 
     var body: some View {
-        Text(text ?? "Diese Buchung gehört zu einer Rücklastschrift: Abbuchung und Rückbuchung heben sich auf, die geplante Zahlung ist wieder offen.")
+        (text.map { Text($0) } ?? Text("Diese Buchung gehört zu einer Rücklastschrift: Abbuchung und Rückbuchung heben sich auf, die geplante Zahlung ist wieder offen."))
             .font(.footnote)
             .foregroundStyle(Theme.muted)
             .task(id: bookingId) {

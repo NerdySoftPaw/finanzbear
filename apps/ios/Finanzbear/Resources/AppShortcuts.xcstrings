@@ -1,0 +1,50 @@
+{
+  "sourceLanguage" : "de",
+  "strings" : {
+    "Apple-Pay-Zahlung in ${applicationName} erfassen" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Apple-Pay-Zahlung in ${applicationName} erfassen",
+              "Zahlung in ${applicationName} erfassen"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Log an Apple Pay payment in ${applicationName}",
+              "Log a payment in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Kontoauszug in ${applicationName} importieren" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Kontoauszug in ${applicationName} importieren"
+            ]
+          }
+        },
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Import a statement into ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

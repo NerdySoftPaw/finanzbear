@@ -77,8 +77,8 @@ struct InboxSheet: View {
                         InboxAssignView(item: item)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title.isEmpty ? "Dokument \(item.docId)" : item.title).foregroundStyle(Theme.text)
-                            Text("Geteilt am \(Fmt.date(item.added))" + (item.created.map { " · Datum \(Fmt.date($0))" } ?? ""))
+                            Text(item.title.isEmpty ? String(localized: "Dokument \(item.docId)") : item.title).foregroundStyle(Theme.text)
+                            Text(String(localized: "Geteilt am \(Fmt.date(item.added))") + (item.created.map { String(localized: " · Datum \(Fmt.date($0))") } ?? ""))
                                 .font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
@@ -131,16 +131,16 @@ private struct DocTarget: Identifiable, Hashable {
 
 private func targets(_ p: Project) -> [DocTarget] {
     var out: [DocTarget] = []
-    for c in p.costs { out.append(DocTarget(kind: "cost", entityId: c.id, label: c.interval == .once ? "Ausgabe" : "Fixkosten", title: c.name, date: c.startDate, amount: c.amount)) }
-    for i in p.incomes { out.append(DocTarget(kind: "income", entityId: i.id, label: "Einnahme", title: i.name, date: i.startDate, amount: i.amount)) }
-    for d in p.debts { out.append(DocTarget(kind: "debt", entityId: d.id, label: "Kredit", title: d.provider.isEmpty ? d.name : "\(d.name) · \(d.provider)", date: d.firstDueDate, amount: d.amount)) }
-    for s in p.savings { out.append(DocTarget(kind: "savings", entityId: s.id, label: "Sparen", title: s.name, date: s.startDate, amount: s.rate)) }
+    for c in p.costs { out.append(DocTarget(kind: "cost", entityId: c.id, label: c.interval == .once ? String(localized: "Ausgabe") : String(localized: "Fixkosten"), title: c.name, date: c.startDate, amount: c.amount)) }
+    for i in p.incomes { out.append(DocTarget(kind: "income", entityId: i.id, label: String(localized: "Einnahme"), title: i.name, date: i.startDate, amount: i.amount)) }
+    for d in p.debts { out.append(DocTarget(kind: "debt", entityId: d.id, label: String(localized: "Kredit"), title: d.provider.isEmpty ? d.name : "\(d.name) · \(d.provider)", date: d.firstDueDate, amount: d.amount)) }
+    for s in p.savings { out.append(DocTarget(kind: "savings", entityId: s.id, label: String(localized: "Sparen"), title: s.name, date: s.startDate, amount: s.rate)) }
     for b in p.bookings {
         let t = b.payee.isEmpty ? b.purpose : b.payee
-        out.append(DocTarget(kind: "booking", entityId: b.id, label: "Buchung", title: t.isEmpty ? "Buchung" : t, date: b.date, amount: b.amount))
+        out.append(DocTarget(kind: "booking", entityId: b.id, label: String(localized: "Buchung"), title: t.isEmpty ? String(localized: "Buchung") : t, date: b.date, amount: b.amount))
     }
-    for f in p.fuelUps { out.append(DocTarget(kind: "fuelup", entityId: f.id, label: "Tanken", title: f.station.name.isEmpty ? "Tanken" : f.station.name, date: f.date, amount: f.amount)) }
-    for e in p.expenses { out.append(DocTarget(kind: "expense", entityId: e.id, label: "Auslage", title: e.description.isEmpty ? "Auslage" : e.description, date: e.date, amount: e.amount)) }
+    for f in p.fuelUps { out.append(DocTarget(kind: "fuelup", entityId: f.id, label: String(localized: "Tanken"), title: f.station.name.isEmpty ? String(localized: "Tanken") : f.station.name, date: f.date, amount: f.amount)) }
+    for e in p.expenses { out.append(DocTarget(kind: "expense", entityId: e.id, label: String(localized: "Auslage"), title: e.description.isEmpty ? String(localized: "Auslage") : e.description, date: e.date, amount: e.amount)) }
     return out
 }
 
@@ -160,7 +160,7 @@ private struct InboxAssignView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title.isEmpty ? "Dokument \(item.docId)" : item.title).font(.headline)
+                    Text(item.title.isEmpty ? String(localized: "Dokument \(item.docId)") : item.title).font(.headline)
                     if let c = item.created { Text("Datum \(Fmt.date(c))").font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 if let url = InboxFile.fileURL(item) {
@@ -177,7 +177,7 @@ private struct InboxAssignView: View {
                 Section { Text(error).font(.footnote).foregroundStyle(Theme.neg) }
             }
             if let project = store?.project, !what {
-                Section(query.isEmpty ? "Passende Einträge" : "Treffer") {
+                Section(query.isEmpty ? String(localized: "Passende Einträge") : String(localized: "Treffer")) {
                     let rows = results(project)
                     if rows.isEmpty { Text("Nichts gefunden.").foregroundStyle(Theme.muted) }
                     ForEach(rows) { t in
@@ -212,7 +212,7 @@ private struct InboxAssignView: View {
             Image(systemName: t.symbol).foregroundStyle(Theme.accent).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.title).foregroundStyle(Theme.text).lineLimit(1)
-                Text("\(t.label) · \(Fmt.date(t.date))").font(.footnote).foregroundStyle(Theme.muted)
+                Text(verbatim: "\(t.label) · \(Fmt.date(t.date))").font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 8)
             if let a = t.amount { Text(Fmt.money(a)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted) }

@@ -56,7 +56,7 @@ struct VorhersageView: View {
         .navigationTitle("Vorhersage")
         .toolbar {
             ToolbarItem(placement: .barTrailing) {
-                Button(table ? "Diagramme" : "Als Tabelle") { withAnimation(.snappy) { table.toggle() } }
+                Button(table ? "Diagramme" : "Als Tabelle" as LocalizedStringKey) { withAnimation(.snappy) { table.toggle() } }
             }
         }
     }
@@ -68,8 +68,8 @@ struct VorhersageView: View {
         let plan = d.plan
         let base = d.base
         let other = d.others.first { $0.id == compareWith }
-        let baseName = other.map { "Planspiel „\($0.name)“" } ?? "Echte Planung"
-        let baseShort = other.map { "„\($0.name)“" } ?? "echt"
+        let baseName = other.map { String(localized: "Planspiel „\($0.name)“") } ?? String(localized: "Echte Planung")
+        let baseShort = other.map { String(localized: "„\($0.name)“") } ?? String(localized: "echt")
         let scenarioName = store.scenarios.first { $0.id == store.scenarioId }?.name
         let compare = base != nil
         let labels = plan.months.map(\.month)
@@ -78,10 +78,10 @@ struct VorhersageView: View {
             if let base {
                 return [
                     .init(label: baseName, color: Theme.accent, values: base.months.map { $0[keyPath: f] }),
-                    .init(label: "Planspiel\(scenarioName.map { " „\($0)“" } ?? "")", color: Theme.plan, values: plan.months.map { $0[keyPath: f] }),
+                    .init(label: scenarioName.map { String(localized: "Planspiel „\($0)“") } ?? String(localized: "Planspiel"), color: Theme.plan, values: plan.months.map { $0[keyPath: f] }),
                 ]
             }
-            return [.init(label: "Planung", color: Theme.accent, values: plan.months.map { $0[keyPath: f] })]
+            return [.init(label: String(localized: "Planung"), color: Theme.accent, values: plan.months.map { $0[keyPath: f] })]
         }
 
         let st = d.stats
@@ -92,7 +92,7 @@ struct VorhersageView: View {
 
         VStack(alignment: .leading, spacing: 16) {
             if compare {
-                Text("Planspiel gegen \(other != nil ? baseShort : "echte Planung")").font(.title3.weight(.bold)).foregroundStyle(Theme.plan)
+                Text(other != nil ? "Planspiel gegen \(baseShort)" : "Planspiel gegen echte Planung" as LocalizedStringKey).font(.title3.weight(.bold)).foregroundStyle(Theme.plan)
             }
             if !d.others.isEmpty {
                 Picker("Vergleichen mit", selection: $compareWith) {
@@ -112,32 +112,41 @@ struct VorhersageView: View {
             }
             if let base, let i = firstDiff {
                 let diff = plan.months[i].rest - base.months[i].rest
-                Text("Ab \(PlanFmt.monthLabel(plan.months[i].month)) bleiben im Planspiel \(Text(signed(diff)).bold()) pro Monat\(diff >= 0 ? " mehr" : "") übrig als \(other != nil ? "im Planspiel \(baseShort)" : "in der echten Planung").")
+                let month = PlanFmt.monthLabel(plan.months[i].month)
+                let amount = Text(signed(diff)).bold()
+                Group {
+                    switch (diff >= 0, other != nil) {
+                    case (true, true): Text("Ab \(month) bleiben im Planspiel \(amount) pro Monat mehr übrig als im Planspiel \(baseShort).")
+                    case (true, false): Text("Ab \(month) bleiben im Planspiel \(amount) pro Monat mehr übrig als in der echten Planung.")
+                    case (false, true): Text("Ab \(month) bleiben im Planspiel \(amount) pro Monat übrig als im Planspiel \(baseShort).")
+                    case (false, false): Text("Ab \(month) bleiben im Planspiel \(amount) pro Monat übrig als in der echten Planung.")
+                    }
+                }
                     .font(.subheadline)
                     .card(padding: 14)
             }
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 StatTile(label: "Ø Rest pro Monat (\(months) Monate)", value: Fmt.money(restAvg),
-                         delta: restDelta.flatMap { abs($0) >= 0.5 ? "\(signed($0)) gegenüber \(baseShort)" : nil }, good: restDelta.map { $0 > 0 })
+                         delta: restDelta.flatMap { abs($0) >= 0.5 ? String(localized: "\(signed($0)) gegenüber \(baseShort)") : nil }, good: restDelta.map { $0 > 0 })
                 StatTile(label: "Schuldenfrei am",
-                         value: plan.debtFreeOn.map { Fmt.date($0) } ?? (hasDebt ? "nach dem Zeitraum" : "keine Schulden"),
-                         delta: freeDelta.flatMap { $0 != 0 ? "\(abs($0)) Monate \($0 > 0 ? "früher" : "später")" : nil },
+                         value: plan.debtFreeOn.map { Fmt.date($0) } ?? (hasDebt ? String(localized: "nach dem Zeitraum") : String(localized: "keine Schulden")),
+                         delta: freeDelta.flatMap { $0 != 0 ? ($0 > 0 ? String(localized: "\(abs($0)) Monate früher") : String(localized: "\(abs($0)) Monate später")) : nil },
                          good: freeDelta.flatMap { $0 != 0 ? $0 > 0 : nil })
                 StatTile(label: "Noch zu zahlende Zinsen", value: Fmt.money(plan.remainingInterest),
-                         delta: interestDelta.flatMap { abs($0) >= 0.5 ? "\(Fmt.money(abs($0))) \($0 > 0 ? "gespart" : "mehr")" : nil },
+                         delta: interestDelta.flatMap { abs($0) >= 0.5 ? ($0 > 0 ? String(localized: "\(Fmt.money(abs($0))) gespart") : String(localized: "\(Fmt.money(abs($0))) mehr")) : nil },
                          good: interestDelta.map { $0 > 0 })
                 if hasBalance, let lp = lastPlan, let bal = lp.accountBalance {
                     StatTile(label: "Kontostand \(PlanFmt.monthLabel(lp.month))", value: Fmt.money(bal),
-                             delta: balanceDelta.flatMap { abs($0) >= 0.5 ? "\(signed($0)) gegenüber \(baseShort)" : nil }, good: balanceDelta.map { $0 > 0 })
+                             delta: balanceDelta.flatMap { abs($0) >= 0.5 ? String(localized: "\(signed($0)) gegenüber \(baseShort)") : nil }, good: balanceDelta.map { $0 > 0 })
                 }
                 if let lp = lastPlan, let r = lp.reserveBalance {
-                    StatTile(label: "Tagesgeld & Depot \(PlanFmt.monthLabel(lp.month))", value: Fmt.money(r), delta: "nicht im Kontostand enthalten", good: nil)
+                    StatTile(label: "Tagesgeld & Depot \(PlanFmt.monthLabel(lp.month))", value: Fmt.money(r), delta: String(localized: "nicht im Kontostand enthalten"), good: nil)
                 }
             }
 
             if let n = firstNegative {
-                Label("Im \(PlanFmt.monthLabel(n.month)) fehlen \(Fmt.money(-n.rest))\(compare ? " im Planspiel" : "").", systemImage: "exclamationmark.triangle.fill")
+                Label(compare ? "Im \(PlanFmt.monthLabel(n.month)) fehlen \(Fmt.money(-n.rest)) im Planspiel." : "Im \(PlanFmt.monthLabel(n.month)) fehlen \(Fmt.money(-n.rest))." as LocalizedStringKey, systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline).foregroundStyle(Theme.neg)
                     .card(padding: 14)
             }
@@ -168,13 +177,13 @@ struct VorhersageView: View {
                                   PlanMonthChart(months: labels, series: two(\.savingsValue)))
                     }
                 }
-                if !plan.debts.isEmpty { debtsCard(plan, base, compare: compare, baseShort: other != nil ? baseShort : "Echt") }
+                if !plan.debts.isEmpty { debtsCard(plan, base, compare: compare, baseShort: other != nil ? baseShort : String(localized: "Echt")) }
                 VStack(alignment: .leading, spacing: 16) { accountForecast(d.forecasts) }
             }
         }
     }
 
-    private func chartCard(_ title: String, _ sub: String, _ chart: PlanMonthChart) -> some View {
+    private func chartCard(_ title: LocalizedStringKey, _ sub: LocalizedStringKey, _ chart: PlanMonthChart) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.headline)
             Text(sub).font(.footnote).foregroundStyle(Theme.muted)
@@ -196,10 +205,10 @@ struct VorhersageView: View {
                             .foregroundStyle(m.rest < 0 ? Theme.neg : Theme.text)
                     }
                     let cells: [(String, Double?)] = [
-                        base != nil ? ("Rest \(baseShort)", base!.months[planSafe: i]?.rest) : nil,
-                        hasBalance ? ("Kontostand", m.accountBalance) : nil,
-                        hasDebt ? ("Restschuld", m.debtRemaining) : nil,
-                        hasSavings ? ("Erspartes", m.savingsBalance) : nil,
+                        base != nil ? (String(localized: "Rest \(baseShort)"), base!.months[planSafe: i]?.rest) : nil,
+                        hasBalance ? (String(localized: "Kontostand"), m.accountBalance) : nil,
+                        hasDebt ? (String(localized: "Restschuld"), m.debtRemaining) : nil,
+                        hasSavings ? (String(localized: "Erspartes"), m.savingsBalance) : nil,
                     ].compactMap { $0 }
                     if !cells.isEmpty {
                         HStack(spacing: 12) {
@@ -234,7 +243,7 @@ struct VorhersageView: View {
                     HStack {
                         Text(d.name).font(.subheadline.weight(.semibold))
                         Spacer()
-                        Text(d.remaining > 0.005 && d.endDate != nil ? "letzte Rate \(Fmt.date(d.endDate))" : "erledigt")
+                        Text(d.remaining > 0.005 && d.endDate != nil ? "letzte Rate \(Fmt.date(d.endDate))" : "erledigt" as LocalizedStringKey)
                             .font(.caption).foregroundStyle(Theme.muted)
                     }
                     HStack(spacing: 12) {
@@ -243,7 +252,7 @@ struct VorhersageView: View {
                         kv("Zinsen offen", Fmt.money(d.remainingInterest))
                     }
                     if compare {
-                        Text("\(baseShort): \(b.map { $0.endDate.map { Fmt.date($0) } ?? "–" } ?? "neu im Planspiel")")
+                        Text("\(baseShort): \(b.map { $0.endDate.map { Fmt.date($0) } ?? "–" } ?? String(localized: "neu im Planspiel"))")
                             .font(.caption).foregroundStyle(moved || b == nil ? Theme.plan : Theme.faint)
                     }
                 }
@@ -263,7 +272,7 @@ struct VorhersageView: View {
         .card(padding: 14)
     }
 
-    private func kv(_ label: String, _ value: String) -> some View {
+    private func kv(_ label: LocalizedStringKey, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.caption2).foregroundStyle(Theme.faint)
             Text(value).font(.caption.monospacedDigit())
@@ -305,12 +314,13 @@ struct VorhersageView: View {
                         .chartXAxis { AxisMarks(values: .stride(by: .day, count: 14)) { _ in
                             AxisValueLabel(format: .dateTime.day().month(.abbreviated))
                         } }
-                        .environment(\.locale, Locale(identifier: "de_DE"))
                         .frame(height: 110)
                         if let neg = f.negativeFrom {
                             Label("ab \(Fmt.date(neg)) im Minus", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.neg)
                         }
-                        Text("Tiefster Stand \(Fmt.money(f.min)) am \(Fmt.date(f.minDate))\(abs(f.variablePerMonth) >= 1 ? " · übliche Abweichung vom Plan \(Fmt.money(f.variablePerMonth)) / Monat" : "")")
+                        Text(abs(f.variablePerMonth) >= 1
+                             ? "Tiefster Stand \(Fmt.money(f.min)) am \(Fmt.date(f.minDate)) · übliche Abweichung vom Plan \(Fmt.money(f.variablePerMonth)) / Monat"
+                             : "Tiefster Stand \(Fmt.money(f.min)) am \(Fmt.date(f.minDate))" as LocalizedStringKey)
                             .font(.caption).foregroundStyle(Theme.muted)
                     }
                     .card(padding: 14)
@@ -363,7 +373,7 @@ extension Array {
 
 /// Key figure tile with an optional delta (good = green, bad = red).
 private struct StatTile: View {
-    let label: String
+    let label: LocalizedStringKey
     let value: String
     var delta: String?
     var good: Bool?
@@ -403,20 +413,40 @@ enum PlanFmt {
         return Calendar(identifier: .gregorian).date(from: c)
     }
 
-    /// "März 2027".
+    private static let monthYear: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = .current
+        f.setLocalizedDateFormatFromTemplate("MMMMyyyy")
+        return f
+    }()
+
+    /// "März 2027" (device region).
     static func monthLabel(_ m: String) -> String {
-        "\(MONTHS_LONG[max(0, min(11, (Int(m.dropFirst(5).prefix(2)) ?? 1) - 1))]) \(m.prefix(4))"
+        var c = DateComponents()
+        c.year = Int(m.prefix(4)) ?? 2000
+        c.month = max(1, min(12, Int(m.dropFirst(5).prefix(2)) ?? 1))
+        c.day = 1
+        guard let d = Calendar(identifier: .gregorian).date(from: c) else { return m }
+        return monthYear.string(from: d)
     }
 
-    /// Axis labels: "1,2 T€" / "350 €".
+    /// Short month names in the device's language ("Jan", "Mär", …).
+    static let shortMonths: [String] = {
+        let f = DateFormatter()
+        f.locale = .current
+        return (f.shortStandaloneMonthSymbols ?? []).map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }
+    }()
+
+    /// Axis labels: "1,2 T€" / "350 €" (device region).
     static func shortMoney(_ v: Double) -> String {
         if abs(v) >= 1000 {
             let f = NumberFormatter()
-            f.locale = Locale(identifier: "de_DE")
+            f.locale = .current
             f.maximumFractionDigits = 1
-            return "\(f.string(from: NSNumber(value: v / 1000)) ?? "\(v / 1000)") T€"
+            let n = f.string(from: NSNumber(value: v / 1000)) ?? "\(v / 1000)"
+            return String(localized: "\(n) T€")
         }
-        return "\(Int(v.rounded())) €"
+        return v.formatted(.currency(code: "EUR").precision(.fractionLength(0)))
     }
 }
 
@@ -515,15 +545,15 @@ struct PlanMonthChart: View {
                     if let d = v.as(Date.self) {
                         let m = Calendar(identifier: .gregorian).component(.month, from: d)
                         let y = Calendar(identifier: .gregorian).component(.year, from: d) % 100
-                        Text(m == 1 ? "\(Self.short[m - 1]) \(String(format: "%02d", y))" : Self.short[m - 1]).font(.caption2)
+                        let names = PlanFmt.shortMonths
+                        let name = names.indices.contains(m - 1) ? names[m - 1] : "\(m)"
+                        Text(verbatim: m == 1 ? "\(name) \(String(format: "%02d", y))" : name).font(.caption2)
                     }
                 }
             }
         }
         .frame(height: height)
     }
-
-    private static let short = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
 
     private func tooltip(_ i: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {

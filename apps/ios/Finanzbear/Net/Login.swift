@@ -33,7 +33,7 @@ final class Login: NSObject, ASWebAuthenticationPresentationContextProviding {
         let callback = try await open(c.url!, ephemeral: true)
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         guard items.first(where: { $0.name == "state" })?.value == state, let code = items.first(where: { $0.name == "code" })?.value else {
-            throw API.Failure.network("Anmeldung fehlgeschlagen – bitte erneut versuchen.")
+            throw API.Failure.network(String(localized: "Anmeldung fehlgeschlagen – bitte erneut versuchen."))
         }
         struct Token: Decodable { let token: String }
         struct Code: Encodable, Sendable { let code: String }
@@ -56,7 +56,7 @@ final class Login: NSObject, ASWebAuthenticationPresentationContextProviding {
             self.session = session
             if !session.start() {
                 self.session = nil
-                cont.resume(throwing: API.Failure.network("Anmeldefenster konnte nicht geöffnet werden."))
+                cont.resume(throwing: API.Failure.network(String(localized: "Anmeldefenster konnte nicht geöffnet werden.")))
             }
         }
     }

@@ -110,7 +110,7 @@ final class PlanStore {
             scenarioId = st["scenarioId"]?.string
             revision += 1
         } catch {
-            notices.append("Plan konnte nicht berechnet werden: \(error.localizedDescription)")
+            notices.append(String(localized: "Plan konnte nicht berechnet werden: \(error.localizedDescription)"))
         }
     }
 

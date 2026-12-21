@@ -109,7 +109,7 @@ private struct SettingsList: View {
     /// Local mode: no account – data only on this device.
     private var localSection: some View {
         Section {
-            LabeledContent("Speicherort", value: "Nur auf diesem Gerät")
+            LabeledContent("Speicherort") { Text("Nur auf diesem Gerät") }
             Button(role: .destructive) { resetting = true } label: {
                 Label("Alle Daten löschen …", systemImage: "trash").foregroundStyle(Theme.neg)
             }
@@ -148,21 +148,52 @@ private struct SettingsList: View {
     private var appSection: some View {
         Section {
             LabeledContent("Version", value: appVersion)
+            languageRow
             Link(destination: URL(string: "https://www.finanzbear.de/datenschutz")!) {
                 Label("Datenschutz", systemImage: "hand.raised")
             }
         } header: {
             Text("App")
         } footer: {
-            HStack {
-                Spacer()
-                Taler(pose: .piggy, size: 72).opacity(0.9)
-                Spacer()
+            VStack(spacing: 12) {
+                #if os(iOS)
+                Text(String(localized: "Die Sprache der App stellst du in den iOS-Einstellungen ein."))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                #endif
+                HStack {
+                    Spacer()
+                    Taler(pose: .piggy, size: 72).opacity(0.9)
+                    Spacer()
+                }
+                .padding(.top, 12)
             }
-            .padding(.top, 12)
         }
         .listRowBackground(Theme.surface)
     }
+
+    /// App language: iOS offers a per-app language in the app's page of the Settings app.
+    @ViewBuilder
+    private var languageRow: some View {
+        #if os(iOS)
+        Button {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        } label: {
+            HStack {
+                languageLabel
+                Spacer()
+                Image(systemName: "arrow.up.forward.app").foregroundStyle(Theme.muted)
+            }
+        }
+        #else
+        VStack(alignment: .leading, spacing: 4) {
+            languageLabel
+            Text(String(localized: "Die Sprache der App stellst du in den Systemeinstellungen ein: Allgemein → Sprache & Region → Apps."))
+                .font(.footnote).foregroundStyle(Theme.muted)
+        }
+        #endif
+    }
+
+    private var languageLabel: some View { Label(String(localized: "Sprache"), systemImage: "globe") }
 
     private var appVersion: String {
         let info = Bundle.main.infoDictionary
@@ -264,7 +295,7 @@ private struct StatementFolderSection: View {
                 Button {
                     busy = true
                     Task {
-                        if let s = model.store { message = await StatementFolder.scan(store: s) ?? "Keine neuen Auszüge." }
+                        if let s = model.store { message = await StatementFolder.scan(store: s) ?? String(localized: "Keine neuen Auszüge.") }
                         busy = false
                     }
                 } label: {
@@ -293,7 +324,7 @@ private struct StatementFolderSection: View {
             do {
                 try StatementFolder.set(url)
                 name = StatementFolder.name
-                message = "Ab jetzt werden neue Auszüge aus „\(url.lastPathComponent)“ importiert."
+                message = String(localized: "Ab jetzt werden neue Auszüge aus „\(url.lastPathComponent)“ importiert.")
             } catch {
                 message = error.localizedDescription
             }
@@ -311,7 +342,9 @@ private struct PersonsSection: View {
     @State private var removing: Person?
 
     private static let joint = "joint"
+    /// The joint "person" – reserved as a name (data value), shown in the device language.
     private static let jointName = "Gemeinsam"
+    private static var jointLabel: String { String(localized: "Gemeinsam") }
 
     var body: some View {
         Section {
@@ -336,7 +369,7 @@ private struct PersonsSection: View {
         } header: {
             Text("Personen im Haushalt")
         } footer: {
-            Text("„\(Self.jointName)“ gibt es immer – dafür zahlen alle anteilig nach Einkommen. Zum Entfernen nach links wischen.")
+            Text("„\(Self.jointLabel)“ gibt es immer – dafür zahlen alle anteilig nach Einkommen. Zum Entfernen nach links wischen.")
         }
         .listRowBackground(Theme.surface)
         .confirmationDialog(removing.map { removeQuestion($0) } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -347,9 +380,9 @@ private struct PersonsSection: View {
 
     private func nameError(_ name: String, selfId: String? = nil) -> String? {
         let n = name.trimmingCharacters(in: .whitespaces)
-        if n.isEmpty { return "Name fehlt" }
-        if n.lowercased() == Self.jointName.lowercased() { return "„\(Self.jointName)“ ist reserviert" }
-        if project.persons.contains(where: { $0.id != selfId && $0.name.trimmingCharacters(in: .whitespaces).lowercased() == n.lowercased() }) { return "Name gibt es schon" }
+        if n.isEmpty { return String(localized: "Name fehlt") }
+        if n.lowercased() == Self.jointName.lowercased() || n.lowercased() == Self.jointLabel.lowercased() { return String(localized: "„\(Self.jointLabel)“ ist reserviert") }
+        if project.persons.contains(where: { $0.id != selfId && $0.name.trimmingCharacters(in: .whitespaces).lowercased() == n.lowercased() }) { return String(localized: "Name gibt es schon") }
         return nil
     }
 
@@ -359,12 +392,12 @@ private struct PersonsSection: View {
 
     private func shareInfo(_ id: String) -> String? {
         guard let p = store.summary?.persons.first(where: { $0.id == id }) else { return nil }
-        return "Einkommen \(Fmt.money(p.income)) · Anteil Gemeinschaftskonto \(percent(p.share))"
+        return String(localized: "Einkommen \(Fmt.money(p.income)) · Anteil Gemeinschaftskonto \(percent(p.share))")
     }
 
     private func removeQuestion(_ p: Person) -> String {
         let n = count(p.id)
-        return n > 0 ? "\(p.name) entfernen? \(n) Einträge werden „\(Self.jointName)“ zugeordnet." : "\(p.name) entfernen?"
+        return n > 0 ? String(localized: "\(p.name) entfernen? \(n) Einträge werden „\(Self.jointLabel)“ zugeordnet.") : String(localized: "\(p.name) entfernen?")
     }
 
     private func add() {
@@ -410,7 +443,7 @@ private struct PersonRow: View {
                     .submitLabel(.done)
                     .onSubmit(save)
                 Spacer()
-                Text("\(entries) \(entries == 1 ? "Eintrag" : "Einträge")").font(.caption).foregroundStyle(Theme.muted)
+                Text("\(entries) Einträge").font(.caption).foregroundStyle(Theme.muted)
             }
             if let e = error(name) {
                 Text(e).font(.caption).foregroundStyle(Theme.neg)
@@ -452,7 +485,7 @@ private struct RemindersSection: View {
             if enabled {
                 Picker("Vorlauf", selection: Binding(get: { lead }, set: { setLead($0) })) {
                     ForEach([0, 1, 2, 3, 5, 7], id: \.self) { n in
-                        Text(n == 0 ? "am Tag selbst" : n == 1 ? "1 Tag vorher" : "\(n) Tage vorher").tag(n)
+                        Text(n == 0 ? String(localized: "am Tag selbst") : String(localized: "\(n) Tage vorher")).tag(n)
                     }
                 }
                 LabeledContent("Status auf diesem Gerät") {
@@ -487,9 +520,9 @@ private struct RemindersSection: View {
 
     private var statusText: String {
         switch status {
-        case .denied: "blockiert"
-        case .none, .notDetermined: "aus"
-        default: !enabled ? "aus" : Push.shared.active ? "aktiv · Push" : (scheduled.map { "aktiv · \($0) geplant" } ?? "aktiv")
+        case .denied: String(localized: "blockiert")
+        case .none, .notDetermined: String(localized: "aus")
+        default: !enabled ? String(localized: "aus") : Push.shared.active ? String(localized: "aktiv · Push") : (scheduled.map { String(localized: "aktiv · \($0) geplant") } ?? String(localized: "aktiv"))
         }
     }
 
@@ -507,7 +540,7 @@ private struct RemindersSection: View {
                 guard granted else {
                     enabled = false
                     LocalReminders.enabled = false
-                    message = "Benachrichtigungen wurden nicht erlaubt."
+                    message = String(localized: "Benachrichtigungen wurden nicht erlaubt.")
                     return
                 }
             }
@@ -524,7 +557,7 @@ private struct RemindersSection: View {
         Task {
             await Push.shared.sync()
             await refresh()
-            message = "Gespeichert."
+            message = String(localized: "Gespeichert.")
         }
     }
 }
@@ -560,15 +593,15 @@ enum LocalReminders {
     static func test(name: String) async -> String {
         var allowed = await authorization() == .authorized
         if !allowed { allowed = await requestPermission() }
-        guard allowed else { return "Benachrichtigungen sind nicht erlaubt." }
+        guard allowed else { return String(localized: "Benachrichtigungen sind nicht erlaubt.") }
         let c = UNMutableNotificationContent()
         c.title = "finanzbear"
-        c.body = "Benachrichtigungen funktionieren\(name.isEmpty ? "" : ", \(name)")! 🐻"
+        c.body = name.isEmpty ? String(localized: "Benachrichtigungen funktionieren! 🐻") : String(localized: "Benachrichtigungen funktionieren, \(name)! 🐻")
         c.sound = .default
         let req = UNNotificationRequest(identifier: "fb.test", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false))
         do {
             try await UNUserNotificationCenter.current().add(req)
-            return "Test kommt in wenigen Sekunden."
+            return String(localized: "Test kommt in wenigen Sekunden.")
         } catch {
             return error.localizedDescription
         }
@@ -660,11 +693,15 @@ private struct MembersSection: View {
                 ForEach(data.members, id: \.userId) { m in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(Text(m.name).font(.body.weight(.semibold)))\(Text(m.userId == me.id ? " (du)" : "").foregroundStyle(Theme.muted))")
+                            if m.userId == me.id {
+                                Text("\(Text(m.name).font(.body.weight(.semibold))) \(Text(String(localized: "(du)")).foregroundStyle(Theme.muted))")
+                            } else {
+                                Text(m.name).font(.body.weight(.semibold))
+                            }
                             Text(m.email).font(.caption).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        Text(m.role == .owner ? "Besitzer" : "Mitglied").font(.caption).foregroundStyle(Theme.muted)
+                        Text(m.role == .owner ? String(localized: "Besitzer") : String(localized: "Mitglied")).font(.caption).foregroundStyle(Theme.muted)
                     }
                     .swipeActions {
                         if isOwner && m.userId != me.id {
@@ -731,7 +768,7 @@ private struct MembersSection: View {
             myName = me.name
             run { try await model.api.get("\(base)/members") }
         }
-        .confirmationDialog(removing.map { "\($0.name) den Zugriff entziehen?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(removing.map { String(localized: "\($0.name) den Zugriff entziehen?") } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("Zugriff entziehen", role: .destructive) {
                 if let m = removing { run { try await model.api.send("\(base)/members/\(m.userId)", method: "DELETE") } }
                 removing = nil
@@ -847,7 +884,7 @@ private struct ConnectionsSection: View {
                 }
             }
             .padding(.vertical, 4)
-            Button(ical == nil ? "Kalender-Link erzeugen" : "Neuen Link erzeugen") { create("ical") }
+            Button(ical == nil ? String(localized: "Kalender-Link erzeugen") : String(localized: "Neuen Link erzeugen")) { create("ical") }
             if let ical {
                 Button("Link löschen", role: .destructive) { revoke(ical.id) }.foregroundStyle(Theme.neg)
             }
@@ -885,7 +922,7 @@ private struct ConnectionsSection: View {
     }
 
     private func when(_ ts: Double?) -> String {
-        guard let ts else { return "nie" }
+        guard let ts else { return String(localized: "nie") }
         return Fmt.date(todayISO(Date(timeIntervalSince1970: ts)))
     }
 
@@ -970,7 +1007,7 @@ private struct SignInSection: View {
                     ForEach(keys) { k in
                         VStack(alignment: .leading, spacing: 2) {
                             Label(k.name, systemImage: "person.badge.key")
-                            Text("angelegt \(day(k.createdAt)) · zuletzt benutzt \(k.lastUsedAt.map(day) ?? "noch nie")")
+                            Text("angelegt \(day(k.createdAt)) · zuletzt benutzt \(k.lastUsedAt.map(day) ?? String(localized: "noch nie"))")
                                 .font(.caption).foregroundStyle(Theme.muted)
                         }
                         .swipeActions {
@@ -1018,7 +1055,7 @@ private struct SignInSection: View {
             }
             Button("Abbrechen", role: .cancel) { renaming = nil }
         }
-        .confirmationDialog(deleting.map { "Passkey „\($0.name)“ löschen?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(deleting.map { String(localized: "Passkey „\($0.name)“ löschen?") } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("Löschen", role: .destructive) {
                 if let k = deleting { run { try await model.api.send("/api/me/passkeys/\(k.id)", method: "DELETE") as Ok } }
                 deleting = nil
@@ -1073,7 +1110,7 @@ private struct TokenSheet: View {
                 }
                 .listRowBackground(Theme.surface)
                 Section {
-                    Button(copied ? "Kopiert" : "Kopieren", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                    Button(copied ? String(localized: "Kopiert") : String(localized: "Kopieren"), systemImage: copied ? "checkmark" : "doc.on.doc") {
                         Platform.copy(shown.value)
                         copied = true
                     }
@@ -1087,7 +1124,7 @@ private struct TokenSheet: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Theme.bg.ignoresSafeArea())
-            .navigationTitle(isCalendar ? "Kalender-Link" : "Home-Assistant-Token")
+            .navigationTitle(isCalendar ? String(localized: "Kalender-Link") : String(localized: "Home-Assistant-Token"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
@@ -1101,13 +1138,13 @@ private struct TokenSheet: View {
 private struct ApplePaySection: View {
     @Environment(\.openURL) private var openURL
 
-    private static let steps = [
-        "Kurzbefehle öffnen → Tab „Automation“ → „+“ (Neue Automation).",
-        "„Transaktion“ wählen und die Karten (Wallet) auswählen, die erfasst werden sollen.",
-        "„Sofort ausführen“ einstellen (und „Bei Ausführung mitteilen“ aus), dann „Weiter“.",
-        "Aktion „Apple-Pay-Zahlung erfassen“ (finanzbear) hinzufügen.",
-        "Betrag, Händler und Karte mit den Werten der „Transaktion“ füllen – fertig.",
-    ]
+    private static var steps: [String] { [
+        String(localized: "Kurzbefehle öffnen → Tab „Automation“ → „+“ (Neue Automation)."),
+        String(localized: "„Transaktion“ wählen und die Karten (Wallet) auswählen, die erfasst werden sollen."),
+        String(localized: "„Sofort ausführen“ einstellen (und „Bei Ausführung mitteilen“ aus), dann „Weiter“."),
+        String(localized: "Aktion „Apple-Pay-Zahlung erfassen“ (finanzbear) hinzufügen."),
+        String(localized: "Betrag, Händler und Karte mit den Werten der „Transaktion“ füllen – fertig."),
+    ] }
 
     var body: some View {
         Section {

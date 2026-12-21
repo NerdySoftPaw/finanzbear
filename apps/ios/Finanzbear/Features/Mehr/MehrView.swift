@@ -46,33 +46,33 @@ struct MehrView: View {
         .navigationBarTitleDisplayMode(.inline)
         .overlay { if busy { ProgressView().controlSize(.large).padding(24).background(Theme.surface2, in: .rect(cornerRadius: 16)) } }
         .disabled(busy)
-        .alert(promptTitle, isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
+        .alert(String(localized: "Plan umbenennen"), isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
             TextField("Name", text: $promptText)
             Button("Abbrechen", role: .cancel) { prompt = nil }
-            Button(promptConfirm) { submitPrompt() }
+            Button(String(localized: "Umbenennen")) { submitPrompt() }
                 .disabled(promptText.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .confirmationDialog(
-            deleting.map { "„\($0.name)“ löschen?" } ?? "",
+            deleting.map { String(localized: "„\($0.name)“ löschen?") } ?? "",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             titleVisibility: .visible
         ) {
             Button("Plan löschen", role: .destructive) { if let p = deleting { delete(p) } }
             Button("Abbrechen", role: .cancel) { deleting = nil }
         } message: {
-            Text(model.local ? "Alle Daten des Plans gehen unwiderruflich verloren." : "Alle Daten des Plans gehen für alle Mitglieder unwiderruflich verloren.")
+            Text(model.local ? String(localized: "Alle Daten des Plans gehen unwiderruflich verloren.") : String(localized: "Alle Daten des Plans gehen für alle Mitglieder unwiderruflich verloren."))
         }
-        .confirmationDialog(model.local ? "Zum Startbildschirm?" : "Auf diesem Gerät abmelden?", isPresented: $loggingOut, titleVisibility: .visible) {
-            Button(model.local ? "Zum Startbildschirm" : "Abmelden", role: .destructive) { Task { await model.logout() } }
+        .confirmationDialog(model.local ? String(localized: "Zum Startbildschirm?") : String(localized: "Auf diesem Gerät abmelden?"), isPresented: $loggingOut, titleVisibility: .visible) {
+            Button(model.local ? String(localized: "Zum Startbildschirm") : String(localized: "Abmelden"), role: .destructive) { Task { await model.logout() } }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text(model.local ? "Deine Pläne bleiben auf diesem Gerät – „Ohne Konto starten“ öffnet sie wieder." : "Noch nicht synchronisierte Änderungen gehen verloren.")
+            Text(model.local ? String(localized: "Deine Pläne bleiben auf diesem Gerät – „Ohne Konto starten“ öffnet sie wieder.") : String(localized: "Noch nicht synchronisierte Änderungen gehen verloren."))
         }
         .sheet(isPresented: $wizard) { PlanWizard(onCancel: { wizard = false }).formSheet() }
         .fileImporter(isPresented: $importing, allowedContentTypes: KostenplanFile.importTypes) { result in
             switch result {
             case .success(let url): importFile(url)
-            case .failure(let e): error = "Datei konnte nicht gelesen werden: \(e.localizedDescription)"
+            case .failure(let e): error = String(localized: "Datei konnte nicht gelesen werden: \(e.localizedDescription)")
             }
         }
         .alert("Fehler", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -90,8 +90,8 @@ struct MehrView: View {
             HStack(spacing: 14) {
                 Taler(pose: .wave, size: 64)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(model.me.map { "Hallo, \($0.name)!" } ?? "finanzbear").font(.headline)
-                    Text(model.store?.renamedTo ?? model.currentPlan?.name ?? "Kein Plan").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(model.me.map { String(localized: "Hallo, \($0.name)!") } ?? "finanzbear").font(.headline)
+                    Text(model.store?.renamedTo ?? model.currentPlan?.name ?? String(localized: "Kein Plan")).font(.subheadline).foregroundStyle(Theme.muted)
                     if model.offline { Text("Offline – letzter Stand auf diesem Gerät").font(.caption).foregroundStyle(Theme.warn) }
                 }
             }
@@ -124,7 +124,7 @@ struct MehrView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.id == model.selectedPlanId ? (model.store?.renamedTo ?? p.name) : p.name).foregroundStyle(Theme.text)
-                            Text(p.role == .owner ? "Besitzer" : "Mitglied").font(.caption).foregroundStyle(Theme.muted)
+                            Text(p.role == .owner ? String(localized: "Besitzer") : String(localized: "Mitglied")).font(.caption).foregroundStyle(Theme.muted)
                         }
                         Spacer()
                         if p.id == model.selectedPlanId { Image(systemName: "checkmark").foregroundStyle(Theme.accent).fontWeight(.semibold) }
@@ -180,14 +180,14 @@ struct MehrView: View {
     private var sessionSection: some View {
         Section {
             Button(role: .destructive) { loggingOut = true } label: {
-                Label(model.local ? "Zum Startbildschirm" : model.me.map { "Abmelden (\($0.email))" } ?? "Abmelden", systemImage: "rectangle.portrait.and.arrow.right")
+                Label(model.local ? String(localized: "Zum Startbildschirm") : model.me.map { String(localized: "Abmelden (\($0.email))") } ?? String(localized: "Abmelden"), systemImage: "rectangle.portrait.and.arrow.right")
                     .foregroundStyle(Theme.neg)
             }
         }
         .listRowBackground(Theme.surface)
     }
 
-    private func row(_ symbol: String, _ tone: Tone, _ title: String, _ sub: String, count: Int = 0) -> some View {
+    private func row(_ symbol: String, _ tone: Tone, _ title: LocalizedStringKey, _ sub: LocalizedStringKey, count: Int = 0) -> some View {
         HStack(spacing: 14) {
             ToneTile(symbol: symbol, tone: tone)
             VStack(alignment: .leading, spacing: 2) {
@@ -201,9 +201,6 @@ struct MehrView: View {
     }
 
     // ---------- plan actions ----------
-
-    private let promptTitle = "Plan umbenennen"
-    private let promptConfirm = "Umbenennen"
 
     private func ask(_ p: Prompt) {
         if case .rename(let plan) = p { promptText = plan.id == model.selectedPlanId ? (model.store?.renamedTo ?? plan.name) : plan.name }
@@ -255,7 +252,9 @@ enum PlanExport {
 
     static func xlsxName(_ plan: String, _ p: Project) -> String {
         let m = Int(p.referenceMonth.suffix(2)) ?? 1
-        return "\(plan) \(MONTHS_LONG[max(0, min(11, m - 1))]) \(p.referenceMonth.prefix(4)).xlsx"
+        let months = DateFormatter()
+        months.locale = .current
+        return "\(plan) \(months.standaloneMonthSymbols[max(0, min(11, m - 1))]) \(p.referenceMonth.prefix(4)).xlsx"
     }
 
     /// Excel workbook with formulas, generated by the engine.

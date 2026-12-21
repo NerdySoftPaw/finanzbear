@@ -47,15 +47,15 @@ enum StatementImport {
 
     /// One line for a notice / the Shortcuts answer.
     static func summary(_ results: [Result]) -> String {
-        if results.isEmpty { return "Kein Kontoauszug erkannt (CAMT, MT940 oder CSV)." }
+        if results.isEmpty { return String(localized: "Kein Kontoauszug erkannt (CAMT, MT940 oder CSV).") }
         var parts: [String] = []
         for r in results {
             if r.account == nil {
-                parts.append("Konto \(r.accountName ?? "ohne IBAN") ist im Plan nicht hinterlegt – IBAN beim Konto eintragen")
+                parts.append(String(localized: "Konto \(r.accountName ?? String(localized: "ohne IBAN")) ist im Plan nicht hinterlegt – IBAN beim Konto eintragen"))
             } else {
-                let name = r.accountName ?? "Konto"
-                let new = r.added == 1 ? "1 neue Buchung" : "\(r.added) neue Buchungen"
-                parts.append("\(name): \(new)\(r.balanceSet ? ", Kontostand aktualisiert" : "")")
+                let name = r.accountName ?? String(localized: "Konto")
+                let new = String(localized: "\(r.added) neue Buchungen")
+                parts.append(r.balanceSet ? String(localized: "\(name): \(new), Kontostand aktualisiert") : "\(name): \(new)")
             }
         }
         return parts.joined(separator: " · ")
@@ -132,9 +132,9 @@ enum StatementFolder {
             new.forEach { seen.insert($0.key) }
             UserDefaults.standard.set(Array(seen), forKey: seenKey)
             // Files that are no statements are remembered too, but only real results are announced.
-            return results.isEmpty ? nil : "Auszugsordner: " + StatementImport.summary(results)
+            return results.isEmpty ? nil : String(localized: "Auszugsordner: \(StatementImport.summary(results))")
         } catch {
-            return "Auszugsordner: \(error.localizedDescription)"
+            return String(localized: "Auszugsordner: \(error.localizedDescription)")
         }
     }
 }

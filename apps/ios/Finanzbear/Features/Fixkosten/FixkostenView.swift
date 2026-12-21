@@ -36,15 +36,15 @@ struct FixkostenView: View {
         .pageBackground()
         .navigationTitle("Fixkosten")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, prompt: kind == .costs ? "Kosten durchsuchen" : "Einkommen durchsuchen")
+        .searchable(text: $search, prompt: kind == .costs ? "Kosten durchsuchen" : "Einkommen durchsuchen" as LocalizedStringKey)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button { add(once: false) } label: {
-                        Label(kind == .costs ? "Laufende Kosten" : "Laufendes Einkommen", systemImage: "arrow.triangle.2.circlepath")
+                        Label(kind == .costs ? "Laufende Kosten" : "Laufendes Einkommen" as LocalizedStringKey, systemImage: "arrow.triangle.2.circlepath")
                     }
                     Button { add(once: true) } label: {
-                        Label(kind == .costs ? "Einmalige Ausgabe" : "Einmaliges Einkommen", systemImage: "calendar")
+                        Label(kind == .costs ? "Einmalige Ausgabe" : "Einmaliges Einkommen" as LocalizedStringKey, systemImage: "calendar")
                     }
                 } label: {
                     Image(systemName: "plus")
@@ -96,12 +96,12 @@ struct FixkostenView: View {
         let visible = visibleEntries(p, owners)
         let groups = grouped(visible, owners, s)
         let factor = perYear ? 12.0 : 1.0
-        let per = perYear ? "/ Jahr" : "/ Monat"
+        let per = perYear ? String(localized: "/ Jahr") : String(localized: "/ Monat")
         List {
             Section {
                 FixBalanceCard(summary: s, perYear: $perYear, onDebts: { open(.planen) })
                     .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 6, trailing: 0))
-                PillSwitch(items: [(id: FixKind.costs, label: "Kosten · \(p.costs.count)"), (id: FixKind.incomes, label: "Einkommen · \(p.incomes.count)")], selection: $kind)
+                PillSwitch(items: [(id: FixKind.costs, label: String(localized: "Kosten · \(p.costs.count)")), (id: FixKind.incomes, label: String(localized: "Einkommen · \(p.incomes.count)"))], selection: $kind)
                     .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 4, trailing: 0))
                 chips(owners)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -123,16 +123,16 @@ struct FixkostenView: View {
                         }
                     } header: {
                         HStack {
-                            Text(g.name.uppercased()).font(.caption.weight(.bold)).tracking(1).foregroundStyle(Theme.accent)
+                            Text(verbatim: g.name.uppercased(with: .current)).font(.caption.weight(.bold)).tracking(1).foregroundStyle(Theme.accent)
                             Spacer()
-                            Text("\(Fmt.money(g.total * factor)) \(per)").font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.text)
+                            Text(verbatim: "\(Fmt.money(g.total * factor)) \(per)").font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.text)
                         }
                     }
                     .listRowBackground(Theme.surface)
                 }
                 Section {
                     HStack {
-                        Text("Summe \(per)").font(.subheadline.weight(.semibold))
+                        Text(perYear ? "Summe / Jahr" : "Summe / Monat").font(.subheadline.weight(.semibold))
                         Spacer()
                         Text(Fmt.money(visible.reduce(0) { $0 + (s.entryMonthly[$1.id] ?? 0) } * factor))
                             .font(.headline.monospacedDigit())
@@ -148,12 +148,12 @@ struct FixkostenView: View {
     private func chips(_ owners: [FixOption]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip("Alle", active: filter == FixKind.all) { filter = FixKind.all }
+                chip(String(localized: "Alle"), active: filter == FixKind.all) { filter = FixKind.all }
                 ForEach(owners, id: \.value) { o in
                     chip(o.label, active: filter == o.value) { filter = o.value }
                 }
                 Rectangle().fill(.white.opacity(0.12)).frame(width: 1, height: 20)
-                chip("Nur einmalige", active: onceOnly) { onceOnly.toggle() }
+                chip(String(localized: "Nur einmalige"), active: onceOnly) { onceOnly.toggle() }
             }
             .padding(.vertical, 2)
         }
@@ -179,10 +179,10 @@ struct FixkostenView: View {
                 ? "Nichts gefunden."
                 : kind == .costs
                     ? "Noch keine Kosten. Laufende Kosten wie Miete, Strom, Versicherungen, Abos – oder einmalige wie Einkauf, Feiern, Bargeld …"
-                    : "Noch kein Einkommen. Gehalt, Nebenjob, Kindergeld (→ Gemeinsam) …")
+                    : "Noch kein Einkommen. Gehalt, Nebenjob, Kindergeld (→ Gemeinsam) …" as LocalizedStringKey)
                 .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             if !filtered {
-                Button(kind == .costs ? "+ Laufende Kosten" : "+ Laufendes Einkommen") { add(once: false) }
+                Button(kind == .costs ? "+ Laufende Kosten" : "+ Laufendes Einkommen" as LocalizedStringKey) { add(once: false) }
                     .buttonStyle(.borderedProminent).tint(Theme.accent)
             }
         }
@@ -210,9 +210,9 @@ struct FixkostenView: View {
                     .background(color.opacity(0.15), in: .rect(cornerRadius: 11))
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
-                        Text(e.name.isEmpty ? "(ohne Bezeichnung)" : e.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(verbatim: e.name.isEmpty ? String(localized: "(ohne Bezeichnung)") : e.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                         if docs > 0 {
-                            Label(docs > 1 ? "\(docs)" : "", systemImage: "paperclip").labelStyle(.titleAndIcon).font(.caption2).foregroundStyle(Theme.muted)
+                            Label(docs > 1 ? "\(docs)" : "" as String, systemImage: "paperclip").labelStyle(.titleAndIcon).font(.caption2).foregroundStyle(Theme.muted)
                         }
                         if s.contracts[e.id]?.noticeBy != nil {
                             Image(systemName: "bell").font(.caption2).foregroundStyle(Theme.warn)
@@ -232,7 +232,7 @@ struct FixkostenView: View {
                     Text(once ? Fmt.money(e.amount) : m.map { Fmt.money($0 * factor) } ?? "…")
                         .font(.subheadline.monospacedDigit().weight(.bold))
                         .foregroundStyle(inactive ? Theme.muted : Theme.text)
-                    Text(once ? "einmalig" : inactive ? "nicht aktiv" : e.interval == .monthly && !perYear ? per : "\(Fmt.money(e.amount)) \(fixIntervalLabel(e.interval))")
+                    Text(verbatim: once ? String(localized: "einmalig") : inactive ? String(localized: "nicht aktiv") : e.interval == .monthly && !perYear ? per : "\(Fmt.money(e.amount)) \(fixIntervalLabel(e.interval))")
                         .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
@@ -278,18 +278,20 @@ struct FixkostenView: View {
         var map: [String: [Entry]] = [:]
         for e in visible {
             let cat = e.category.trimmingCharacters(in: .whitespaces)
-            let key = e.interval == .once ? "Einmalig" : kind == .costs ? (cat.isEmpty ? "Ohne Kategorie" : cat) : ownerLabel(e.owner, owners)
+            let key = e.interval == .once ? Self.onceGroup : kind == .costs ? (cat.isEmpty ? String(localized: "Ohne Kategorie") : cat) : ownerLabel(e.owner, owners)
             if map[key] == nil { order.append(key) }
             map[key, default: []].append(e)
         }
         return order
             .map { k in FixGroup(name: k, list: map[k]!, total: map[k]!.reduce(0) { $0 + (s.entryMonthly[$1.id] ?? 0) }) }
             .sorted { a, b in
-                if a.name == "Einmalig" { return false }
-                if b.name == "Einmalig" { return true }
+                if a.name == Self.onceGroup { return false }
+                if b.name == Self.onceGroup { return true }
                 return a.total > b.total
             }
     }
+
+    private static var onceGroup: String { String(localized: "Einmalig") }
 
     private func categories(_ p: Project) -> [String] {
         Array(Set(p.costs.map { $0.category.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } + FIX_CATEGORY_SUGGESTIONS))
@@ -371,7 +373,7 @@ private struct FixDerived {
 
     /// Owner options; until the engine answered: persons + Gemeinsam.
     func owners(_ p: Project) -> [FixOption] {
-        ownerOptions.isEmpty ? p.persons.map { FixOption(value: $0.id, label: $0.name) } + [FixOption(value: FixKind.joint, label: "Gemeinsam")] : ownerOptions
+        ownerOptions.isEmpty ? p.persons.map { FixOption(value: $0.id, label: $0.name) } + [FixOption(value: FixKind.joint, label: String(localized: "Gemeinsam"))] : ownerOptions
     }
 }
 
@@ -397,33 +399,17 @@ private enum FixISO {
     }
 }
 
-/// German number input like the web's AmountInput: "1.234,56", "1234,56", "3.000", "1234.56".
+/// Number input like the web's AmountInput, in the device region's notation:
+/// "1.234,56", "1234,56", "3.000", "1234.56" in Germany; "1,234.56", "1234.56" in the US.
 private enum FixAmount {
     static func parse(_ s: String) -> Double? {
-        let t = s.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "€", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
-        if t.isEmpty { return nil }
-        let n: String
-        if t.contains(",") {
-            n = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
-        } else if t.range(of: #"^-?\d{1,3}(\.\d{3})+$"#, options: .regularExpression) != nil {
-            n = t.replacingOccurrences(of: ".", with: "")
-        } else {
-            n = t
-        }
-        guard let v = Double(n), v.isFinite else { return nil }
-        return v
+        let t = s.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty || t == "€" { return nil }
+        return Fmt.parseAmount(t)
     }
-    private static let fmt: NumberFormatter = {
-        let f = NumberFormatter()
-        f.locale = Locale(identifier: "de_DE")
-        f.numberStyle = .decimal
-        f.minimumFractionDigits = 2
-        f.maximumFractionDigits = 2
-        return f
-    }()
     static func format(_ v: Double?) -> String {
         guard let v else { return "" }
-        return fmt.string(from: NSNumber(value: v)) ?? "\(v)"
+        return Fmt.number(v)
     }
 }
 
@@ -441,7 +427,7 @@ private struct FixBalanceCard: View {
             HStack {
                 Text("ÜBERSICHT").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
                 Spacer()
-                PillSwitch(items: [(id: false, label: "Monat"), (id: true, label: "Jahr")], selection: $perYear)
+                PillSwitch(items: [(id: false, label: String(localized: "Monat")), (id: true, label: String(localized: "Jahr"))], selection: $perYear)
                     .frame(width: 150)
             }
             line("Einkommen", "+\(Fmt.money(s.totalIncome * k))", color: Theme.pos)
@@ -455,7 +441,7 @@ private struct FixBalanceCard: View {
             if s.totalSavings > 0 { line("Sparen", "−\(Fmt.money(s.totalSavings * k))") }
             Divider().overlay(.white.opacity(0.08))
             HStack(alignment: .firstTextBaseline) {
-                Text("Bleibt \(perYear ? "pro Jahr" : "pro Monat")").font(.headline)
+                Text(perYear ? "Bleibt pro Jahr" : "Bleibt pro Monat").font(.headline)
                 Spacer()
                 Text(Fmt.money(s.balance * k))
                     .font(.system(size: 30, weight: .heavy).monospacedDigit())
@@ -466,7 +452,7 @@ private struct FixBalanceCard: View {
         .card(padding: 18)
     }
 
-    private func line(_ label: String, _ value: String, color: Color = Theme.text) -> some View {
+    private func line(_ label: LocalizedStringKey, _ value: String, color: Color = Theme.text) -> some View {
         HStack {
             Text(label).font(.subheadline).foregroundStyle(Theme.muted)
             Spacer()
@@ -529,7 +515,7 @@ private struct FixEntryEditor: View {
 
     private var once: Bool { e.interval == .once }
     private var valid: Bool { !e.name.trimmingCharacters(in: .whitespaces).isEmpty && e.amount > 0 }
-    private var what: String { isCost ? (once ? "Ausgabe" : "Kosten") : "Einkommen" }
+    private var what: String { isCost ? (once ? String(localized: "Ausgabe") : String(localized: "Kosten")) : String(localized: "Einkommen") }
 
     var body: some View {
         Form {
@@ -553,7 +539,7 @@ private struct FixEntryEditor: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.bg)
-        .navigationTitle(isNew ? "Neu: \(what)" : what)
+        .navigationTitle(isNew ? String(localized: "Neu: \(what)") : what)
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(e != initial)
         .toolbar {
@@ -561,7 +547,7 @@ private struct FixEntryEditor: View {
                 Button("Abbrechen") { if e != initial { confirmDiscard = true } else { dismiss() } }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button(isNew ? "Hinzufügen" : "Speichern") {
+                Button(isNew ? "Hinzufügen" : "Speichern" as LocalizedStringKey) {
                     commitAmount()
                     guard valid else { return }
                     var out = e
@@ -598,11 +584,11 @@ private struct FixEntryEditor: View {
 
     private var basics: some View {
         Section {
-            TextField("Bezeichnung", text: $e.name, prompt: Text(once ? (isCost ? "z. B. Einkauf, Bargeld" : "z. B. Bonus") : isCost ? "z. B. Miete" : "z. B. Gehalt"))
+            TextField("Bezeichnung", text: $e.name, prompt: Text(once ? (isCost ? "z. B. Einkauf, Bargeld" : "z. B. Bonus") : isCost ? "z. B. Miete" : "z. B. Gehalt" as LocalizedStringKey))
                 .font(.headline)
             LabeledContent("Betrag") {
                 HStack(spacing: 4) {
-                    TextField("0,00", text: $amountText)
+                    TextField(Fmt.number(0), text: $amountText)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
@@ -620,7 +606,7 @@ private struct FixEntryEditor: View {
                 let month = MONTHS_LONG[(Int(project.referenceMonth.suffix(2)) ?? 1) - 1]
                 Text(monthly == 0
                     ? (once ? "Datum liegt nicht im Stichmonat (\(month))." : "Im Stichmonat (\(month)) nicht aktiv.")
-                    : once ? "Zählt im \(month) mit \(Fmt.money(monthly))." : "Entspricht \(Fmt.money(monthly)) pro Monat · \(Fmt.money(monthly * 12)) pro Jahr.")
+                    : once ? "Zählt im \(month) mit \(Fmt.money(monthly))." : "Entspricht \(Fmt.money(monthly)) pro Monat · \(Fmt.money(monthly * 12)) pro Jahr." as LocalizedStringKey)
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -630,8 +616,8 @@ private struct FixEntryEditor: View {
     private var assignment: some View {
         Section {
             Picker("Zuordnung", selection: $e.owner) {
-                ForEach(owners, id: \.value) { o in Text(o.label).tag(o.value) }
-                if !owners.contains(where: { $0.value == e.owner }) { Text(e.owner).tag(e.owner) }
+                ForEach(owners, id: \.value) { o in Text(verbatim: o.label).tag(o.value) }
+                if !owners.contains(where: { $0.value == e.owner }) { Text(verbatim: e.owner).tag(e.owner) }
             }
             if furtherAccounts > 0 || e.account != nil {
                 Picker("Läuft über Konto", selection: Binding(
@@ -639,8 +625,8 @@ private struct FixEntryEditor: View {
                     set: { e.account = $0.isEmpty ? nil : $0 }
                 )) {
                     Text("Hauptkonto (\(accounts.first { $0.value == mainAccount }?.label ?? "–"))").tag("")
-                    ForEach(accounts.filter { $0.value != mainAccount }, id: \.value) { a in Text(a.label).tag(a.value) }
-                    if let acc = e.account, acc != mainAccount, !accounts.contains(where: { $0.value == acc }) { Text(acc).tag(acc) }
+                    ForEach(accounts.filter { $0.value != mainAccount }, id: \.value) { a in Text(verbatim: a.label).tag(a.value) }
+                    if let acc = e.account, acc != mainAccount, !accounts.contains(where: { $0.value == acc }) { Text(verbatim: acc).tag(acc) }
                 }
             }
             if isCost {
@@ -656,28 +642,27 @@ private struct FixEntryEditor: View {
                 }
             }
         } footer: {
-            if isCost, let hint = budgetHint { Text(hint).foregroundStyle(Theme.muted) }
+            if isCost, let hint = budgetHint { Text(verbatim: hint).foregroundStyle(Theme.muted) }
         }
         .listRowBackground(Theme.surface)
     }
 
     private var dates: some View {
         Section {
-            DatePicker(once ? "Datum" : "Erste Buchung", selection: Binding(get: { FixISO.date(e.startDate) }, set: { e.startDate = FixISO.iso($0) }), displayedComponents: .date)
+            DatePicker(once ? "Datum" : "Erste Buchung" as LocalizedStringKey, selection: Binding(get: { FixISO.date(e.startDate) }, set: { e.startDate = FixISO.iso($0) }), displayedComponents: .date)
             if !once {
                 FixOptionalDate(label: "Ende (optional)", value: $e.endDate, defaultValue: todayISO())
             }
         }
         .listRowBackground(Theme.surface)
-        .environment(\.locale, Locale(identifier: "de_DE"))
     }
 
     private var budgetHint: String? {
         let cat = e.category.trimmingCharacters(in: .whitespaces).lowercased()
         guard !cat.isEmpty, let b = budgets.first(where: { $0.category.trimmingCharacters(in: .whitespaces).lowercased() == cat }) else { return nil }
         return b.remaining >= 0
-            ? "Budget „\(b.category)“: noch \(Fmt.money(b.remaining)) von \(Fmt.money(b.budget)) übrig im Stichmonat"
-            : "Budget „\(b.category)“ ist um \(Fmt.money(-b.remaining)) überschritten"
+            ? String(localized: "Budget „\(b.category)“: noch \(Fmt.money(b.remaining)) von \(Fmt.money(b.budget)) übrig im Stichmonat")
+            : String(localized: "Budget „\(b.category)“ ist um \(Fmt.money(-b.remaining)) überschritten")
     }
 
     // ---------- contract extraction ----------
@@ -765,7 +750,6 @@ private struct FixEntryEditor: View {
             }
         }
         .listRowBackground(Theme.surface)
-        .environment(\.locale, Locale(identifier: "de_DE"))
     }
 
     @ViewBuilder
@@ -783,13 +767,13 @@ private struct FixEntryEditor: View {
         .listRowBackground(Theme.surface)
     }
 
-    private func textRow(_ label: String, _ kp: WritableKeyPath<Contract, String?>) -> some View {
+    private func textRow(_ label: LocalizedStringKey, _ kp: WritableKeyPath<Contract, String?>) -> some View {
         LabeledContent(label) {
             TextField("–", text: cText(kp)).multilineTextAlignment(.trailing).autocorrectionDisabled().textInputAutocapitalization(.never)
         }
     }
 
-    private func intRow(_ label: String, _ kp: WritableKeyPath<Contract, Double?>, placeholder: String = "–") -> some View {
+    private func intRow(_ label: LocalizedStringKey, _ kp: WritableKeyPath<Contract, Double?>, placeholder: LocalizedStringKey = "–") -> some View {
         LabeledContent(label) {
             TextField(placeholder, text: cInt(kp)).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(maxWidth: 90)
         }
@@ -927,7 +911,7 @@ private struct FixExtractSheet: View {
 /// Optional date: "festlegen" until a date is chosen, then a date picker with a remove button
 /// (DateInput optional in Fields.tsx).
 private struct FixOptionalDate: View {
-    let label: String
+    let label: LocalizedStringKey
     @Binding var value: String?
     var defaultValue: String
 

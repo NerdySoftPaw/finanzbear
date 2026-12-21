@@ -9,26 +9,26 @@ enum QuickAction: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .ausgabe: "Ausgabe"
-        case .tanken: "Getankt"
-        case .auslage: "Auslage"
-        case .einnahme: "Einnahme"
-        case .sparen: "Sparen"
-        case .ueberweisung: "Überweisung erledigt"
-        case .beleg: "Beleg fotografieren"
-        case .kontoauszug: "Kontoauszug abgleichen"
+        case .ausgabe: String(localized: "Ausgabe")
+        case .tanken: String(localized: "Getankt")
+        case .auslage: String(localized: "Auslage")
+        case .einnahme: String(localized: "Einnahme")
+        case .sparen: String(localized: "Sparen")
+        case .ueberweisung: String(localized: "Überweisung erledigt")
+        case .beleg: String(localized: "Beleg fotografieren")
+        case .kontoauszug: String(localized: "Kontoauszug abgleichen")
         }
     }
     var hint: String {
         switch self {
-        case .ausgabe: "Einkauf, Bargeld, Ausgehen"
-        case .tanken: "Mit der Tankkarte"
-        case .auslage: "Ich hab für uns bezahlt"
-        case .einnahme: "Bonus, Erstattung, Verkauf"
-        case .sparen: "Ein- oder Auszahlung"
-        case .ueberweisung: "Ans Gemeinschaftskonto"
-        case .beleg: "Taler liest ihn aus"
-        case .kontoauszug: "CSV der Bank"
+        case .ausgabe: String(localized: "Einkauf, Bargeld, Ausgehen")
+        case .tanken: String(localized: "Mit der Tankkarte")
+        case .auslage: String(localized: "Ich hab für uns bezahlt")
+        case .einnahme: String(localized: "Bonus, Erstattung, Verkauf")
+        case .sparen: String(localized: "Ein- oder Auszahlung")
+        case .ueberweisung: String(localized: "Ans Gemeinschaftskonto")
+        case .beleg: String(localized: "Taler liest ihn aus")
+        case .kontoauszug: String(localized: "CSV der Bank")
         }
     }
     var symbol: String {
@@ -229,7 +229,7 @@ struct QuickFab: View {
         reading = true
         defer { reading = false }
         do {
-            guard let raw = try await item.loadTransferable(type: Data.self) else { throw API.Failure.network("Foto nicht lesbar") }
+            guard let raw = try await item.loadTransferable(type: Data.self) else { throw API.Failure.network(String(localized: "Foto nicht lesbar")) }
             let jpeg = shrink(raw)
             let cats = Array(Set(project.costs.map { $0.category.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted()
             var q = URLComponents()
@@ -238,7 +238,7 @@ struct QuickFab: View {
             let r = try JSONDecoder().decode(ReceiptResult.self, from: data)
             present(.entry(cost: true, prefill: prefill(r)))
         } catch {
-            withAnimation { toast = "Beleg: \(error.localizedDescription)" }
+            withAnimation { toast = String(localized: "Beleg: \(error.localizedDescription)") }
         }
     }
 
@@ -248,10 +248,12 @@ struct QuickFab: View {
         let date = v?.date.flatMap { $0.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil && $0 <= today ? $0 : nil }
         var missing: [String] = []
         if v != nil {
-            if v?.total == nil { missing.append("Betrag") }
-            if date == nil { missing.append("Datum") }
+            if v?.total == nil { missing.append(String(localized: "Betrag")) }
+            if date == nil { missing.append(String(localized: "Datum")) }
         }
-        let hint = (r.warnings + (missing.isEmpty ? [] : ["\(missing.joined(separator: " und ")) konnte ich nicht lesen – bitte ergänzen."])).joined(separator: " ")
+        // "Betrag und Datum" in the app's language.
+        let fields = ListFormatter.localizedString(byJoining: missing)
+        let hint = (r.warnings + (missing.isEmpty ? [] : [String(localized: "\(fields) konnte ich nicht lesen – bitte ergänzen.")])).joined(separator: " ")
         var name = v?.description
         if let m = v?.merchant { name = v?.description.map { "\(m) – \($0)" } ?? m }
         return QuickPrefill(
@@ -338,16 +340,8 @@ private struct QuickMenu: View {
 
 // ---------- helpers ----------
 
-/// "12,50" / "1.234,5" / "12.5" → number.
-private func parseAmount(_ text: String) -> Double? {
-    var t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "€", with: "").replacingOccurrences(of: " ", with: "")
-    if t.contains(",") {
-        t = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
-    } else if let dot = t.lastIndex(of: "."), t.distance(from: dot, to: t.endIndex) == 4 {
-        t = t.replacingOccurrences(of: ".", with: "") // 1.234
-    }
-    return Double(t)
-}
+/// "12,50" / "1.234,5" / "12.5" → number (in the device region's notation, see `Fmt.parseAmount`).
+private func parseAmount(_ text: String) -> Double? { Fmt.parseAmount(text) }
 
 private func newId() -> String { UUID().uuidString.lowercased() }
 private func round2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
@@ -373,7 +367,7 @@ private struct AmountField: View {
     @FocusState private var focused: Bool
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            TextField("0,00", text: $text)
+            TextField(Fmt.number(0), text: $text)
                 .keyboardType(.decimalPad)
                 .font(.system(size: 44, weight: .bold, design: .rounded))
                 .multilineTextAlignment(.trailing)
@@ -433,8 +427,8 @@ private struct Chip: View {
 
 /// Sheet frame: form + cancel/save in the toolbar.
 private struct QuickForm<Content: View>: View {
-    let title: String
-    let submit: String
+    let title: LocalizedStringKey
+    let submit: LocalizedStringKey
     let valid: Bool
     let onSubmit: () -> Void
     @ViewBuilder let content: Content
@@ -463,17 +457,17 @@ private struct QuickForm<Content: View>: View {
 private struct OwnerPicker: View {
     let project: Project
     @Binding var owner: String
-    var label = "Wer"
+    var label: LocalizedStringKey = "Wer"
     var joint = true
     var body: some View {
         Picker(label, selection: $owner) {
-            ForEach(project.persons, id: \.id) { Text($0.name).tag($0.id) }
+            ForEach(project.persons, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
             if joint && project.persons.count > 1 { Text("Gemeinsam").tag("joint") }
         }
     }
 }
 
-private func ownerName(_ p: Project, _ id: String) -> String { p.persons.first { $0.id == id }?.name ?? "Gemeinsam" }
+private func ownerName(_ p: Project, _ id: String) -> String { p.persons.first { $0.id == id }?.name ?? String(localized: "Gemeinsam") }
 
 // ---------- expense / income ----------
 
@@ -516,13 +510,14 @@ private struct EntrySheet: View {
                     }
                     .padding(.vertical, 4)
                     if cost, let hint = budgetHint(store.summary?.budgets, category) {
-                        Text(hint).font(.footnote).foregroundStyle(Theme.warn)
+                        Text(verbatim: hint).font(.footnote).foregroundStyle(Theme.warn)
                     }
                 }
                 .listRowBackground(Theme.surface)
                 Section {
-                    TextField(category.isEmpty ? (cost ? "z. B. Wochenmarkt" : "z. B. Steuererstattung") : category, text: $name)
-                        .overlay(alignment: .topLeading) { EmptyView() }
+                    TextField(text: $name) {
+                        if category.isEmpty { Text(cost ? "z. B. Wochenmarkt" : "z. B. Steuererstattung" as LocalizedStringKey) } else { Text(verbatim: category) }
+                    }
                     OwnerPicker(project: project, owner: $owner)
                 } header: { Text("Wofür (optional)") }
                 .listRowBackground(Theme.surface)
@@ -530,8 +525,8 @@ private struct EntrySheet: View {
                 DocumentsSection(
                     documents: $documents,
                     suggest: name.trimmingCharacters(in: .whitespaces).isEmpty ? category : name,
-                    header: "Beleg",
-                    footer: other && !(documents ?? [:]).isEmpty ? "Beleg vom \(Fmt.date(prefill.date!))" : nil
+                    header: String(localized: "Beleg"),
+                    footer: other && !(documents ?? [:]).isEmpty ? String(localized: "Beleg vom \(Fmt.date(prefill.date!))") : nil
                 )
             }
             .onAppear { setup(project, store.myPersonId) }
@@ -571,7 +566,7 @@ private struct EntrySheet: View {
         var next = p
         if cost { next.costs.append(e) } else { next.incomes.append(e) }
         Task { await model.store?.update(next) }
-        done("\(e.name): \(Fmt.money(e.amount)) erfasst")
+        done(String(localized: "\(e.name): \(Fmt.money(e.amount)) erfasst"))
     }
 }
 
@@ -580,8 +575,8 @@ private func budgetHint(_ budgets: [BudgetStatus]?, _ category: String) -> Strin
     let c = category.trimmingCharacters(in: .whitespaces).lowercased()
     guard !c.isEmpty, let b = budgets?.first(where: { $0.category.trimmingCharacters(in: .whitespaces).lowercased() == c }) else { return nil }
     return b.remaining >= 0
-        ? "Budget „\(b.category)“: noch \(Fmt.money(b.remaining)) von \(Fmt.money(b.budget)) übrig im Stichmonat"
-        : "Budget „\(b.category)“ ist um \(Fmt.money(-b.remaining)) überschritten"
+        ? String(localized: "Budget „\(b.category)“: noch \(Fmt.money(b.remaining)) von \(Fmt.money(b.budget)) übrig im Stichmonat")
+        : String(localized: "Budget „\(b.category)“ ist um \(Fmt.money(-b.remaining)) überschritten")
 }
 
 // ---------- shared expense (Auslage) ----------
@@ -607,7 +602,7 @@ private struct AuslageSheet: View {
                     var next = project
                     next.expenses.append(e)
                     Task { await store.update(next) }
-                    done("Auslage \(Fmt.money(e.amount)) erfasst")
+                    done(String(localized: "Auslage \(Fmt.money(e.amount)) erfasst"))
                 } content: {
                     Section { AmountField(text: $text).listRowBackground(Color.clear) }
                     Section {
@@ -620,7 +615,7 @@ private struct AuslageSheet: View {
                         DatePicker("Datum", selection: $date, displayedComponents: .date)
                     }
                     .listRowBackground(Theme.surface)
-                    DocumentsSection(documents: $documents, suggest: description.isEmpty ? "Auslage" : description, header: "Beleg")
+                    DocumentsSection(documents: $documents, suggest: description.isEmpty ? String(localized: "Auslage") : description, header: String(localized: "Beleg"))
                 }
                 .onAppear { if paidBy.isEmpty { paidBy = store.myPersonId ?? project.persons.first?.id ?? "" } }
             }
@@ -652,19 +647,19 @@ private struct TankenSheet: View {
                 } content: {
                     Section {
                         Picker("Tankkarte", selection: $card) {
-                            ForEach(project.fuelCards, id: \.id) { Text($0.name).tag($0.id) }
+                            ForEach(project.fuelCards, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
                         }
                         if !project.vehicles.isEmpty {
                             Picker("Fahrzeug", selection: $vehicle) {
-                                Text("–").tag("")
-                                ForEach(project.vehicles, id: \.id) { Text($0.name).tag($0.id) }
+                                Text(verbatim: "–").tag("")
+                                ForEach(project.vehicles, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
                             }
                         }
                         DatePicker("Datum", selection: $date)
                     }
                     .listRowBackground(Theme.surface)
                     Section {
-                        LabeledContent("Liter") { TextField("0,00", text: $liters).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
+                        LabeledContent("Liter") { TextField(Fmt.number(0), text: $liters).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
                         LabeledContent("Betrag (€)") { TextField("optional", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
                         LabeledContent("Kilometerstand") { TextField("optional", text: $odometer).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                         TextField("Tankstelle (optional)", text: $station)
@@ -703,7 +698,7 @@ private struct TankenSheet: View {
         var next = p
         next.fuelUps.append(fu)
         Task { await model.store?.update(next) }
-        done("Getankt" + (money.map { ": \(Fmt.money($0))" } ?? "") + " – auf der Tankkarte gebucht")
+        done(money.map { String(localized: "Getankt: \(Fmt.money($0)) – auf der Tankkarte gebucht") } ?? String(localized: "Getankt – auf der Tankkarte gebucht"))
     }
 }
 
@@ -736,7 +731,7 @@ private struct SparenSheet: View {
                         return s
                     }
                     Task { await store.update(next) }
-                    done("\(Fmt.money(amount)) \(deposit ? "auf" : "von") „\(acc.name)“ gebucht")
+                    done(deposit ? String(localized: "\(Fmt.money(amount)) auf „\(acc.name)“ gebucht") : String(localized: "\(Fmt.money(amount)) von „\(acc.name)“ gebucht"))
                 } content: {
                     Section {
                         Picker("", selection: $deposit) {
@@ -749,10 +744,10 @@ private struct SparenSheet: View {
                     Section { AmountField(text: $text).listRowBackground(Color.clear) }
                     Section {
                         Picker("Konto", selection: $account) {
-                            ForEach(accounts, id: \.id) { Text("\($0.name) (\(ownerName(project, $0.owner)))").tag($0.id) }
+                            ForEach(accounts, id: \.id) { Text(verbatim: "\($0.name) (\(ownerName(project, $0.owner)))").tag($0.id) }
                         }
                         DatePicker("Datum", selection: $date, displayedComponents: .date)
-                        TextField(deposit ? "Notiz, z. B. Bonus" : "Notiz, z. B. Reparatur", text: $note)
+                        TextField(deposit ? "Notiz, z. B. Bonus" : "Notiz, z. B. Reparatur" as LocalizedStringKey, text: $note)
                     }
                     .listRowBackground(Theme.surface)
                 }
@@ -785,17 +780,19 @@ private struct TransferSheet: View {
                 var next = project
                 next.transfers = project.transfers.filter { $0.id != t.id } + [t]
                 Task { await store.update(next) }
-                done("Überweisung \(label(month)): \(Fmt.money(value)) eingetragen")
+                done(String(localized: "Überweisung \(label(month)): \(Fmt.money(value)) eingetragen"))
             } content: {
                 Section {
                     Picker("Für Monat", selection: $month) {
-                        ForEach(months, id: \.self) { m in Text(label(m) + (m == current ? " (aktuell)" : "")).tag(m) }
+                        ForEach(months, id: \.self) { m in Text(verbatim: m == current ? String(localized: "\(label(m)) (aktuell)") : label(m)).tag(m) }
                     }
                     OwnerPicker(project: project, owner: $person, joint: false)
                 } footer: {
-                    Text("Aufs Gemeinschaftskonto für \(label(month)). Fällig: \(Fmt.money(due))."
-                        + (already.map { " Bereits eingetragen: \(Fmt.money($0.amount)) – wird ersetzt." } ?? "")
-                        + (month != project.referenceMonth ? " Hinweis: Die Übersicht zeigt gerade \(label(project.referenceMonth))." : ""))
+                    Text(verbatim: [
+                        String(localized: "Aufs Gemeinschaftskonto für \(label(month)). Fällig: \(Fmt.money(due))."),
+                        already.map { String(localized: "Bereits eingetragen: \(Fmt.money($0.amount)) – wird ersetzt.") },
+                        month != project.referenceMonth ? String(localized: "Hinweis: Die Übersicht zeigt gerade \(label(project.referenceMonth)).") : nil,
+                    ].compactMap { $0 }.joined(separator: " "))
                 }
                 .listRowBackground(Theme.surface)
                 Section {
@@ -835,8 +832,8 @@ private struct TransferSheet: View {
 }
 
 private struct Message: View {
-    let title: String
-    let text: String
+    let title: LocalizedStringKey
+    let text: LocalizedStringKey
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
@@ -903,14 +900,14 @@ struct DocumentExpenseSheet: View {
         q.queryItems = [URLQueryItem(name: "filename", value: file.lastPathComponent), URLQueryItem(name: "categories", value: cats.joined(separator: ",")), URLQueryItem(name: "kind", value: "receipt")]
         guard let data = try? await model.api.data("/api/plans/\(store.planId)/receipt?\(q.percentEncodedQuery ?? "")", method: "POST", rawBody: bytes, contentType: mime ?? "application/pdf"),
               let v = (try? JSONDecoder().decode(Read.self, from: data))?.values else {
-            p.hint = "Taler konnte das Dokument nicht auslesen – bitte Betrag ergänzen."
+            p.hint = String(localized: "Taler konnte das Dokument nicht auslesen – bitte Betrag ergänzen.")
             return p
         }
         if let t = v.total, t > 0 { p.amount = t }
         p.category = v.category
         if let m = v.merchant { p.name = v.description.map { "\(m) – \($0)" } ?? m } else if let d = v.description { p.name = d }
         p.date = valid(v.date) ?? p.date
-        if v.total == nil { p.hint = "Den Betrag konnte ich nicht lesen – bitte ergänzen." }
+        if v.total == nil { p.hint = String(localized: "Den Betrag konnte ich nicht lesen – bitte ergänzen.") }
         return p
     }
 }

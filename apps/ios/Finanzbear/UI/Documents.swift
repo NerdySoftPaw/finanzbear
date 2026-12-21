@@ -58,7 +58,7 @@ enum Paperless {
     /// Uploads a file to Paperless (`POST /api/plans/:id/paperless/upload`). The server waits
     /// until Paperless has consumed it (OCR, up to ~90 s); a duplicate returns the existing document.
     static func upload(_ api: API, planId: String, data: Data, filename: String, mime: String, title: String) async throws -> PaperlessDoc {
-        if api.local { throw API.Failure.network("Nur mit Sync-Server verfügbar.") }
+        if api.local { throw API.Failure.network(String(localized: "Nur mit Sync-Server verfügbar.")) }
         var req = URLRequest(url: api.url("/api/plans/\(planId)/paperless/upload?filename=\(enc(filename))&title=\(enc(title))"), timeoutInterval: 180)
         req.httpMethod = "POST"
         req.setValue("1", forHTTPHeaderField: "x-finanzbear")
@@ -110,7 +110,7 @@ enum Paperless {
 
     static func timestamp() -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "de_DE")
+        f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd-HHmmss"
         return f.string(from: Date())
     }
@@ -138,11 +138,12 @@ struct DocumentsSection: View {
     @Binding var documents: [String: DocRef]?
     /// Search text and upload title (usually the entry's name).
     var suggest: String = ""
-    var header: String = "Dokumente"
+    /// Already localized texts (callers pass `String(localized:)` or data).
+    var header: String = String(localized: "Dokumente")
     var footer: String?
     /// Label of the extract action (e.g. "Vertragsdaten per KI auslesen"), only offered when
     /// the server can extract (`config.extract`).
-    var extractLabel: String = "Vertragsdaten per KI auslesen"
+    var extractLabel: String = String(localized: "Vertragsdaten per KI auslesen")
     /// Reads data from a linked document into the entry (Fixkosten "Auslesen").
     var extract: ((String) async throws -> Void)?
 
@@ -170,7 +171,7 @@ struct DocumentsSection: View {
                     HStack(spacing: 12) {
                         DocThumb(planId: planId, id: id)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(d.title.isEmpty ? "Dokument \(id)" : d.title).font(.subheadline).foregroundStyle(Theme.text).lineLimit(2)
+                            Text(verbatim: d.title.isEmpty ? String(localized: "Dokument \(id)") : d.title).font(.subheadline).foregroundStyle(Theme.text).lineLimit(2)
                             if let added = d.added { Text("verknüpft am \(Fmt.date(added))").font(.caption).foregroundStyle(Theme.muted) }
                         }
                         Spacer()
@@ -198,7 +199,7 @@ struct DocumentsSection: View {
             }
             DocumentAddMenu(planId: planId, suggest: suggest, linked: Set((documents ?? [:]).keys), onLink: link, onError: { error = $0 }) { busy in
                 HStack {
-                    Label(busy ? "Wird in Paperless verarbeitet …" : "Dokument", systemImage: "plus")
+                    Label(busy ? "Wird in Paperless verarbeitet …" : "Dokument" as LocalizedStringKey, systemImage: "plus")
                     if busy { Spacer(); ProgressView() }
                 }
             }
@@ -250,7 +251,7 @@ struct DocumentsSection: View {
             try data.write(to: url, options: .atomic)
             previewURL = url
         } catch let err as API.Failure where err.status == 404 {
-            error = "Erst speichern, dann lässt sich das Dokument anzeigen."
+            error = String(localized: "Erst speichern, dann lässt sich das Dokument anzeigen.")
         } catch {
             self.error = error.localizedDescription
         }
@@ -308,7 +309,7 @@ struct DocCount: View {
             }
             .font(.caption2)
             .foregroundStyle(Theme.muted)
-            .accessibilityLabel("\(n) Dokument\(n == 1 ? "" : "e")")
+            .accessibilityLabel("\(n) Dokumente")
         }
     }
 }
@@ -360,7 +361,7 @@ struct DocumentAddMenu<MenuLabel: View>: View {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             guard let data = try? Data(contentsOf: url) else {
-                onError("Datei konnte nicht gelesen werden.")
+                onError(String(localized: "Datei konnte nicht gelesen werden."))
                 return
             }
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
@@ -374,7 +375,7 @@ struct DocumentAddMenu<MenuLabel: View>: View {
             photo = nil
             Task {
                 guard let raw = try? await item.loadTransferable(type: Data.self) else {
-                    onError("Foto konnte nicht geladen werden.")
+                    onError(String(localized: "Foto konnte nicht geladen werden."))
                     return
                 }
                 await upload(Paperless.jpeg(raw) ?? raw, filename: "foto-\(Paperless.timestamp()).jpg", mime: "image/jpeg", title: suggest)
@@ -432,7 +433,7 @@ struct PaperlessSearch: View {
             if let error {
                 Section { Text(error).font(.footnote).foregroundStyle(Theme.neg) }.listRowBackground(Theme.surface)
             }
-            Section(q.isEmpty ? "Neueste Dokumente" : "Treffer") {
+            Section(q.isEmpty ? "Neueste Dokumente" : "Treffer" as LocalizedStringKey) {
                 if let hits {
                     if hits.isEmpty { Text("Nichts gefunden.").foregroundStyle(Theme.muted) }
                     ForEach(hits) { d in

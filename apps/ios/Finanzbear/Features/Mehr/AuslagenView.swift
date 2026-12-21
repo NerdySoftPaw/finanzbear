@@ -81,7 +81,7 @@ struct AuslagenView: View {
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
                                 Money(value: b.net, colored: abs(b.net) >= 0.005, font: .subheadline.monospacedDigit().weight(.semibold))
-                                Text(b.net > 0.005 ? "bekommt" : b.net < -0.005 ? "schuldet" : "ausgeglichen").font(.caption).foregroundStyle(Theme.muted)
+                                Text(b.net > 0.005 ? String(localized: "bekommt") : b.net < -0.005 ? String(localized: "schuldet") : String(localized: "ausgeglichen")).font(.caption).foregroundStyle(Theme.muted)
                             }
                         }
                         .listRowBackground(Theme.surface)
@@ -184,12 +184,12 @@ struct AuslagenView: View {
 
     private var deleteTitle: String {
         guard let e = deleting else { return "" }
-        return "Auslage „\(e.description.isEmpty ? Fmt.money(e.amount) : e.description)“ löschen?"
+        return String(localized: "Auslage „\(e.description.isEmpty ? Fmt.money(e.amount) : e.description)“ löschen?")
     }
 
-    private func groupHead(_ title: String, trailing: String?) -> some View {
+    private func groupHead(_ title: LocalizedStringKey, trailing: String?) -> some View {
         HStack {
-            Text(title.uppercased()).font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted)
+            Text(title).textCase(.uppercase).font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted)
             Spacer()
             if let trailing { Text(trailing).font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.text) }
         }
@@ -220,7 +220,7 @@ struct AuslagenView: View {
                     }
                 }
                 let n = Int(l.openCount)
-                Text("\(n) offene Auslage\(n == 1 ? "" : "n") · zusammen \(Fmt.money(l.openTotal))")
+                Text("\(n) offene Auslagen · zusammen \(Fmt.money(l.openTotal))")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 Button {
                     confirmSettle = true
@@ -333,7 +333,9 @@ private struct AXEditing: Identifiable {
 }
 
 private enum AXSplit {
-    static let all: [(Split, String)] = [(.income, "nach Einkommen"), (.equal, "zu gleichen Teilen"), (.custom, "individuell (%)")]
+    static var all: [(Split, String)] {
+        [(.income, String(localized: "nach Einkommen")), (.equal, String(localized: "zu gleichen Teilen")), (.custom, String(localized: "individuell (%)"))]
+    }
     static func label(_ s: Split) -> String { all.first { $0.0 == s }?.1 ?? s.rawValue }
 }
 
@@ -373,7 +375,7 @@ private struct AXExpenseSheet: View {
                     HStack {
                         Text("Betrag")
                         Spacer()
-                        TextField("0,00", text: $amountText)
+                        TextField(AXNum.format(0), text: $amountText)
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                             .font(.body.monospacedDigit())
                             .focused($focus)
@@ -381,7 +383,6 @@ private struct AXExpenseSheet: View {
                         Text("€").foregroundStyle(Theme.muted)
                     }
                     DatePicker("Datum", selection: AXNum.dateBinding($e.date), displayedComponents: .date)
-                        .environment(\.locale, Locale(identifier: "de_DE"))
                     TextField("Wofür – z. B. Wocheneinkauf", text: $e.description)
                 }
                 Section {
@@ -416,7 +417,7 @@ private struct AXExpenseSheet: View {
                         }
                     }
                 }
-                DocumentsSection(documents: $e.documents, suggest: e.description.isEmpty ? "Auslage" : e.description, header: "Belege")
+                DocumentsSection(documents: $e.documents, suggest: e.description.isEmpty ? String(localized: "Auslage") : e.description, header: String(localized: "Belege"))
                 if !isNew, let settled = e.settledOn {
                     Section {
                         Text("Ausgeglichen am \(Fmt.date(settled)).").foregroundStyle(Theme.muted)
@@ -431,7 +432,7 @@ private struct AXExpenseSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
-            .navigationTitle(isNew ? "Auslage erfassen" : "Auslage bearbeiten")
+            .navigationTitle(isNew ? String(localized: "Auslage erfassen") : String(localized: "Auslage bearbeiten"))
             .paperlessPreload()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -469,11 +470,11 @@ private struct AXExpenseSheet: View {
     }
 }
 
-/// German number input helpers (UI only).
+/// Number input helpers in the device's region (UI only).
 private enum AXNum {
     private static let fmt: NumberFormatter = {
         let f = NumberFormatter()
-        f.locale = Locale(identifier: "de_DE")
+        f.locale = Locale.current
         f.minimumFractionDigits = 2
         f.maximumFractionDigits = 2
         f.usesGroupingSeparator = false
@@ -482,20 +483,32 @@ private enum AXNum {
 
     static func format(_ v: Double) -> String { fmt.string(from: NSNumber(value: v)) ?? "\(v)" }
     static func plain(_ v: Double) -> String {
-        v == v.rounded() ? String(Int(v)) : String(v).replacingOccurrences(of: ".", with: ",")
+        v == v.rounded() ? String(Int(v)) : String(v).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ",")
     }
 
-    /// Accepts "1.234,56", "1234,56", "3.000" and "1234.56" (like util.parseAmount).
+    /// Comma-decimal regions: "1.234,56", "1234,56", "3.000" and "1234.56" (like util.parseAmount).
+    /// Point-decimal regions: "1,234.56", "1234.56", "3,000" and "1234,56".
     static func parse(_ s: String) -> Double? {
-        let t = s.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "€", with: "")
+        let t = s.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: "\u{202F}", with: "").replacingOccurrences(of: "€", with: "")
         guard !t.isEmpty else { return nil }
         let normalized: String
-        if t.contains(",") {
-            normalized = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
-        } else if t.range(of: #"^-?\d{1,3}(\.\d{3})+$"#, options: .regularExpression) != nil {
-            normalized = t.replacingOccurrences(of: ".", with: "")
+        if (Locale.current.decimalSeparator ?? ",") == "," {
+            if t.contains(",") {
+                normalized = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+            } else if t.range(of: #"^-?\d{1,3}(\.\d{3})+$"#, options: .regularExpression) != nil {
+                normalized = t.replacingOccurrences(of: ".", with: "")
+            } else {
+                normalized = t
+            }
         } else {
-            normalized = t
+            if t.contains(".") {
+                normalized = t.replacingOccurrences(of: ",", with: "")
+            } else if t.range(of: #"^-?\d{1,3}(,\d{3})+$"#, options: .regularExpression) != nil {
+                normalized = t.replacingOccurrences(of: ",", with: "")
+            } else {
+                normalized = t.replacingOccurrences(of: ",", with: ".")
+            }
         }
         return Double(normalized)
     }

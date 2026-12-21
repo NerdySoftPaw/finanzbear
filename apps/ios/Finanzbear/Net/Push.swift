@@ -79,10 +79,10 @@ final class Push {
 
     /// "Test senden": through the server, so the whole path is checked.
     func test() async -> String {
-        guard let model else { return "Nicht angemeldet." }
+        guard let model else { return String(localized: "Nicht angemeldet.") }
         do {
             let r: Delivered = try await model.api.send("/api/push/test")
-            return r.delivered > 0 ? "Test ist unterwegs." : "Kein Gerät erreicht – Push ist auf dem Server noch nicht eingerichtet."
+            return r.delivered > 0 ? String(localized: "Test ist unterwegs.") : String(localized: "Kein Gerät erreicht – Push ist auf dem Server noch nicht eingerichtet.")
         } catch {
             return error.localizedDescription
         }

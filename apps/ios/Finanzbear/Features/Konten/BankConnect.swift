@@ -100,11 +100,11 @@ struct BankConnectSheet: View {
             }
             .kontenForm()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Bankname oder Bankleitzahl")
-            .navigationTitle(pickAccount?.name ?? "Bank verbinden")
+            .navigationTitle(pickAccount?.name ?? String(localized: "Bank verbinden"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(pickAccount == nil ? "Abbrechen" : "Zurück") { if pickAccount == nil { dismiss() } else { pickAccount = nil } }
+                    Button(pickAccount == nil ? String(localized: "Abbrechen") : String(localized: "Zurück")) { if pickAccount == nil { dismiss() } else { pickAccount = nil } }
                 }
             }
             .task(id: country) { await loadEb() }
@@ -143,7 +143,7 @@ struct BankConnectSheet: View {
             Section {
                 ForEach(fints, id: \.self) { b in
                     Button { next = .fints(b) } label: {
-                        row(b.name, sub: "\(b.city) · BLZ \(b.blz)", way: "direkt (FinTS)")
+                        row(b.name, sub: String(localized: "\(b.city) · BLZ \(b.blz)"), way: "direkt (FinTS)")
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -167,7 +167,7 @@ struct BankConnectSheet: View {
             } header: {
                 Text("Über Enable Banking")
             } footer: {
-                Text(model.local ? "Mit deiner eigenen Enable-Banking-Anwendung, beim Öffnen der App abgerufen." : "Mit deiner eigenen Enable-Banking-Anwendung, mehrmals täglich vom Server abgerufen.")
+                Text(model.local ? String(localized: "Mit deiner eigenen Enable-Banking-Anwendung, beim Öffnen der App abgerufen.") : String(localized: "Mit deiner eigenen Enable-Banking-Anwendung, mehrmals täglich vom Server abgerufen."))
             }
             .listRowBackground(Theme.surface)
         }
@@ -186,8 +186,8 @@ struct BankConnectSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Keine Bank gefunden.").font(.subheadline.weight(.semibold))
                     Text(ebOn
-                         ? "Probier einen anderen Namen oder die Bankleitzahl. Ohne Schnittstelle (z. B. viele Kreditkarten) bleibt der Kontoauszug-Import (CSV, CAMT, MT940)."
-                         : "Banken ohne FinTS (z. B. PayPal, Revolut, Volkswagen Bank) gehen mit einer eigenen, kostenlosen Enable-Banking-Anwendung – oder per Kontoauszug-Import.")
+                         ? String(localized: "Probier einen anderen Namen oder die Bankleitzahl. Ohne Schnittstelle (z. B. viele Kreditkarten) bleibt der Kontoauszug-Import (CSV, CAMT, MT940).")
+                         : String(localized: "Banken ohne FinTS (z. B. PayPal, Revolut, Volkswagen Bank) gehen mit einer eigenen, kostenlosen Enable-Banking-Anwendung – oder per Kontoauszug-Import."))
                         .font(.footnote).foregroundStyle(Theme.muted)
                     if !ebOn { Link("Anleitung Enable Banking", destination: BankKeySection.guide).font(.footnote) }
                 }
@@ -198,14 +198,14 @@ struct BankConnectSheet: View {
 
     private var intro: String {
         switch (fintsOn, ebOn) {
-        case (true, true): "Bankname oder Bankleitzahl eingeben. Deutsche Banken verbindet finanzbear direkt per FinTS, alle anderen (z. B. PayPal, Revolut) über deine Enable-Banking-Anwendung."
-        case (true, false): "Bankname oder Bankleitzahl eingeben – deutsche Banken verbindet finanzbear direkt per FinTS. Für PayPal, Revolut & Co. brauchst du eine eigene Enable-Banking-Anwendung."
-        case (false, true): "Bankname eingeben – verbunden wird über deine Enable-Banking-Anwendung."
-        case (false, false): "Für den Abruf brauchst du eine eigene Enable-Banking-Anwendung."
+        case (true, true): String(localized: "Bankname oder Bankleitzahl eingeben. Deutsche Banken verbindet finanzbear direkt per FinTS, alle anderen (z. B. PayPal, Revolut) über deine Enable-Banking-Anwendung.")
+        case (true, false): String(localized: "Bankname oder Bankleitzahl eingeben – deutsche Banken verbindet finanzbear direkt per FinTS. Für PayPal, Revolut & Co. brauchst du eine eigene Enable-Banking-Anwendung.")
+        case (false, true): String(localized: "Bankname eingeben – verbunden wird über deine Enable-Banking-Anwendung.")
+        case (false, false): String(localized: "Für den Abruf brauchst du eine eigene Enable-Banking-Anwendung.")
         }
     }
 
-    private func row(_ name: String, sub: String, way: String) -> some View {
+    private func row(_ name: String, sub: String, way: LocalizedStringKey) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).foregroundStyle(Theme.text)

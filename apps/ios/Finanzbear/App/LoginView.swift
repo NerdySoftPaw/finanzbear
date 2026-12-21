@@ -61,7 +61,7 @@ struct LoginView: View {
                         busy = false
                     }
                 } label: {
-                    Text(busy ? "Anmelden …" : "Am Server anmelden").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text(busy ? "Anmelden …" : "Am Server anmelden" as LocalizedStringKey).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.bordered)
                 .disabled(busy || !model.server.lowercased().hasPrefix("http"))

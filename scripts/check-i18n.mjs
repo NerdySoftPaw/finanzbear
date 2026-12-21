@@ -9,7 +9,8 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname;
-const ROOTS = ["web/src", "packages/core/src", "packages/client/src", "apps/server/src", "apps/ios/Finanzbear", "apps/ios/FinanzbearWidgets", "apps/ios/FinanzbearShare"];
+// The native app is checked by `scripts/ios-l10n.py todo` (every String Catalog key needs English).
+const ROOTS = ["web/src", "packages/core/src", "packages/client/src", "apps/server/src"];
 const SKIP = [/\/i18n\//, /\/i18n\.ts$/, /\/messages\.ts$/, /\.test\.tsx?$/, /\/node_modules\//, /\.d\.ts$/];
 const BASELINE = join(root, "i18n-baseline.json");
 

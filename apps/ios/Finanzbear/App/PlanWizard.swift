@@ -11,7 +11,7 @@ struct PlanWizard: View {
     private enum Step { case plan, names }
 
     @State private var step = Step.plan
-    @State private var planName = "Haushalt"
+    @State private var planName = String(localized: "Haushalt")
     @State private var count = 2
     @State private var names = ["", ""]
     @State private var busy = false
@@ -63,7 +63,7 @@ struct PlanWizard: View {
                 } else {
                     ToolbarItem(placement: .barTrailing) {
                         Menu {
-                            Button(model.local ? "Zum Startbildschirm" : "Abmelden", role: .destructive) { Task { await model.logout() } }
+                            Button(model.local ? "Zum Startbildschirm" : "Abmelden" as LocalizedStringKey, role: .destructive) { Task { await model.logout() } }
                         } label: {
                             Image(systemName: "person.crop.circle")
                         }
@@ -73,7 +73,7 @@ struct PlanWizard: View {
             .fileImporter(isPresented: $importing, allowedContentTypes: KostenplanFile.importTypes) { result in
                 switch result {
                 case .success(let url): run { try await model.importPlan(from: url) }
-                case .failure(let e): error = "Datei konnte nicht gelesen werden: \(e.localizedDescription)"
+                case .failure(let e): error = String(localized: "Datei konnte nicht gelesen werden: \(e.localizedDescription)")
                 }
             }
         }

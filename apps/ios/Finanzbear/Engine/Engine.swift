@@ -75,7 +75,7 @@ final class Engine: @unchecked Sendable {
         let argsJson = try Self.encode(args)
         return try await withCheckedThrowingContinuation { cont in
             queue.async { [self] in
-                guard fb.isObject else { return cont.resume(throwing: Failure.notLoaded("Rechenkern nicht geladen")) }
+                guard fb.isObject else { return cont.resume(throwing: Failure.notLoaded(String(localized: "Rechenkern nicht geladen"))) }
                 let out = fb.invokeMethod("call", withArguments: [name, argsJson])?.toString() ?? ""
                 cont.resume(with: Self.unwrap(out))
             }
@@ -87,7 +87,7 @@ final class Engine: @unchecked Sendable {
         let argsJson = try Self.encode(args)
         let data: Data = try await withCheckedThrowingContinuation { cont in
             queue.async { [self] in
-                guard fb.isObject else { return cont.resume(throwing: Failure.notLoaded("Rechenkern nicht geladen")) }
+                guard fb.isObject else { return cont.resume(throwing: Failure.notLoaded(String(localized: "Rechenkern nicht geladen"))) }
                 let id = nextId
                 nextId += 1
                 waiting[id] = cont
@@ -103,7 +103,7 @@ final class Engine: @unchecked Sendable {
                 fb.invokeMethod("httpDone", withArguments: [id, status, text, error ?? NSNull()])
             }
         }
-        guard let u = URL(string: url), u.scheme == "https" else { return answer(0, "", "Ungültige Bank-Adresse (nur https).") }
+        guard let u = URL(string: url), u.scheme == "https" else { return answer(0, "", String(localized: "Ungültige Bank-Adresse (nur https).")) }
         var req = URLRequest(url: u, timeoutInterval: 60)
         req.httpMethod = method
         if let h = try? JSONSerialization.jsonObject(with: Data(headersJson.utf8)) as? [String: String] {
@@ -113,7 +113,7 @@ final class Engine: @unchecked Sendable {
         // Enable Banking (local mode, BYOK): signed here with the key from the keychain.
         let eb = u.host == EnableBankingKey.host
         if eb {
-            guard let token = EnableBankingKey.jwt() else { return answer(0, "", "Kein Enable-Banking-Schlüssel hinterlegt.") }
+            guard let token = EnableBankingKey.jwt() else { return answer(0, "", String(localized: "Kein Enable-Banking-Schlüssel hinterlegt.")) }
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         http.dataTask(with: req) { data, res, error in
@@ -148,12 +148,12 @@ final class Engine: @unchecked Sendable {
     /// `{"ok":true,"value":…}` → the bytes of `value`.
     private static func unwrap(_ out: String) -> Result<Data, Error> {
         guard let obj = try? JSONSerialization.jsonObject(with: Data(out.utf8), options: [.fragmentsAllowed]) as? [String: Any] else {
-            return .failure(Failure.js("Ungültige Antwort des Rechenkerns"))
+            return .failure(Failure.js(String(localized: "Ungültige Antwort des Rechenkerns")))
         }
-        if obj["ok"] as? Bool != true { return .failure(Failure.js(obj["error"] as? String ?? "Fehler im Rechenkern")) }
+        if obj["ok"] as? Bool != true { return .failure(Failure.js(obj["error"] as? String ?? String(localized: "Fehler im Rechenkern"))) }
         let value = obj["value"] ?? NSNull()
         guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else {
-            return .failure(Failure.js("Antwort nicht lesbar"))
+            return .failure(Failure.js(String(localized: "Antwort nicht lesbar")))
         }
         return .success(data)
     }
@@ -192,7 +192,7 @@ enum EngineLabels {
 
     static func interval(_ i: Interval) -> String { intervals.first { $0.value == i }?.label ?? i.rawValue }
     static func debtKind(_ k: DebtKind) -> String { debtKinds.first { $0.value == k }?.label ?? k.rawValue }
-    static func accountKind(_ k: AccountKind) -> String { accountKinds.first { $0.value == k }?.label ?? "Konto" }
+    static func accountKind(_ k: AccountKind) -> String { accountKinds.first { $0.value == k }?.label ?? String(localized: "Konto") }
 }
 
 /// Refuses HTTP redirects (FinTS: a redirect would send the message with the PIN again).

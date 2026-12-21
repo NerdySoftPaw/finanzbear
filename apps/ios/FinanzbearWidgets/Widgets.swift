@@ -85,9 +85,14 @@ private struct DayTile: View {
         .frame(width: 32, height: 32)
         .background(Theme.surface2, in: .rect(cornerRadius: 8))
     }
+    /// Short month name in the device's language ("MÄR", "MAR").
     static func month(_ iso: String) -> String {
         let m = Int(iso.dropFirst(5).prefix(2)) ?? 1
-        return ["JAN", "FEB", "MÄR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"][max(0, min(11, m - 1))]
+        let f = DateFormatter()
+        f.locale = .current
+        let names = f.shortStandaloneMonthSymbols ?? []
+        guard names.count == 12 else { return "\(m)" }
+        return names[max(0, min(11, m - 1))].replacingOccurrences(of: ".", with: "").uppercased(with: .current)
     }
 }
 
@@ -171,10 +176,10 @@ struct AvailableView: View {
 
     private func total(_ s: WidgetSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Eyebrow(text: "Jetzt verfügbar")
+            Eyebrow(text: String(localized: "Jetzt verfügbar"))
             Spacer(minLength: 0)
             Amount(value: s.available, font: .system(size: 28, weight: .heavy))
-            Text(s.withOverdraft != nil ? "ohne Dispo" : (s.complete ? "Girokonten" : "Girokonten · Stand fehlt")).font(.caption2).foregroundStyle(Theme.muted)
+            Text(s.withOverdraft != nil ? String(localized: "ohne Dispo") : (s.complete ? String(localized: "Girokonten") : String(localized: "Girokonten · Stand fehlt"))).font(.caption2).foregroundStyle(Theme.muted)
             if let w = s.withOverdraft {
                 Text("mit Dispo \(signed(w))").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).privacySensitive()
             }
@@ -182,9 +187,11 @@ struct AvailableView: View {
         }
     }
 
-    /// 6.154,67 → "6,2k" for the small circle.
+    /// 6.154,67 → "6,2k" for the small circle (decimal separator of the device region).
     static func short(_ v: Double) -> String {
-        abs(v) >= 1000 ? String(format: "%@%.1fk", v < 0 ? "−" : "", abs(v) / 1000).replacingOccurrences(of: ".", with: ",") : String(format: "%.0f", v)
+        abs(v) >= 1000
+            ? (v < 0 ? "−" : "") + (abs(v) / 1000).formatted(.number.precision(.fractionLength(1)).grouping(.never)) + "k"
+            : String(format: "%.0f", v)
     }
 }
 
@@ -209,7 +216,7 @@ struct RecentView: View {
         if let s {
             let n = family == .systemLarge ? 6 : 3
             VStack(alignment: .leading, spacing: 8) {
-                Eyebrow(text: "Letzte Buchungen")
+                Eyebrow(text: String(localized: "Letzte Buchungen"))
                 if s.recent.isEmpty {
                     Text("Noch keine Buchungen.").font(.footnote).foregroundStyle(Theme.muted)
                 }
@@ -257,7 +264,7 @@ struct UpcomingView: View {
         if let s {
             let n = family == .systemLarge ? 6 : 3
             VStack(alignment: .leading, spacing: 8) {
-                Eyebrow(text: "Demnächst · 14 Tage")
+                Eyebrow(text: String(localized: "Demnächst · 14 Tage"))
                 if s.upcoming.isEmpty {
                     Text("Nichts fällig – alles ruhig.").font(.footnote).foregroundStyle(Theme.muted)
                 }
@@ -358,19 +365,19 @@ struct PlanView: View {
 
 extension WidgetSnapshot {
     static let preview = WidgetSnapshot(
-        updated: .now, planName: "Haushalt", available: 6154.67, complete: true, withOverdraft: nil,
+        updated: .now, planName: String(localized: "Haushalt"), available: 6154.67, complete: true, withOverdraft: nil,
         accounts: [
-            .init(name: "Girokonto Anna", sub: "Stand heute", balance: 1785.22, separate: false),
-            .init(name: "Girokonto Ben", sub: "Stand heute", balance: 947.90, separate: false),
-            .init(name: "Gemeinschaftskonto", sub: "Stand heute", balance: 3421.55, separate: false),
-            .init(name: "PayPal", sub: "Stand heute", balance: 42.30, separate: true),
-            .init(name: "Visa", sub: "Limit 2.500 €", balance: -516.19, separate: true),
+            .init(name: String(localized: "Girokonto Anna"), sub: String(localized: "Stand heute"), balance: 1785.22, separate: false),
+            .init(name: String(localized: "Girokonto Ben"), sub: String(localized: "Stand heute"), balance: 947.90, separate: false),
+            .init(name: String(localized: "Gemeinschaftskonto"), sub: String(localized: "Stand heute"), balance: 3421.55, separate: false),
+            .init(name: "PayPal", sub: String(localized: "Stand heute"), balance: 42.30, separate: true),
+            .init(name: "Visa", sub: String(localized: "Limit \(Fmt.money(2500))"), balance: -516.19, separate: true),
         ],
         recent: [
-            .init(date: "2026-12-14", name: "Bäckerei Müller", sub: "Girokonto Ben", amount: -12.5),
-            .init(date: "2026-12-14", name: "REWE Markt", sub: "Girokonto Anna", amount: -54.9),
-            .init(date: "2026-12-13", name: "Stadtwerke", sub: "Gemeinschaftskonto", amount: -89),
+            .init(date: "2026-12-14", name: String(localized: "Bäckerei Müller"), sub: String(localized: "Girokonto Ben"), amount: -12.5),
+            .init(date: "2026-12-14", name: "REWE Markt", sub: String(localized: "Girokonto Anna"), amount: -54.9),
+            .init(date: "2026-12-13", name: String(localized: "Stadtwerke"), sub: String(localized: "Gemeinschaftskonto"), amount: -89),
         ],
-        upcoming: [.init(date: "2026-12-20", title: "Kreditrate Autokredit", body: "300,00 € · Gemeinsam", now: false)],
-        plans: [.init(id: "all", label: "Haushalt", eyebrow: "Frei verfügbar · Haushalt", value: 2805.0, sub: "von 5.200,00 € Einkommen", mine: false)])
+        upcoming: [.init(date: "2026-12-20", title: String(localized: "Kreditrate Autokredit"), body: String(localized: "\(Fmt.money(300)) · Gemeinsam"), now: false)],
+        plans: [.init(id: "all", label: String(localized: "Haushalt"), eyebrow: String(localized: "Frei verfügbar · Haushalt"), value: 2805.0, sub: String(localized: "von \(Fmt.money(5200)) Einkommen"), mine: false)])
 }

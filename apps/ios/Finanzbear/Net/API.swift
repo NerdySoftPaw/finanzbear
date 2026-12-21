@@ -23,7 +23,7 @@ struct API: Sendable {
     func url(_ path: String) -> URL { URL(string: server.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path)! }
 
     func data(_ path: String, method: String = "GET", body: (any Encodable & Sendable)? = nil, rawBody: Data? = nil, contentType: String? = nil) async throws -> Data {
-        if local { throw Failure.network("Nur mit Sync-Server verfügbar.") }
+        if local { throw Failure.network(String(localized: "Nur mit Sync-Server verfügbar.")) }
         var req = URLRequest(url: url(path))
         req.httpMethod = method
         req.setValue("1", forHTTPHeaderField: "x-finanzbear")

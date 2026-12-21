@@ -25,9 +25,9 @@ struct PlanspieleView: View {
         }
         var title: String {
             switch self {
-            case .new: "Neues Planspiel"
-            case .copy: "Planspiel kopieren"
-            case .rename: "Planspiel umbenennen"
+            case .new: String(localized: "Neues Planspiel")
+            case .copy: String(localized: "Planspiel kopieren")
+            case .rename: String(localized: "Planspiel umbenennen")
             }
         }
     }
@@ -52,7 +52,7 @@ struct PlanspieleView: View {
         .alert(prompt?.title ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { p in
             TextField("Name", text: $name)
             Button("Abbrechen", role: .cancel) {}
-            Button({ if case .rename = p { "Umbenennen" } else { "Anlegen" } }()) { submit(p) }
+            Button({ if case .rename = p { String(localized: "Umbenennen") } else { String(localized: "Anlegen") } }()) { submit(p) }
         }
         .alert("Planspiel löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { sc in
             Button("Abbrechen", role: .cancel) {}
@@ -67,7 +67,7 @@ struct PlanspieleView: View {
             Button("Übernehmen") { apply() }
         } message: {
             let n = picked.count
-            Text("\(n) \(n == 1 ? "Änderung wird" : "Änderungen werden") aus „\(activeName)“ in deinen echten Plan geschrieben und sind dann für alle sichtbar. Im Planspiel bleiben nur die übrigen Änderungen.")
+            Text("\(n) Änderungen werden aus „\(activeName)“ in deinen echten Plan geschrieben und sind dann für alle sichtbar. Im Planspiel bleiben nur die übrigen Änderungen.")
         }
         .overlay(alignment: .bottom) {
             if let toast {
@@ -97,7 +97,7 @@ struct PlanspieleView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Planspiel: \(active.name)").font(.headline).foregroundStyle(Theme.plan)
                         let n = applicable.count
-                        Text("Echte Daten bleiben unverändert\(n > 0 ? " · \(n) \(n == 1 ? "Änderung" : "Änderungen")" : "")")
+                        Text(n > 0 ? "Echte Daten bleiben unverändert · \(n) Änderungen" : "Echte Daten bleiben unverändert" as LocalizedStringKey)
                             .font(.footnote).foregroundStyle(Theme.muted)
                         Button("Planmodus beenden (echte Daten)") { Task { await store.setScenario(nil) } }
                             .buttonStyle(.bordered).tint(Theme.plan).controlSize(.small)
@@ -154,7 +154,7 @@ struct PlanspieleView: View {
                     .font(.title3).foregroundStyle(on ? Theme.plan : Theme.faint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(sc.name).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Theme.plan : Theme.text)
-                    Text(sc.changes == 0 ? "keine Änderungen" : "\(Int(sc.changes)) \(sc.changes == 1 ? "Änderung" : "Änderungen")")
+                    Text(sc.changes == 0 ? "keine Änderungen" : "\(Int(sc.changes)) Änderungen" as LocalizedStringKey)
                         .font(.footnote).foregroundStyle(Theme.muted)
                     if !sc.note.isEmpty { Text(sc.note).font(.caption).foregroundStyle(Theme.faint).lineLimit(2) }
                 }
@@ -169,13 +169,13 @@ struct PlanspieleView: View {
             Button("Umbenennen", systemImage: "pencil") { name = sc.name; prompt = .rename(sc) }.tint(Theme.accent)
         }
         .swipeActions(edge: .leading) {
-            Button("Kopie", systemImage: "doc.on.doc") { name = "\(sc.name) (Kopie)"; prompt = .copy(sc) }.tint(Theme.plan)
+            Button("Kopie", systemImage: "doc.on.doc") { name = String(localized: "\(sc.name) (Kopie)"); prompt = .copy(sc) }.tint(Theme.plan)
         }
         .contextMenu {
-            Button(on ? "Planmodus beenden (echte Daten)" : "Einschalten", systemImage: on ? "xmark.circle" : "play.circle") {
+            Button(on ? "Planmodus beenden (echte Daten)" : "Einschalten" as LocalizedStringKey, systemImage: on ? "xmark.circle" : "play.circle") {
                 Task { await store.setScenario(on ? nil : sc.id) }
             }
-            Button("Kopie dieses Planspiels …", systemImage: "doc.on.doc") { name = "\(sc.name) (Kopie)"; prompt = .copy(sc) }
+            Button("Kopie dieses Planspiels …", systemImage: "doc.on.doc") { name = String(localized: "\(sc.name) (Kopie)"); prompt = .copy(sc) }
             Button("Umbenennen …", systemImage: "pencil") { name = sc.name; prompt = .rename(sc) }
             Button("Planspiel löschen …", systemImage: "trash", role: .destructive) { deleting = sc }
         }
@@ -201,7 +201,7 @@ struct PlanspieleView: View {
                 Button {
                     confirming = true
                 } label: {
-                    Text(picked.isEmpty ? "Übernehmen …" : "\(picked.count) übernehmen …").frame(maxWidth: .infinity).fontWeight(.semibold)
+                    Text(picked.isEmpty ? "Übernehmen …" : "\(picked.count) übernehmen …" as LocalizedStringKey).frame(maxWidth: .infinity).fontWeight(.semibold)
                 }
                 .buttonStyle(.borderedProminent).tint(Theme.plan).foregroundStyle(.black)
                 .disabled(picked.isEmpty)
@@ -211,7 +211,7 @@ struct PlanspieleView: View {
                     let n = stale.count
                     Task {
                         await store.mutate("dropStale", [])
-                        toast = "\(n) veraltete Einträge aus dem Planspiel entfernt"
+                        toast = String(localized: "\(n) veraltete Einträge aus dem Planspiel entfernt")
                     }
                 }
                 .foregroundStyle(Theme.warn)
@@ -288,32 +288,36 @@ struct PlanspieleView: View {
         picked = []
         Task {
             await store.mutate("applyScenarioChanges", [keys])
-            toast = "\(keys.count) \(keys.count == 1 ? "Änderung" : "Änderungen") übernommen"
+            toast = String(localized: "\(keys.count) Änderungen übernommen")
         }
     }
 
     // ---------- labels (web/src/components/Scenarios.tsx) ----------
 
     private static let kindLabels: [EntityKind: String] = [
-        .person: "Person", .cost: "Kosten", .income: "Einkommen", .debt: "Kredit / Rate", .saving: "Sparen",
-        .transfer: "Überweisung", .budget: "Budget", .expense: "Auslage", .match: "Zuordnung", .fuelcard: "Tankkarte",
-        .vehicle: "Fahrzeug", .fuelup: "Tankfüllung", .account: "Konto", .booking: "Buchung", .rule: "Zuordnungsregel",
+        .person: String(localized: "Person"), .cost: String(localized: "Kosten"), .income: String(localized: "Einkommen"),
+        .debt: String(localized: "Kredit / Rate"), .saving: String(localized: "Sparen"), .transfer: String(localized: "Überweisung"),
+        .budget: String(localized: "Budget"), .expense: String(localized: "Auslage"), .match: String(localized: "Zuordnung"),
+        .fuelcard: String(localized: "Tankkarte"), .vehicle: String(localized: "Fahrzeug"), .fuelup: String(localized: "Tankfüllung"),
+        .account: String(localized: "Konto"), .booking: String(localized: "Buchung"), .rule: String(localized: "Zuordnungsregel"),
     ]
     static func kindLabel(_ k: EntityKind) -> String { kindLabels[k] ?? k.rawValue }
 
     private static let fieldLabels: [String: String] = [
-        "name": "Bezeichnung", "amount": "Betrag", "rate": "Rate", "interval": "Intervall", "startDate": "Beginn",
-        "endDate": "Ende", "owner": "Zuordnung", "category": "Kategorie", "note": "Notiz", "interestRate": "Zinssatz",
-        "count": "Anzahl Raten", "firstDueDate": "Erste Rate", "currentBalance": "Restschuld", "balance": "Kontostand",
-        "goalAmount": "Sparziel", "goalDate": "Zieldatum", "provider": "Anbieter", "kind": "Art",
+        "name": String(localized: "Bezeichnung"), "amount": String(localized: "Betrag"), "rate": String(localized: "Rate"),
+        "interval": String(localized: "Intervall"), "startDate": String(localized: "Beginn"), "endDate": String(localized: "Ende"),
+        "owner": String(localized: "Zuordnung"), "category": String(localized: "Kategorie"), "note": String(localized: "Notiz"),
+        "interestRate": String(localized: "Zinssatz"), "count": String(localized: "Anzahl Raten"), "firstDueDate": String(localized: "Erste Rate"),
+        "currentBalance": String(localized: "Restschuld"), "balance": String(localized: "Kontostand"), "goalAmount": String(localized: "Sparziel"),
+        "goalDate": String(localized: "Zieldatum"), "provider": String(localized: "Anbieter"), "kind": String(localized: "Art"),
     ]
     private static let moneyFields: Set<String> = ["amount", "rate", "currentBalance", "balance", "goalAmount"]
 
     static func fieldLabel(_ f: String) -> String {
-        if f.hasPrefix("extra.") { return "Sondertilgung \(Fmt.date(String(f.dropFirst(6))))" }
-        if f.hasPrefix("overrides.") { return "Rate vom \(Fmt.date(String(f.dropFirst(10))))" }
-        if f.hasPrefix("tx.") { return "Ein-/Auszahlung" }
-        if f.hasPrefix("doc.") { return "Dokument" }
+        if f.hasPrefix("extra.") { return String(localized: "Sondertilgung \(Fmt.date(String(f.dropFirst(6))))") }
+        if f.hasPrefix("overrides.") { return String(localized: "Rate vom \(Fmt.date(String(f.dropFirst(10))))") }
+        if f.hasPrefix("tx.") { return String(localized: "Ein-/Auszahlung") }
+        if f.hasPrefix("doc.") { return String(localized: "Dokument") }
         return fieldLabels[f] ?? f
     }
 
@@ -325,9 +329,9 @@ struct PlanspieleView: View {
             return s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil ? Fmt.date(s) : s
         case .number(let n):
             if moneyFields.contains(field) || field.hasPrefix("extra.") { return Fmt.money(n) }
-            return n == n.rounded() ? String(Int(n)) : String(n).replacingOccurrences(of: ".", with: ",")
-        case .bool(let b): return b ? "ja" : "nein"
-        default: return "geändert"
+            return n.formatted(.number.grouping(.never))
+        case .bool(let b): return b ? String(localized: "ja") : String(localized: "nein")
+        default: return String(localized: "geändert")
         }
     }
 }
@@ -335,7 +339,7 @@ struct PlanspieleView: View {
 private struct Badge: View {
     let type: ChangeType
     var body: some View {
-        let (label, color): (String, Color) = switch type {
+        let (label, color): (LocalizedStringKey, Color) = switch type {
         case .new: ("neu", Theme.pos)
         case .del: ("gelöscht", Theme.neg)
         case .changed: ("geändert", Theme.plan)

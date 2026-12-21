@@ -75,7 +75,7 @@ struct AuswertungView: View {
             MonthReportSheet(month: r.id).formSheet()
         }
         .alert("Als überwiesen eintragen", isPresented: Binding(get: { transferFor != nil }, set: { if !$0 { transferFor = nil } }), presenting: transferFor) { p in
-            TextField("Betrag", value: $transferAmount, format: .number.precision(.fractionLength(2)).locale(Locale(identifier: "de_DE")))
+            TextField("Betrag", value: $transferAmount, format: .number.precision(.fractionLength(2)).locale(.current))
                 .keyboardType(.decimalPad)
             Button("Abbrechen", role: .cancel) {}
             Button("OK") { saveTransfer(p, transferAmount) }
@@ -91,7 +91,7 @@ struct AuswertungView: View {
     @ViewBuilder
     private func content(_ store: PlanStore, _ project: Project, _ s: Summary) -> some View {
         let rm = Int(project.referenceMonth.suffix(2)) ?? 1
-        let monthName = MONTHS_LONG[rm - 1]
+        let monthName = AW.monthLong(rm)
         let planning = store.scenarioId != nil
         VStack(alignment: .leading, spacing: 16) {
             refMonthPicker(store, project)
@@ -148,7 +148,7 @@ struct AuswertungView: View {
                 Text("Stichmonat").font(.subheadline.weight(.semibold))
                 Spacer()
                 Picker("Monat", selection: Binding(get: { rm }, set: { set(ry, $0) })) {
-                    ForEach(1...12, id: \.self) { Text(MONTHS_LONG[$0 - 1]).tag($0) }
+                    ForEach(1...12, id: \.self) { Text(AW.monthLong($0)).tag($0) }
                 }
                 .fixedSize()
                 Picker("Jahr", selection: Binding(get: { ry }, set: { set($0, rm) })) {
@@ -157,7 +157,7 @@ struct AuswertungView: View {
             }
             .pickerStyle(.menu).tint(Theme.accent)
             .labelsHidden()
-            Text("Regelmäßige Beträge als Monatsdurchschnitt · einmalige Beträge, deren Datum im Stichmonat liegt · Kredite & Raten so, wie sie im \(MONTHS_LONG[rm - 1]) fällig sind")
+            Text("Regelmäßige Beträge als Monatsdurchschnitt · einmalige Beträge, deren Datum im Stichmonat liegt · Kredite & Raten so, wie sie im \(AW.monthLong(rm)) fällig sind")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
         .card(padding: 14)
@@ -180,7 +180,7 @@ struct AuswertungView: View {
         }
     }
 
-    private func result(_ label: String, _ value: String, tone: Color?) -> some View {
+    private func result(_ label: LocalizedStringKey, _ value: String, tone: Color?) -> some View {
         HStack {
             Text(label).font(.subheadline.weight(.semibold))
             Spacer()
@@ -195,19 +195,19 @@ struct AuswertungView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text(p.name).font(.headline)
             dl([
-                ("Einkommen", Fmt.money(p.income), nil),
-                ("Anteil Gemeinschaftskonto", percent(p.share), "= Anteil am Einkommen aller Personen (\(Fmt.money(p.income)) von \(Fmt.money(all)))"),
-                ("− Überweisung aufs Gem.-Konto", Fmt.money(p.transferDue), p.carryOver != 0 ? "inkl. Vortrag \(Fmt.money(p.carryOver))" : nil),
-                ("− Eigene Kosten", Fmt.money(p.ownCosts), nil),
-                ("− Eigene Raten & Kredite", Fmt.money(p.ownDebt), nil),
-                ("− Eigenes Sparen", Fmt.money(p.ownSavings), nil),
+                (String(localized: "Einkommen"), Fmt.money(p.income), nil),
+                (String(localized: "Anteil Gemeinschaftskonto"), percent(p.share), String(localized: "= Anteil am Einkommen aller Personen (\(Fmt.money(p.income)) von \(Fmt.money(all)))")),
+                (String(localized: "− Überweisung aufs Gem.-Konto"), Fmt.money(p.transferDue), p.carryOver != 0 ? String(localized: "inkl. Vortrag \(Fmt.money(p.carryOver))") : nil),
+                (String(localized: "− Eigene Kosten"), Fmt.money(p.ownCosts), nil),
+                (String(localized: "− Eigene Raten & Kredite"), Fmt.money(p.ownDebt), nil),
+                (String(localized: "− Eigenes Sparen"), Fmt.money(p.ownSavings), nil),
             ])
-            result(p.rest < 0 ? "Plan geht nicht auf" : "Bleibt übrig", p.rest < 0 ? "−\(Fmt.money(-p.rest))" : Fmt.money(p.rest), tone: p.rest < 0 ? Theme.neg : Theme.pos)
+            result(p.rest < 0 ? "Plan geht nicht auf" : "Bleibt übrig" as LocalizedStringKey, p.rest < 0 ? "−\(Fmt.money(-p.rest))" : Fmt.money(p.rest), tone: p.rest < 0 ? Theme.neg : Theme.pos)
             if p.rest < 0 {
                 Text("Laut Plan gibt \(p.name) in diesem Monat \(Fmt.money(-p.rest)) mehr aus als reinkommt (Einkommen minus Überweisung, eigene Kosten, Raten und Sparen). Bereits überwiesenes Geld ändert daran nichts.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
-            let extra = [p.savingsBalance > 0 ? "Sparguthaben: \(Fmt.money(p.savingsBalance))" : nil, p.debtRemaining > 0 ? "Restschulden: \(Fmt.money(p.debtRemaining))" : nil].compactMap { $0 }
+            let extra = [p.savingsBalance > 0 ? String(localized: "Sparguthaben: \(Fmt.money(p.savingsBalance))") : nil, p.debtRemaining > 0 ? String(localized: "Restschulden: \(Fmt.money(p.debtRemaining))") : nil].compactMap { $0 }
             if !extra.isEmpty { Text(extra.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted) }
         }
         .card()
@@ -218,10 +218,10 @@ struct AuswertungView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text("Gemeinschaftskonto").font(.headline)
             dl([
-                ("Gemeinsame Kosten", Fmt.money(s.joint.costs), nil),
-                ("Gemeinsame Raten & Kredite", Fmt.money(s.joint.debt), nil),
-                ("Gemeinsames Sparen", Fmt.money(s.joint.savings), nil),
-                ("− Gemeinsames Einkommen", Fmt.money(s.joint.income), nil),
+                (String(localized: "Gemeinsame Kosten"), Fmt.money(s.joint.costs), nil),
+                (String(localized: "Gemeinsame Raten & Kredite"), Fmt.money(s.joint.debt), nil),
+                (String(localized: "Gemeinsames Sparen"), Fmt.money(s.joint.savings), nil),
+                (String(localized: "− Gemeinsames Einkommen"), Fmt.money(s.joint.income), nil),
             ])
             result("Monatlich einzahlen", Fmt.money(s.joint.net), tone: nil)
             ForEach(s.persons, id: \.id) { p in
@@ -236,17 +236,19 @@ struct AuswertungView: View {
                     }
                     ProgressView(value: ratio).tint(ratio >= 0.999 ? Theme.pos : Theme.accent)
                     if abs(p.carryOver) >= 0.01 {
-                        Text("\(p.carryOver < 0 ? "inkl. Guthaben \(Fmt.money(-p.carryOver))" : "inkl. Rest \(Fmt.money(p.carryOver))") aus Vormonaten · \(Fmt.money(p.transfer)) regulär")
+                        Text(p.carryOver < 0
+                             ? "inkl. Guthaben \(Fmt.money(-p.carryOver)) aus Vormonaten · \(Fmt.money(p.transfer)) regulär"
+                             : "inkl. Rest \(Fmt.money(p.carryOver)) aus Vormonaten · \(Fmt.money(p.transfer)) regulär" as LocalizedStringKey)
                             .font(.caption).foregroundStyle(Theme.muted)
                     }
                     if let done = p.transferDone {
                         HStack(spacing: 4) {
                             Text("✓ \(Fmt.money(done.amount))").foregroundStyle(Theme.pos)
-                            Text("\(done.auto ? "bis " : "")\(String(Fmt.date(done.date).prefix(6)))\(done.auto ? " · Bank" : "")").foregroundStyle(Theme.muted)
+                            Text(done.auto ? String(localized: "bis \(AW.dayMonth(done.date)) · Bank") : AW.dayMonth(done.date)).foregroundStyle(Theme.muted)
                             if abs(done.difference) >= 0.01 {
                                 Text("· " + (done.difference > 0
-                                             ? (running ? "noch \(Fmt.money(done.difference)) offen" : "\(Fmt.money(done.difference)) fehlen → Folgemonat")
-                                             : "\(Fmt.money(-done.difference)) zu viel\(running ? "" : " → Folgemonat")"))
+                                             ? (running ? String(localized: "noch \(Fmt.money(done.difference)) offen") : String(localized: "\(Fmt.money(done.difference)) fehlen → Folgemonat"))
+                                             : (running ? String(localized: "\(Fmt.money(-done.difference)) zu viel") : String(localized: "\(Fmt.money(-done.difference)) zu viel → Folgemonat"))))
                                     .foregroundStyle(done.difference > 0 ? Theme.neg : Theme.pos)
                             }
                             Spacer()
@@ -264,8 +266,8 @@ struct AuswertungView: View {
                 }
                 .padding(.top, 4)
             }
-            let extra = [s.joint.savingsBalance > 0 ? "Sparguthaben gemeinsam: \(Fmt.money(s.joint.savingsBalance))" : nil,
-                         s.joint.debtRemaining > 0 ? "Restschulden gemeinsam: \(Fmt.money(s.joint.debtRemaining))" : nil].compactMap { $0 }
+            let extra = [s.joint.savingsBalance > 0 ? String(localized: "Sparguthaben gemeinsam: \(Fmt.money(s.joint.savingsBalance))") : nil,
+                         s.joint.debtRemaining > 0 ? String(localized: "Restschulden gemeinsam: \(Fmt.money(s.joint.debtRemaining))") : nil].compactMap { $0 }
             if !extra.isEmpty { Text(extra.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted) }
         }
         .card()
@@ -275,12 +277,12 @@ struct AuswertungView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Haushalt gesamt").font(.headline)
             dl([
-                ("Einkommen", Fmt.money(s.totalIncome), nil),
-                ("− Kosten", Fmt.money(s.totalCosts), nil),
-                ("− Raten & Kredite", Fmt.money(s.totalDebt), nil),
-                ("− Sparen", Fmt.money(s.totalSavings), nil),
+                (String(localized: "Einkommen"), Fmt.money(s.totalIncome), nil),
+                (String(localized: "− Kosten"), Fmt.money(s.totalCosts), nil),
+                (String(localized: "− Raten & Kredite"), Fmt.money(s.totalDebt), nil),
+                (String(localized: "− Sparen"), Fmt.money(s.totalSavings), nil),
             ])
-            result(s.balance < 0 ? "Fehlbetrag" : "Überschuss", Fmt.money(abs(s.balance)), tone: s.balance < 0 ? Theme.neg : Theme.pos)
+            result(s.balance < 0 ? "Fehlbetrag" : "Überschuss" as LocalizedStringKey, Fmt.money(abs(s.balance)), tone: s.balance < 0 ? Theme.neg : Theme.pos)
         }
         .card()
     }
@@ -304,7 +306,7 @@ struct AuswertungView: View {
         .card(padding: 10)
     }
 
-    private func row(symbol: String, tone: Tone, title: String, sub: String) -> some View {
+    private func row(symbol: String, tone: Tone, title: LocalizedStringKey, sub: LocalizedStringKey) -> some View {
         HStack(spacing: 12) {
             ToneTile(symbol: symbol, tone: tone)
             VStack(alignment: .leading, spacing: 2) {
@@ -331,8 +333,15 @@ struct AuswertungView: View {
                 }
                 HStack(spacing: 10) {
                     if done { Taler(pose: .celebrate, size: 48) }
-                    Text("\(Text("\(Int(r.confirmed))").bold()) von \(Int(r.expected)) erwarteten Zahlungen bestätigt\(done ? " – alles da!" : "")")
-                        .font(.subheadline)
+                    let confirmed = Text(verbatim: "\(Int(r.confirmed))").bold()
+                    Group {
+                        if done {
+                            Text("\(confirmed) von \(Int(r.expected)) erwarteten Zahlungen bestätigt – alles da!")
+                        } else {
+                            Text("\(confirmed) von \(Int(r.expected)) erwarteten Zahlungen bestätigt")
+                        }
+                    }
+                    .font(.subheadline)
                 }
                 ForEach(Array(r.missing.enumerated()), id: \.offset) { _, e in
                     Text("\(Text("fehlt:").foregroundStyle(Theme.warn)) \(e.name) · \(Fmt.date(e.date)) · \(Fmt.money(e.amount))").font(.caption)
@@ -356,7 +365,7 @@ struct AuswertungView: View {
     @ViewBuilder
     private func insightsCard() -> some View {
         if let i = derived.insights, !i.pace.isEmpty || !i.anomalies.isEmpty {
-            let fmt = { (d: String) in "\(d.dropFirst(8).prefix(2)).\(d.dropFirst(5).prefix(2))." }
+            let fmt = { (d: String) in AW.dayMonth(d) }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     Taler(pose: .think, size: 40)
@@ -365,16 +374,16 @@ struct AuswertungView: View {
                 if !i.pace.isEmpty {
                     Text("Budget läuft schneller als der Monat").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warn)
                     ForEach(i.pace, id: \.category) { p in
-                        hintRow(p.category, "\(Int((p.used * 100).rounded())) % des Budgets nach \(Int((p.elapsed * 100).rounded())) % des Monats · so geht's weiter: ca. \(Fmt.money(p.projected)) von \(Fmt.money(p.budget))", Fmt.money(p.spent))
+                        hintRow(p.category, String(localized: "\(Int((p.used * 100).rounded())) % des Budgets nach \(Int((p.elapsed * 100).rounded())) % des Monats · so geht's weiter: ca. \(Fmt.money(p.projected)) von \(Fmt.money(p.budget))"), Fmt.money(p.spent))
                     }
                 }
                 if !i.anomalies.isEmpty {
                     Text("Auffällig").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warn)
                     ForEach(i.anomalies, id: \.booking) { a in
-                        hintRow(a.payee.isEmpty ? "Buchung" : a.payee,
+                        hintRow(a.payee.isEmpty ? String(localized: "Buchung") : a.payee,
                                 a.kind == .duplicate
-                                    ? "zweimal derselbe Betrag kurz hintereinander (\(fmt(a.date))) – doppelt abgebucht?"
-                                    : "sonst meist \(Fmt.money(a.typical ?? 0)) – diesmal deutlich mehr (\(fmt(a.date)))",
+                                    ? String(localized: "zweimal derselbe Betrag kurz hintereinander (\(fmt(a.date))) – doppelt abgebucht?")
+                                    : String(localized: "sonst meist \(Fmt.money(a.typical ?? 0)) – diesmal deutlich mehr (\(fmt(a.date)))"),
                                 Fmt.money(-a.amount))
                     }
                 }
@@ -404,7 +413,7 @@ struct AuswertungView: View {
             let lastPast = past.count - 1
             VStack(alignment: .leading, spacing: 10) {
                 Text("Vermögen").font(.headline)
-                Text("Konten mit bekanntem Stand + Erspartes − Restschulden\(now.accounts == nil ? " (noch kein Kontostand eingetragen)" : "")")
+                Text(now.accounts == nil ? "Konten mit bekanntem Stand + Erspartes − Restschulden (noch kein Kontostand eingetragen)" : "Konten mit bekanntem Stand + Erspartes − Restschulden" as LocalizedStringKey)
                     .font(.caption).foregroundStyle(Theme.muted)
                 HStack(alignment: .top) {
                     stat("heute", Text(Fmt.money(now.net)))
@@ -413,15 +422,15 @@ struct AuswertungView: View {
                     stat("\(PlanFmt.monthLabel(last.month)) (Plan)", Text(Fmt.money(last.net)))
                 }
                 PlanMonthChart(months: pts.map(\.month), series: [
-                    .init(label: "bisher", color: Theme.accent, values: pts.enumerated().map { $0.offset <= lastPast ? $0.element.net : nil }),
-                    .init(label: "laut Plan", color: Theme.pos, values: pts.enumerated().map { $0.offset >= lastPast ? $0.element.net : nil }),
+                    .init(label: String(localized: "bisher"), color: Theme.accent, values: pts.enumerated().map { $0.offset <= lastPast ? $0.element.net : nil }),
+                    .init(label: String(localized: "laut Plan"), color: Theme.pos, values: pts.enumerated().map { $0.offset >= lastPast ? $0.element.net : nil }),
                 ], height: 160)
             }
             .card()
         }
     }
 
-    private func stat(_ label: String, _ value: Text) -> some View {
+    private func stat(_ label: LocalizedStringKey, _ value: Text) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
             value.font(.subheadline.weight(.bold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
@@ -445,9 +454,11 @@ struct AuswertungView: View {
                 HStack {
                     Text("Abos & Mitgliedschaften").font(.headline)
                     Spacer()
-                    Button(subsOpen ? "weniger" : "alle \(list.count)") { withAnimation(.snappy) { subsOpen.toggle() } }.font(.subheadline)
+                    Button(subsOpen ? "weniger" : "alle \(list.count)" as LocalizedStringKey) { withAnimation(.snappy) { subsOpen.toggle() } }.font(.subheadline)
                 }
-                Text("\(Text(Fmt.money(yearly)).bold()) im Jahr · \(Fmt.money(yearly / 12)) im Monat\(hinted.isEmpty ? "" : " · \(hinted.count) mit Hinweis")")
+                Text(hinted.isEmpty
+                     ? "\(Text(Fmt.money(yearly)).bold()) im Jahr · \(Fmt.money(yearly / 12)) im Monat"
+                     : "\(Text(Fmt.money(yearly)).bold()) im Jahr · \(Fmt.money(yearly / 12)) im Monat · \(hinted.count) mit Hinweis" as LocalizedStringKey)
                     .font(.subheadline)
                 ForEach(shown, id: \.id) { s in
                     VStack(alignment: .leading, spacing: 2) {
@@ -456,7 +467,7 @@ struct AuswertungView: View {
                             Spacer()
                             Text("\(Fmt.money(s.yearly))/Jahr").font(.subheadline.monospacedDigit())
                         }
-                        Text("\(Fmt.money(s.amount)) \(EngineLabels.interval(s.interval)) · \(ownerName(project, s.owner))\(s.lastBooking.map { " · zuletzt \(Fmt.date($0))" } ?? "")")
+                        Text("\(Fmt.money(s.amount)) \(EngineLabels.interval(s.interval)) · \(ownerName(project, s.owner))\(s.lastBooking.map { " · " + String(localized: "zuletzt \(Fmt.date($0))") } ?? "")")
                             .font(.caption).foregroundStyle(Theme.muted)
                         if s.silent { Text("seit Längerem nicht abgebucht – noch aktiv?").font(.caption).foregroundStyle(Theme.warn) }
                         if let avg = s.bookedAverage { Text("abgebucht Ø \(Fmt.money(avg))").font(.caption).foregroundStyle(Theme.warn) }
@@ -476,14 +487,16 @@ struct AuswertungView: View {
             let fund = project.savings.first { $0.id == f.fund }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Notgroschen-Ziel").font(.headline)
-                Text("\(Int(f.months)) Monate Ausgaben: \(Fmt.money(f.monthlyNeed)) im Monat\((f.actualMonthly ?? 0) > f.plannedMonthly && f.actualMonthly != nil ? " (laut Bank, mehr als geplant)" : " (laut Plan)")")
+                Text((f.actualMonthly ?? 0) > f.plannedMonthly && f.actualMonthly != nil
+                     ? "\(Int(f.months)) Monate Ausgaben: \(Fmt.money(f.monthlyNeed)) im Monat (laut Bank, mehr als geplant)"
+                     : "\(Int(f.months)) Monate Ausgaben: \(Fmt.money(f.monthlyNeed)) im Monat (laut Plan)" as LocalizedStringKey)
                     .font(.caption).foregroundStyle(Theme.muted)
                 result("Ziel", Fmt.money(f.target), tone: nil)
                 if let fund {
                     ProgressView(value: share).tint(share >= 1 ? Theme.pos : Theme.accent)
-                    Text("„\(f.fundName)“: \(Fmt.money(f.current)) (\(Int((share * 100).rounded())) %)"
-                         + (f.reachedOn.map { " · bei \(Fmt.money(f.monthlyRate))/Monat erreicht im \(PlanFmt.monthLabel(String($0.prefix(7))))" }
-                            ?? (share >= 1 ? " · erreicht 🎉" : " · ohne Sparrate noch kein Termin")))
+                    Text(String(localized: "„\(f.fundName)“: \(Fmt.money(f.current)) (\(Int((share * 100).rounded())) %)")
+                         + " · " + (f.reachedOn.map { String(localized: "bei \(Fmt.money(f.monthlyRate))/Monat erreicht im \(PlanFmt.monthLabel(String($0.prefix(7))))") }
+                            ?? (share >= 1 ? String(localized: "erreicht 🎉") : String(localized: "ohne Sparrate noch kein Termin"))))
                         .font(.caption)
                     if fund.goalAmount != f.target {
                         Button("Als Sparziel von „\(f.fundName)“ übernehmen") { adoptFund(store, project, f) }.font(.subheadline)
@@ -503,7 +516,7 @@ struct AuswertungView: View {
             HStack {
                 Text("Budgets \(monthName)").font(.headline)
                 Spacer()
-                Button(s.budgets.isEmpty ? "+ Budget festlegen" : "bearbeiten") { editingBudgets = true }.font(.subheadline)
+                Button(s.budgets.isEmpty ? "+ Budget festlegen" : "bearbeiten" as LocalizedStringKey) { editingBudgets = true }.font(.subheadline)
             }
             if s.budgets.isEmpty {
                 Text("Lege fest, wie viel pro Monat z. B. für Einkauf oder Ausgehen drin ist – die Ausgaben laufen automatisch dagegen.")
@@ -518,7 +531,7 @@ struct AuswertungView: View {
                         Text("\(Fmt.money(b.spent)) / \(Fmt.money(b.budget))").font(.caption.monospacedDigit())
                     }
                     ProgressView(value: min(1, max(0, b.ratio))).tint(color)
-                    Text(b.remaining >= 0 ? "noch \(Fmt.money(b.remaining)) übrig" : "\(Fmt.money(-b.remaining)) überschritten")
+                    Text(b.remaining >= 0 ? "noch \(Fmt.money(b.remaining)) übrig" : "\(Fmt.money(-b.remaining)) überschritten" as LocalizedStringKey)
                         .font(.caption).foregroundStyle(b.remaining >= 0 ? Theme.muted : Theme.neg)
                 }
             }
@@ -530,7 +543,7 @@ struct AuswertungView: View {
     private func actualsCard(_ project: Project) -> some View {
         if let a = derived.actuals, !a.accountsWithData.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Ist vs. Plan · \(MONTHS_LONG[(Int(a.month.suffix(2)) ?? 1) - 1])").font(.headline)
+                Text("Ist vs. Plan · \(AW.monthLong(Int(a.month.suffix(2)) ?? 1))").font(.headline)
                 Text("was laut Bank wirklich ausgegeben wurde").font(.caption).foregroundStyle(Theme.muted)
                 ForEach(a.rows, id: \.category) { r in
                     let limit = r.budget ?? r.plan
@@ -546,8 +559,8 @@ struct AuswertungView: View {
                     }
                 }
                 let notes = [
-                    a.uncategorizedCount > 0 ? "Ohne Kategorie: \(Fmt.money(a.uncategorized)) (\(Int(a.uncategorizedCount)) Buchung\(a.uncategorizedCount == 1 ? "" : "en"))." : nil,
-                    a.actualsInternal > 0 ? "Zwischen euren Konten verschoben (nicht gezählt): \(Fmt.money(a.actualsInternal))." : nil,
+                    a.uncategorizedCount > 0 ? String(localized: "Ohne Kategorie: \(Fmt.money(a.uncategorized)) (\(Int(a.uncategorizedCount)) Buchungen).") : nil,
+                    a.actualsInternal > 0 ? String(localized: "Zwischen euren Konten verschoben (nicht gezählt): \(Fmt.money(a.actualsInternal)).") : nil,
                 ].compactMap { $0 }
                 if !notes.isEmpty { Text(notes.joined(separator: " ")).font(.caption).foregroundStyle(Theme.muted) }
             }
@@ -581,7 +594,7 @@ struct AuswertungView: View {
     }
 
     private func debtSavingsCard(_ s: Summary) -> some View {
-        let col = { (title: String, rows: [Amount], empty: String?) in
+        let col = { (title: LocalizedStringKey, rows: [Amount], empty: String?) in
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 if rows.isEmpty, let empty { Text(empty).font(.caption).foregroundStyle(Theme.faint) }
@@ -598,7 +611,7 @@ struct AuswertungView: View {
             Text("Restschulden & Sparguthaben").font(.headline)
             col("Restschulden", s.debtByOwner, nil)
             col("Sparguthaben", s.savingsByOwner, nil)
-            col("Schulden nach Anbieter", s.debtByProvider, "keine")
+            col("Schulden nach Anbieter", s.debtByProvider, String(localized: "keine"))
         }
         .card()
     }
@@ -637,7 +650,7 @@ struct AuswertungView: View {
         }
     }
 
-    private func deltaRow(_ label: String, _ value: Double, _ d: Double, inverse: Bool) -> some View {
+    private func deltaRow(_ label: LocalizedStringKey, _ value: Double, _ d: Double, inverse: Bool) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label).font(.subheadline).foregroundStyle(Theme.muted)
             Spacer()
@@ -688,7 +701,7 @@ struct AuswertungView: View {
         .card()
     }
 
-    private func miniKV(_ label: String, _ v: Double) -> some View {
+    private func miniKV(_ label: LocalizedStringKey, _ v: Double) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.caption2).foregroundStyle(Theme.faint)
             Text(Fmt.money(v)).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
@@ -723,8 +736,8 @@ struct AuswertungView: View {
                 Text("Ausblick 24 Monate").font(.headline)
                 Text("Sparguthaben und Restschulden am Monatsende, wenn alles wie geplant läuft.").font(.caption).foregroundStyle(Theme.muted)
                 PlanMonthChart(months: s.outlook.map(\.month), series: [
-                    showSavings ? .init(label: "Sparguthaben", color: Theme.accent, values: s.outlook.map { $0.savings }) : nil,
-                    showDebt ? .init(label: "Restschulden", color: Theme.warn, values: s.outlook.map { $0.debt }) : nil,
+                    showSavings ? .init(label: String(localized: "Sparguthaben"), color: Theme.accent, values: s.outlook.map { $0.savings }) : nil,
+                    showDebt ? .init(label: String(localized: "Restschulden"), color: Theme.warn, values: s.outlook.map { $0.debt }) : nil,
                 ].compactMap { $0 }, height: 170)
                 if let free = s.debtFreeOn {
                     Text("Schuldenfrei voraussichtlich am \(Text(Fmt.date(free)).bold())").font(.subheadline).padding(.top, 4)
@@ -747,14 +760,16 @@ struct AuswertungView: View {
                     Text("Monatlich zurücklegen: \(Text(Fmt.money(monthly)).bold())").font(.subheadline)
                     Text("für \(items.count) Zahlungen im Quartal, Halbjahr oder Jahr").font(.caption).foregroundStyle(Theme.muted)
                     if let reserve, let bal = reserveBalance {
-                        Text("Auf „\(reserve.name)“: \(Fmt.money(bal)) · nötig wären jetzt ca. \(Fmt.money(needed))\(bal + 0.5 < needed ? " – es fehlen \(Fmt.money(needed - bal))" : " ✓")")
+                        Text(bal + 0.5 < needed
+                             ? "Auf „\(reserve.name)“: \(Fmt.money(bal)) · nötig wären jetzt ca. \(Fmt.money(needed)) – es fehlen \(Fmt.money(needed - bal))"
+                             : "Auf „\(reserve.name)“: \(Fmt.money(bal)) · nötig wären jetzt ca. \(Fmt.money(needed)) ✓" as LocalizedStringKey)
                             .font(.caption).foregroundStyle(bal + 0.5 < needed ? Theme.neg : Theme.pos)
                     } else {
                         Text("Nötig wären jetzt ca. \(Fmt.money(needed)).").font(.caption)
                         Button("Rücklage als Sparkonto einrichten (\(Fmt.money(suggested))/Monat)") {
                             Task {
                                 guard var s = await newSavings(project) else { return }
-                                (s.name, s.rate, s.note) = ("Rücklage Jahreszahlungen", suggested, "Für seltene Zahlungen (Versicherungen, Beiträge …)")
+                                (s.name, s.rate, s.note) = (String(localized: "Rücklage Jahreszahlungen"), suggested, String(localized: "Für seltene Zahlungen (Versicherungen, Beiträge …)"))
                                 var p = project
                                 p.savings.append(s)
                                 await store.update(p)
@@ -777,7 +792,8 @@ struct AuswertungView: View {
                 if !slower.isEmpty {
                     Text("Sparziele im echten Tempo").font(.subheadline.weight(.semibold)).padding(.top, 4)
                     ForEach(slower, id: \.id) { p in
-                        Text("\(Text(p.name).bold()): in den letzten 3 Monaten \(Fmt.money(p.perMonth))/Monat (geplant \(Fmt.money(p.planned))) → \(p.reachedOnPace.map { "Ziel \(String(Fmt.date($0).dropFirst(3)))" } ?? "Ziel so nicht erreichbar") statt \(String(Fmt.date(p.reachedOnPlan).dropFirst(3)))")
+                        let goal = p.reachedOnPace.map { String(localized: "Ziel \(AW.monthYear($0))") } ?? String(localized: "Ziel so nicht erreichbar")
+                        Text("\(Text(p.name).bold()): in den letzten 3 Monaten \(Fmt.money(p.perMonth))/Monat (geplant \(Fmt.money(p.planned))) → \(goal) statt \(AW.monthYear(p.reachedOnPlan))")
                             .font(.caption)
                     }
                 }
@@ -789,7 +805,9 @@ struct AuswertungView: View {
     // ---------- month plan ----------
 
     private func monthPlanCard(_ store: PlanStore, _ project: Project, _ s: Summary) -> some View {
-        let owners: [String?] = project.persons.map { Optional($0.name) } + ["Gemeinsam", nil]
+        // The engine's joint owner name in planRows.ownerName follows the engine language ("Gemeinsam" / "Joint").
+        let jointName = AppLanguage.current == "en" ? "Joint" : "Gemeinsam"
+        let owners: [String?] = project.persons.map { Optional($0.name) } + [jointName, nil]
         let thisYear = Calendar.current.component(.year, from: Date())
         let ry = Int(project.referenceMonth.prefix(4)) ?? thisYear
         let years = Array(Set([thisYear - 1, thisYear, thisYear + 1, thisYear + 2, ry, Int(project.year)])).sorted()
@@ -800,11 +818,11 @@ struct AuswertungView: View {
         }
         let fmt = { (v: Double) -> String in
             let f = NumberFormatter()
-            f.locale = Locale(identifier: "de_DE")
+            f.locale = .current
             f.maximumFractionDigits = 0
             return f.string(from: NSNumber(value: v.rounded())) ?? "\(Int(v))"
         }
-        let short = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
+        let short = PlanFmt.shortMonths
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Monatsplan").font(.headline)
@@ -833,7 +851,7 @@ struct AuswertungView: View {
                         let bal = zip(inc, out).map { $0 - $1 }
                         let total = bal.reduce(0, +)
                         GridRow {
-                            Text(o ?? "Haushalt").font(.caption.weight(o == nil ? .bold : .regular)).lineLimit(1)
+                            Text(o.map { $0 == jointName ? String(localized: "Gemeinsam") : $0 } ?? String(localized: "Haushalt")).font(.caption.weight(o == nil ? .bold : .regular)).lineLimit(1)
                             ForEach(Array(bal.enumerated()), id: \.offset) { _, v in
                                 Text(fmt(v)).font(.caption.monospacedDigit()).foregroundStyle(v < 0 ? Theme.neg : Theme.text)
                             }
@@ -873,7 +891,7 @@ struct AuswertungView: View {
                             }
                         }
                         if !unchecked.isEmpty {
-                            Button(taxBusy ?? "Taler prüft \(unchecked.count) Buchungen") { checkTax(store, unchecked) }
+                            Button(taxBusy ?? String(localized: "Taler prüft \(unchecked.count) Buchungen")) { checkTax(store, unchecked) }
                                 .buttonStyle(.bordered).tint(Theme.accent).disabled(taxBusy != nil)
                             Text("Empfänger, Verwendungszweck und Betrag gehen an OpenAI (gpt-5-nano).").font(.caption2).foregroundStyle(Theme.faint)
                         }
@@ -917,11 +935,11 @@ struct AuswertungView: View {
             do {
                 for start in stride(from: 0, to: todo.count, by: 200) {
                     let batch = Array(todo[start..<min(start + 200, todo.count)])
-                    taxBusy = "Taler prüft … \(min(start + 200, todo.count)) / \(todo.count)"
+                    taxBusy = String(localized: "Taler prüft … \(min(start + 200, todo.count)) / \(todo.count)")
                     let res: [Res] = try await api.send("/api/plans/\(planId)/bank/tax", body: Body(bookings: batch.map { Item(id: $0.id, date: $0.date, amount: $0.amount, payee: $0.payee, purpose: $0.purpose) }))
                     for r in res { result[r.booking] = r.tax }
                 }
-                taxMsg = "\(result.count) Buchungen geprüft, \(result.values.filter { !$0.isEmpty }.count) davon steuerlich interessant."
+                taxMsg = String(localized: "\(result.count) Buchungen geprüft, \(result.values.filter { !$0.isEmpty }.count) davon steuerlich interessant.")
             } catch {
                 taxMsg = error.localizedDescription
             }
@@ -972,7 +990,7 @@ struct AuswertungView: View {
                 p.savings[i].goalAmount = f.target
             } else {
                 guard var s = await newSavings(project) else { return }
-                s.name = "Notgroschen"
+                s.name = String(localized: "Notgroschen")  // en must contain "emergency" (engine isFundName)
                 s.goalAmount = f.target
                 p.savings.append(s)
             }
@@ -1013,11 +1031,11 @@ struct AuswertungView: View {
             }
             let names = d.accountNames
             let name = { (id: String) in names[id] ?? id }
-            d.csvAll = writeCSV("finanzbear Buchungen \(year).csv", [["Datum", "Konto", "Empfänger/Absender", "Verwendungszweck", "Betrag", "Kategorie", "Planeintrag", "Quelle", "Steuer"]]
+            d.csvAll = writeCSV(String(localized: "finanzbear Buchungen \(year).csv"), [[String(localized: "Datum"), String(localized: "Konto"), String(localized: "Empfänger/Absender"), String(localized: "Verwendungszweck"), String(localized: "Betrag"), String(localized: "Kategorie"), String(localized: "Planeintrag"), String(localized: "Quelle"), String(localized: "Steuer")]]
                 + inYear.map { b in [b.date, name(b.account), b.payee, b.purpose, Self.csvAmount(b.amount), category(p, b), planName(p, b), b.source.rawValue, b.tax ?? ""] })
             let relevant = inYear.filter { $0.amount < 0 && !Self.isInternalTransfer($0) && !($0.tax ?? "").isEmpty }
                 .sorted { (($0.tax ?? ""), $0.date) < (($1.tax ?? ""), $1.date) }
-            d.csvTax = writeCSV("finanzbear Steuer \(year).csv", [["Steuerkategorie", "Datum", "Konto", "Empfänger", "Verwendungszweck", "Betrag"]]
+            d.csvTax = writeCSV(String(localized: "finanzbear Steuer \(year).csv"), [[String(localized: "Steuerkategorie"), String(localized: "Datum"), String(localized: "Konto"), String(localized: "Empfänger"), String(localized: "Verwendungszweck"), String(localized: "Betrag")]]
                 + relevant.map { b in [b.tax ?? "", b.date, name(b.account), b.payee, b.purpose, Self.csvAmount(-b.amount)] })
         }
 
@@ -1032,7 +1050,7 @@ struct AuswertungView: View {
     }
 
     private func ownerName(_ p: Project, _ owner: String) -> String {
-        p.persons.first { $0.id == owner }?.name ?? "Gemeinsam"
+        p.persons.first { $0.id == owner }?.name ?? String(localized: "Gemeinsam")
     }
 
     private func matchedParts(_ b: Booking) -> (kind: String, id: String) {
@@ -1049,8 +1067,8 @@ struct AuswertungView: View {
         case "cost": return p.costs.first { $0.id == id }?.name ?? ""
         case "income": return p.incomes.first { $0.id == id }?.name ?? ""
         case "debt": return p.debts.first { $0.id == id }?.name ?? ""
-        case "transfer": return "Überweisung Gemeinschaftskonto"
-        case "expense": return "Auslage"
+        case "transfer": return String(localized: "Überweisung Gemeinschaftskonto")
+        case "expense": return String(localized: "Auslage")
         default: return ""
         }
     }
@@ -1085,7 +1103,7 @@ private struct BalanceBars: View {
     let months: [(inc: Double, out: Double, bal: Double)]
     let year: Int
     @State private var selected: String?
-    private static let short = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
+    private static let short = PlanFmt.shortMonths
 
     var body: some View {
         let extreme = months.indices.min { months[$0].bal < months[$1].bal }
@@ -1104,7 +1122,7 @@ private struct BalanceBars: View {
                     .foregroundStyle(.clear)
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(MONTHS_LONG[i]) \(String(year))").font(.caption.weight(.bold))
+                            Text(verbatim: "\(AW.monthLong(i + 1)) \(String(year))").font(.caption.weight(.bold))
                             Text("Einnahmen \(Fmt.money(months[i].inc))").font(.caption)
                             Text("Ausgaben \(Fmt.money(months[i].out))").font(.caption)
                             Text("Saldo \(Fmt.money(months[i].bal))").font(.caption).foregroundStyle(months[i].bal < 0 ? Theme.neg : Theme.text)
@@ -1147,7 +1165,7 @@ private struct BudgetEditor: View {
                                     ForEach(categories, id: \.self) { c in Button(c) { r.category = c } }
                                 } label: { Image(systemName: "chevron.down.circle") }
                             }
-                            TextField("Betrag", value: $r.amount, format: .number.precision(.fractionLength(0...2)).locale(Locale(identifier: "de_DE")))
+                            TextField("Betrag", value: $r.amount, format: .number.precision(.fractionLength(0...2)).locale(.current))
                                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
                             Text("€").foregroundStyle(Theme.muted)
                         }
@@ -1225,7 +1243,9 @@ private struct MonthReportSheet: View {
             Text(PlanFmt.monthLabel(month).uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
             Text("\(r.planRest < 0 ? "−" : "+")\(Fmt.money(abs(r.planRest)))")
                 .font(.system(size: 40, weight: .heavy).monospacedDigit()).foregroundStyle(r.planRest < 0 ? Theme.neg : Theme.pos)
-            Text("übrig laut Plan\(r.hasBankData ? " · \(diff >= 0 ? "\(Fmt.money(diff)) weniger ausgegeben als geplant" : "\(Fmt.money(-diff)) mehr ausgegeben als geplant")" : "")")
+            Text(r.hasBankData
+                 ? (diff >= 0 ? "übrig laut Plan · \(Fmt.money(diff)) weniger ausgegeben als geplant" : "übrig laut Plan · \(Fmt.money(-diff)) mehr ausgegeben als geplant")
+                 : "übrig laut Plan" as LocalizedStringKey)
                 .font(.subheadline).foregroundStyle(Theme.muted)
         }
         .card(padding: 20)
@@ -1237,11 +1257,11 @@ private struct MonthReportSheet: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
             tile("Übrig laut Plan", Fmt.money(r.planRest), persons.joined(separator: " · "), nil)
             tile("Ausgegeben laut Bank", r.hasBankData ? Fmt.money(r.actualSpent) : "–",
-                 r.hasBankData ? "\(diff >= 0 ? "\(Fmt.money(diff)) unter Plan" : "\(Fmt.money(-diff)) über Plan") (\(Fmt.money(r.plannedSpent)) geplant)" : nil,
+                 r.hasBankData ? (diff >= 0 ? String(localized: "\(Fmt.money(diff)) unter Plan (\(Fmt.money(r.plannedSpent)) geplant)") : String(localized: "\(Fmt.money(-diff)) über Plan (\(Fmt.money(r.plannedSpent)) geplant)")) : nil,
                  r.hasBankData ? diff >= 0 : nil)
-            tile("Schulden abgebaut", Fmt.money(r.debtPaid), "noch \(Fmt.money(r.debtEnd)) · \(Fmt.money(r.interestPaid)) Zinsen", nil)
+            tile("Schulden abgebaut", Fmt.money(r.debtPaid), String(localized: "noch \(Fmt.money(r.debtEnd)) · \(Fmt.money(r.interestPaid)) Zinsen"), nil)
             if !(model.store?.project?.savings.isEmpty ?? true) {
-                tile("Erspartes", Fmt.money(r.savingsEnd), "\(r.savingsEnd >= r.savingsStart ? "+" : "−")\(Fmt.money(abs(r.savingsEnd - r.savingsStart))) im Monat", r.savingsEnd >= r.savingsStart)
+                tile("Erspartes", Fmt.money(r.savingsEnd), String(localized: "\(r.savingsEnd >= r.savingsStart ? "+" : "−")\(Fmt.money(abs(r.savingsEnd - r.savingsStart))) im Monat"), r.savingsEnd >= r.savingsStart)
             }
         }
         if !r.finished.isEmpty {
@@ -1261,12 +1281,14 @@ private struct MonthReportSheet: View {
             .card(padding: 14)
         }
         if r.hasBankData {
-            Text("Plan-Gesundheit: \(Int((r.healthRatio * 100).rounded())) % der Buchungen zugeordnet\(r.openItems > 0 ? " · \(Int(r.openItems)) offene Punkte" : " · alles erledigt")")
+            Text(r.openItems > 0
+                 ? "Plan-Gesundheit: \(Int((r.healthRatio * 100).rounded())) % der Buchungen zugeordnet · \(Int(r.openItems)) offene Punkte"
+                 : "Plan-Gesundheit: \(Int((r.healthRatio * 100).rounded())) % der Buchungen zugeordnet · alles erledigt" as LocalizedStringKey)
                 .font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 
-    private func tile(_ label: String, _ value: String, _ sub: String?, _ good: Bool?) -> some View {
+    private func tile(_ label: LocalizedStringKey, _ value: String, _ sub: String?, _ good: Bool?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.caption).foregroundStyle(Theme.muted)
             Text(value).font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
@@ -1349,17 +1371,17 @@ struct AffordSheet: View {
                 Section {
                     TextField("Was – z. B. Fernseher", text: $name)
                     LabeledContent("Preis") {
-                        TextField("0,00", value: $amount, format: .number.precision(.fractionLength(0...2)).locale(Locale(identifier: "de_DE")))
+                        TextField("0,00", value: $amount, format: .number.precision(.fractionLength(0...2)).locale(.current))
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
                     Stepper(value: $count, in: 1...120) {
                         LabeledContent("Raten (1 = sofort)", value: "\(count)")
                     }
                     LabeledContent("Zins % p. a.") {
-                        TextField("0", value: $interest, format: .number.precision(.fractionLength(0...2)).locale(Locale(identifier: "de_DE")))
+                        TextField("0", value: $interest, format: .number.precision(.fractionLength(0...2)).locale(.current))
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
-                    DatePicker(count == 1 ? "Bezahlt am" : "Erste Rate", selection: $first, displayedComponents: .date)
+                    DatePicker(count == 1 ? "Bezahlt am" : "Erste Rate" as LocalizedStringKey, selection: $first, displayedComponents: .date)
                     if let p = model.store?.project {
                         Picker("Wer zahlt", selection: Binding(get: { owner ?? p.persons.first?.id ?? "joint" }, set: { owner = $0 })) {
                             ForEach(p.persons, id: \.id) { Text($0.name).tag($0.id) }
@@ -1380,7 +1402,6 @@ struct AffordSheet: View {
             }
             .scrollContentBackground(.hidden)
             .pageBackground()
-            .environment(\.locale, Locale(identifier: "de_DE"))
             .navigationTitle("Kann ich mir das leisten?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1403,11 +1424,11 @@ struct AffordSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Taler(pose: v.tone == .pos ? .celebrate : .think, size: 44)
-                Text(v.tone == .pos ? "Passt: Es bleibt jeden Monat genug übrig." : v.tone == .warn ? "Knapp: Es geht, aber es bleibt wenig Puffer." : "Passt nicht ohne Abstriche.")
+                Text(v.tone == .pos ? "Passt: Es bleibt jeden Monat genug übrig." : v.tone == .warn ? "Knapp: Es geht, aber es bleibt wenig Puffer." : "Passt nicht ohne Abstriche." as LocalizedStringKey)
                     .font(.subheadline.weight(.bold)).foregroundStyle(v.tone.color)
             }
-            Text((v.debt.kind == .once ? "Einmal \(Fmt.money(v.monthly)) am \(Fmt.date(v.debt.firstDueDate))" : "\(count) × \(Fmt.money(v.monthly)) ab \(Fmt.date(v.debt.firstDueDate))")
-                 + (v.debt.kind == .loan ? " · \(Fmt.money(v.monthly * Double(count) - v.debt.amount)) Zinsen" : ""))
+            Text((v.debt.kind == .once ? String(localized: "Einmal \(Fmt.money(v.monthly)) am \(Fmt.date(v.debt.firstDueDate))") : String(localized: "\(count) × \(Fmt.money(v.monthly)) ab \(Fmt.date(v.debt.firstDueDate))"))
+                 + (v.debt.kind == .loan ? " · " + String(localized: "\(Fmt.money(v.monthly * Double(count) - v.debt.amount)) Zinsen") : ""))
                 .font(.footnote)
         }
         Text("Kleinster Monatsrest in der Zeit: \(Text(Fmt.money(v.restAfter)).bold())").font(.footnote)
@@ -1415,7 +1436,13 @@ struct AffordSheet: View {
             Text("Im \(PlanFmt.monthLabel(n.month)) fehlen \(Fmt.money(-n.rest)).").font(.footnote).foregroundStyle(Theme.warn)
         }
         if let low = v.low, let bal = low.accountBalance {
-            Text("Tiefster Kontostand: \(Fmt.money(bal)) im \(PlanFmt.monthLabel(low.month))\(v.baseLow?.accountBalance.map { " (ohne den Kauf \(Fmt.money($0)))" } ?? "")")
+            Group {
+                if let without = v.baseLow?.accountBalance {
+                    Text("Tiefster Kontostand: \(Fmt.money(bal)) im \(PlanFmt.monthLabel(low.month)) (ohne den Kauf \(Fmt.money(without)))")
+                } else {
+                    Text("Tiefster Kontostand: \(Fmt.money(bal)) im \(PlanFmt.monthLabel(low.month))")
+                }
+            }
                 .font(.footnote).foregroundStyle(bal < 0 && !v.alreadyNegative ? Theme.warn : Theme.text)
         }
         if v.alreadyNegative {
@@ -1447,5 +1474,34 @@ struct AffordSheet: View {
             await store.setScenario(id)
         }
         dismiss()
+    }
+}
+
+/// Region-aware date bits for the Auswertung (device region, not fixed German).
+private enum AW {
+    private static func formatter(_ template: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = .current
+        f.setLocalizedDateFormatFromTemplate(template)
+        return f
+    }
+    private static let dm = formatter("ddMM")
+    private static let my = formatter("yMM")
+    private static let months: [String] = {
+        let f = DateFormatter()
+        f.locale = .current
+        return f.standaloneMonthSymbols ?? []
+    }()
+
+    /// 1…12 → "März".
+    static func monthLong(_ m: Int) -> String { months.indices.contains(m - 1) ? months[m - 1] : "\(m)" }
+
+    /// "YYYY-MM-DD" → "05.03." / "3/5".
+    static func dayMonth(_ iso: String) -> String { PlanFmt.isoDate(iso).map { dm.string(from: $0) } ?? iso }
+
+    /// "YYYY-MM(-DD)" → "03/2027".
+    static func monthYear(_ iso: String?) -> String {
+        guard let iso, iso.count >= 7, let d = PlanFmt.isoDate("\(iso.prefix(7))-01") else { return "–" }
+        return my.string(from: d)
     }
 }

@@ -71,10 +71,10 @@ private final class ShareModel {
 
     func prepare() async {
         if AppGroup.local {
-            return phase = .failed("Belege an finanzbear senden geht nur mit einem eigenen Sync-Server (mit Paperless). Ohne Konto bleiben deine Daten nur auf dem Gerät.")
+            return phase = .failed(String(localized: "Belege an finanzbear senden geht nur mit einem eigenen Sync-Server (mit Paperless). Ohne Konto bleiben deine Daten nur auf dem Gerät."))
         }
         guard let token = Keychain.get(), let planId = AppGroup.planId else {
-            return phase = .failed("Du bist nicht angemeldet. Bitte öffne zuerst die finanzbear-App und melde dich an.")
+            return phase = .failed(String(localized: "Du bist nicht angemeldet. Bitte öffne zuerst die finanzbear-App und melde dich an."))
         }
         self.token = token
         self.planId = planId
@@ -83,7 +83,7 @@ private final class ShareModel {
             async let loaded = loadAttachments()
             try await checkPaperless()
             files = try await loaded
-            guard !files.isEmpty else { throw Failure(message: "Hier ist kein PDF und kein Bild dabei, das finanzbear ablegen kann.") }
+            guard !files.isEmpty else { throw Failure(message: String(localized: "Hier ist kein PDF und kein Bild dabei, das finanzbear ablegen kann.")) }
             if files.count == 1 { title = Self.baseName(files[0].filename) }
             phase = .ready
         } catch {
@@ -95,12 +95,12 @@ private final class ShareModel {
 
     private func checkPaperless() async throws {
         let (data, status) = try await request("/api/paperless/config")
-        if status == 401 { throw Failure(message: "Deine Anmeldung ist abgelaufen. Bitte öffne finanzbear und melde dich neu an.") }
+        if status == 401 { throw Failure(message: String(localized: "Deine Anmeldung ist abgelaufen. Bitte öffne finanzbear und melde dich neu an.")) }
         guard (200..<300).contains(status), let config = try? JSONDecoder().decode(Config.self, from: data) else {
-            throw Failure(message: "Der finanzbear-Server antwortet nicht richtig (\(status)).")
+            throw Failure(message: String(localized: "Der finanzbear-Server antwortet nicht richtig (\(status))."))
         }
         if !config.enabled {
-            throw Failure(message: "Paperless ist auf deinem finanzbear-Server nicht eingerichtet – Dokumente können deshalb nicht abgelegt werden.")
+            throw Failure(message: String(localized: "Paperless ist auf deinem finanzbear-Server nicht eingerichtet – Dokumente können deshalb nicht abgelegt werden."))
         }
     }
 
@@ -108,7 +108,7 @@ private final class ShareModel {
         let providers = (context?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
         var out: [SharedFile] = []
         for (i, p) in providers.prefix(10).enumerated() {
-            let name = p.suggestedName.map { Self.baseName($0) }.flatMap { $0.isEmpty ? nil : $0 } ?? "Dokument \(i + 1)"
+            let name = p.suggestedName.map { Self.baseName($0) }.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Dokument \(i + 1)")
             if p.hasItemConformingToTypeIdentifier(UTType.pdf.identifier) {
                 let data = try await Self.load(p, .pdf)
                 out.append(SharedFile(data: data, filename: "\(name).pdf", mime: "application/pdf"))
@@ -119,14 +119,14 @@ private final class ShareModel {
                 out.append(SharedFile(data: jpeg, filename: "\(name).jpg", mime: "image/jpeg"))
             }
         }
-        if out.contains(where: { $0.data.count > maxUpload }) { throw Failure(message: "Die Datei ist zu groß (höchstens 50 MB).") }
+        if out.contains(where: { $0.data.count > maxUpload }) { throw Failure(message: String(localized: "Die Datei ist zu groß (höchstens 50 MB).")) }
         return out
     }
 
     private static func load(_ provider: NSItemProvider, _ type: UTType) async throws -> Data {
         try await withCheckedThrowingContinuation { cont in
             _ = provider.loadDataRepresentation(for: type) { data, error in
-                if let data { cont.resume(returning: data) } else { cont.resume(throwing: error ?? Failure(message: "Datei nicht lesbar")) }
+                if let data { cont.resume(returning: data) } else { cont.resume(throwing: error ?? Failure(message: String(localized: "Datei nicht lesbar"))) }
             }
         }
     }
@@ -153,14 +153,14 @@ private final class ShareModel {
         var done = 0
         do {
             for (i, f) in files.enumerated() {
-                phase = .sending(files.count > 1 ? "Dokument \(i + 1) von \(files.count) …" : "Wird hochgeladen …")
+                phase = .sending(files.count > 1 ? String(localized: "Dokument \(i + 1) von \(files.count) …") : String(localized: "Wird hochgeladen …"))
                 let t = base.isEmpty ? "" : (files.count > 1 ? "\(base) (\(i + 1))" : base)
                 var q = URLComponents()
                 q.queryItems = [URLQueryItem(name: "filename", value: f.filename), URLQueryItem(name: "title", value: t)]
                 let (data, status) = try await request("/api/plans/\(planId)/paperless/upload?\(q.percentEncodedQuery ?? "")", method: "POST", body: f.data, contentType: f.mime)
-                if status == 401 { throw Failure(message: "Deine Anmeldung ist abgelaufen. Bitte öffne finanzbear und melde dich neu an.") }
+                if status == 401 { throw Failure(message: String(localized: "Deine Anmeldung ist abgelaufen. Bitte öffne finanzbear und melde dich neu an.")) }
                 guard (200..<300).contains(status), let doc = try? JSONDecoder().decode(DocInfo.self, from: data) else {
-                    throw Failure(message: Self.errorText(data) ?? "Hochladen fehlgeschlagen (\(status)).")
+                    throw Failure(message: Self.errorText(data) ?? String(localized: "Hochladen fehlgeschlagen (\(status))."))
                 }
                 var local: String?
                 if f.data.count <= maxLocalCopy {
@@ -173,11 +173,11 @@ private final class ShareModel {
                 ))
                 done += 1
             }
-            phase = .done(done == 1 ? "In Paperless abgelegt. Ordne es in finanzbear unter „Neue Dokumente“ zu." : "\(done) Dokumente in Paperless abgelegt. Ordne sie in finanzbear unter „Neue Dokumente“ zu.")
+            phase = .done(done == 1 ? String(localized: "In Paperless abgelegt. Ordne es in finanzbear unter „Neue Dokumente“ zu.") : String(localized: "\(done) Dokumente in Paperless abgelegt. Ordne sie in finanzbear unter „Neue Dokumente“ zu."))
             try? await Task.sleep(for: .seconds(1.6))
             context?.completeRequest(returningItems: nil)
         } catch {
-            let prefix = done > 0 ? "\(done) von \(files.count) abgelegt. " : ""
+            let prefix = done > 0 ? String(localized: "\(done) von \(files.count) abgelegt. ") : ""
             phase = .failed(prefix + error.localizedDescription)
         }
     }
@@ -193,7 +193,7 @@ private final class ShareModel {
     // ---------- http ----------
 
     private func request(_ path: String, method: String = "GET", body: Data? = nil, contentType: String? = nil) async throws -> (Data, Int) {
-        guard let url = URL(string: server + path) else { throw Failure(message: "Ungültige Serveradresse.") }
+        guard let url = URL(string: server + path) else { throw Failure(message: String(localized: "Ungültige Serveradresse.")) }
         var req = URLRequest(url: url)
         req.httpMethod = method
         // Paperless reads (OCR) the document before the server answers – up to a minute and a half.
@@ -208,7 +208,7 @@ private final class ShareModel {
             let (data, res) = try await URLSession.shared.data(for: req)
             return (data, (res as? HTTPURLResponse)?.statusCode ?? 0)
         } catch {
-            throw Failure(message: "finanzbear-Server nicht erreichbar: \(error.localizedDescription)")
+            throw Failure(message: String(localized: "finanzbear-Server nicht erreichbar: \(error.localizedDescription)"))
         }
     }
 

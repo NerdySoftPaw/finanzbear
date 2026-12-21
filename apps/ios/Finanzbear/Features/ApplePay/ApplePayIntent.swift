@@ -73,7 +73,7 @@ enum ApplePayCapture {
         let category: String
         /// Not yet on the server (offline): sent on the next app start.
         var queued: Bool
-        var message: String { "\(name): \(Fmt.money(amount)) erfasst" }
+        var message: String { String(localized: "\(name): \(Fmt.money(amount)) erfasst") }
     }
 
     struct Failure: LocalizedError {
@@ -91,7 +91,7 @@ enum ApplePayCapture {
     @MainActor
     static func capture(amount raw: Double, merchant: String, card: String?) async throws -> Captured {
         let amount = (abs(raw) * 100).rounded() / 100
-        guard amount > 0 else { throw Failure(message: "Kein Betrag übergeben.") }
+        guard amount > 0 else { throw Failure(message: String(localized: "Kein Betrag übergeben.")) }
         var (captured, pending) = try await HeadlessStore.with { store, project in
             let name = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
             let guess: Guess = try await Engine.shared.call("native.learnFromMerchant", [project, name.isEmpty ? "Apple Pay" : name, store.myPersonId])
@@ -122,7 +122,7 @@ enum ApplePayNotification {
 
     /// Registered at launch (AppDelegate), so "Ändern" shows on the notification.
     static func registerCategory() {
-        let edit = UNNotificationAction(identifier: editAction, title: "Ändern", options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "pencil"))
+        let edit = UNNotificationAction(identifier: editAction, title: String(localized: "Ändern"), options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "pencil"))
         let cat = UNNotificationCategory(identifier: category, actions: [edit], intentIdentifiers: [], options: [])
         // The only category finanzbear uses (reminders have none).
         UNUserNotificationCenter.current().setNotificationCategories([cat])
@@ -131,8 +131,8 @@ enum ApplePayNotification {
     static func captured(_ r: ApplePayCapture.Captured) async {
         let c = UNMutableNotificationContent()
         c.title = r.message
-        var lines = [r.category.isEmpty ? "Ohne Kategorie" : r.category]
-        if r.queued { lines.append("wird gesendet, sobald finanzbear online ist") }
+        var lines = [r.category.isEmpty ? String(localized: "Ohne Kategorie") : r.category]
+        if r.queued { lines.append(String(localized: "wird gesendet, sobald finanzbear online ist")) }
         c.body = lines.joined(separator: " · ")
         c.sound = .default
         c.categoryIdentifier = category
@@ -143,7 +143,7 @@ enum ApplePayNotification {
 
     static func failed(merchant: String, amount: Double, error: String) async {
         let c = UNMutableNotificationContent()
-        c.title = "Apple-Pay-Zahlung nicht erfasst"
+        c.title = String(localized: "Apple-Pay-Zahlung nicht erfasst")
         c.body = "\(merchant): \(Fmt.money(abs(amount))) – \(error)"
         c.sound = .default
         c.threadIdentifier = category

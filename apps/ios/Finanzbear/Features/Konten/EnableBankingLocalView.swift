@@ -65,7 +65,7 @@ enum EbSync {
     /// Fetches the plan's connections (`force`: also the recently fetched); returns a summary.
     @discardableResult
     static func run(store: PlanStore, force: Bool) async -> String {
-        guard EnableBankingKey.stored else { return "Kein Enable-Banking-Schlüssel hinterlegt." }
+        guard EnableBankingKey.stored else { return String(localized: "Kein Enable-Banking-Schlüssel hinterlegt.") }
         let now = Date().timeIntervalSince1970
         let due = EbConnections.load().filter {
             $0.planId == store.planId && !$0.expired && (force ? now - ($0.lastSyncAt ?? 0) > 60 : now - ($0.lastSyncAt ?? 0) > autoEvery)
@@ -82,7 +82,7 @@ enum EbSync {
                 if r.added > 0 || r.balanceSet { await store.update(project) }
                 c.lastSyncDay = today
                 c.lastError = nil
-                parts.append("\(c.bankName): \(r.added == 1 ? "1 neue Buchung" : "\(r.added) neue Buchungen")")
+                parts.append("\(c.bankName): \(String(localized: "\(r.added) neue Buchungen"))")
             } catch {
                 c.lastError = error.localizedDescription
                 parts.append("\(c.bankName): \(error.localizedDescription)")
@@ -90,7 +90,7 @@ enum EbSync {
             c.lastSyncAt = Date().timeIntervalSince1970
             EbConnections.upsert(c)
         }
-        return parts.isEmpty ? "Alles aktuell." : parts.joined(separator: " · ")
+        return parts.isEmpty ? String(localized: "Alles aktuell.") : parts.joined(separator: " · ")
     }
 }
 
@@ -149,7 +149,7 @@ struct EnableBankingLocalView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(KT.accountName(p, c.planAccount)).font(.subheadline.weight(.semibold))
                             Text([c.bankName, c.accountName, c.isIban ? KT.maskIban(c.accountId) : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted)
-                            Text(c.expired ? "Bankfreigabe abgelaufen – neu verbinden" : "Abgerufen \(KT.ago(c.lastSyncAt)) · Freigabe bis \(KT.day(c.validUntil))")
+                            Text(c.expired ? String(localized: "Bankfreigabe abgelaufen – neu verbinden") : String(localized: "Abgerufen \(KT.ago(c.lastSyncAt)) · Freigabe bis \(KT.day(c.validUntil))"))
                                 .font(.caption).foregroundStyle(c.expired || c.validUntil - Date().timeIntervalSince1970 < 14 * 86400 ? Theme.warn : Theme.muted)
                             if let e = c.lastError { Text(e).font(.caption).foregroundStyle(Theme.warn) }
                         }
@@ -252,11 +252,11 @@ private struct EbKeySection: View {
                         .font(.footnote).foregroundStyle(Theme.muted)
                     Link("Anleitung (ca. 10 Min.)", destination: BankKeySection.guide).font(.footnote)
                     Text("Redirect-URL für deine Anwendung").font(.caption).foregroundStyle(Theme.muted)
-                    Text("https://finanzbear.de/bank/return").font(.footnote.monospaced()).textSelection(.enabled)
+                    Text(verbatim: "https://finanzbear.de/bank/return").font(.footnote.monospaced()).textSelection(.enabled)
                 }
                 .padding(.vertical, 4)
                 TextField("App-ID (Application ID)", text: $appId).autocorrectionDisabled().font(.footnote.monospaced())
-                Button(pem.isEmpty ? "Schlüsseldatei (.pem) wählen" : "Schlüssel geladen – andere Datei wählen", systemImage: "key") { importing = true }
+                Button(pem.isEmpty ? String(localized: "Schlüsseldatei (.pem) wählen") : String(localized: "Schlüssel geladen – andere Datei wählen"), systemImage: "key") { importing = true }
                 Button {
                     Task { await save() }
                 } label: {
@@ -288,7 +288,7 @@ private struct EbKeySection: View {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let s = try? String(contentsOf: url, encoding: .utf8), s.contains("PRIVATE KEY") else {
-            error = "Die Datei enthält keinen privaten Schlüssel (-----BEGIN PRIVATE KEY-----)."
+            error = String(localized: "Die Datei enthält keinen privaten Schlüssel (-----BEGIN PRIVATE KEY-----).")
             return
         }
         error = nil
@@ -413,7 +413,7 @@ struct EbConnectSheet: View {
         let state = UUID().uuidString
         do {
             let s: Started = try await Engine.shared.callAsync("enablebanking.start", [JSON.object(["name": .string(b.name), "country": .string(b.country)]), state])
-            guard let url = URL(string: s.url) else { throw API.Failure.network("Ungültige Adresse der Bank") }
+            guard let url = URL(string: s.url) else { throw API.Failure.network(String(localized: "Ungültige Adresse der Bank")) }
             let back: URL
             do {
                 back = try await Login.shared.open(url)
@@ -422,9 +422,9 @@ struct EbConnectSheet: View {
             }
             let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let value = { (n: String) in items.first { $0.name == n }?.value }
-            guard value("state") == state else { throw API.Failure.network("Anmeldung abgelaufen – bitte noch einmal verbinden.") }
+            guard value("state") == state else { throw API.Failure.network(String(localized: "Anmeldung abgelaufen – bitte noch einmal verbinden.")) }
             if let e = value("error") { throw API.Failure.network(value("error_description") ?? e) }
-            guard let code = value("code") else { throw API.Failure.network("Die Bank hat keine Freigabe geschickt.") }
+            guard let code = value("code") else { throw API.Failure.network(String(localized: "Die Bank hat keine Freigabe geschickt.")) }
             let session: Session = try await Engine.shared.callAsync("enablebanking.session", [code])
             if let only = autoPick(session.accounts) {
                 await link(b, session, only)

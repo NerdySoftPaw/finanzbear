@@ -1,0 +1,296 @@
+{
+  "sourceLanguage" : "de",
+  "strings" : {
+    "%lld Dokumente in Paperless abgelegt. Ordne sie in finanzbear unter „Neue Dokumente“ zu." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokument in Paperless abgelegt. Ordne es in finanzbear unter „Neue Dokumente“ zu."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Dokumente in Paperless abgelegt. Ordne sie in finanzbear unter „Neue Dokumente“ zu."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld document filed in Paperless. Assign it in finanzbear under “New documents”."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld documents filed in Paperless. Assign them in finanzbear under “New documents”."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld von %lld abgelegt. " : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld filed. "
+          }
+        }
+      }
+    },
+    "Abbrechen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "An finanzbear senden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send to finanzbear"
+          }
+        }
+      }
+    },
+    "Belege an finanzbear senden geht nur mit einem eigenen Sync-Server (mit Paperless). Ohne Konto bleiben deine Daten nur auf dem Gerät." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending receipts to finanzbear only works with your own sync server (with Paperless). Without an account your data stays on this device only."
+          }
+        }
+      }
+    },
+    "Das Dokument landet in Paperless; in finanzbear ordnest du es danach einem Eintrag zu oder erfasst es als Ausgabe." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The document goes to Paperless; in finanzbear you then assign it to an entry or record it as an expense."
+          }
+        }
+      }
+    },
+    "Datei nicht lesbar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File can't be read"
+          }
+        }
+      }
+    },
+    "Deine Anmeldung ist abgelaufen. Bitte öffne finanzbear und melde dich neu an." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your sign-in has expired. Please open finanzbear and sign in again."
+          }
+        }
+      }
+    },
+    "Der finanzbear-Server antwortet nicht richtig (%lld)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The finanzbear server isn't responding properly (%lld)."
+          }
+        }
+      }
+    },
+    "Die Datei ist zu groß (höchstens 50 MB)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is too large (max. 50 MB)."
+          }
+        }
+      }
+    },
+    "Dokument %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Document %lld"
+          }
+        }
+      }
+    },
+    "Dokument %lld von %lld …" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Document %lld of %lld …"
+          }
+        }
+      }
+    },
+    "Du bist nicht angemeldet. Bitte öffne zuerst die finanzbear-App und melde dich an." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're not signed in. Please open the finanzbear app first and sign in."
+          }
+        }
+      }
+    },
+    "Einen Moment …" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One moment …"
+          }
+        }
+      }
+    },
+    "Hier ist kein PDF und kein Bild dabei, das finanzbear ablegen kann." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There's no PDF or image here that finanzbear can file."
+          }
+        }
+      }
+    },
+    "Hochladen fehlgeschlagen (%lld)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload failed (%lld)."
+          }
+        }
+      }
+    },
+    "In Paperless abgelegt. Ordne es in finanzbear unter „Neue Dokumente“ zu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filed in Paperless. Assign it in finanzbear under “New documents”."
+          }
+        }
+      }
+    },
+    "Paperless ist auf deinem finanzbear-Server nicht eingerichtet – Dokumente können deshalb nicht abgelegt werden." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless isn't set up on your finanzbear server – so documents can't be filed."
+          }
+        }
+      }
+    },
+    "Paperless liest das Dokument – das kann bis zu einer Minute dauern." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paperless is reading the document – this can take up to a minute."
+          }
+        }
+      }
+    },
+    "Plan: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan: %@"
+          }
+        }
+      }
+    },
+    "Schließen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "Senden" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Titel (optional)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title (optional)"
+          }
+        }
+      }
+    },
+    "Ungültige Serveradresse." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid server address."
+          }
+        }
+      }
+    },
+    "Wird hochgeladen …" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading …"
+          }
+        }
+      }
+    },
+    "finanzbear-Server nicht erreichbar: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't reach finanzbear server: %@"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
