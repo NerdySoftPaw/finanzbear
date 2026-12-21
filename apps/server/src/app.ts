@@ -5,6 +5,7 @@ import { cors } from "hono/cors";
 import type { UpgradeWebSocket } from "hono/ws";
 import { registerAuthApi, registerLogin } from "./auth";
 import { registerBank } from "./bank";
+import { registerFints } from "./fints";
 import type { Config } from "./config";
 import { Db } from "./db";
 import { AppError } from "./error";
@@ -121,6 +122,7 @@ export function createApp(s: State, upgradeWebSocket: UpgradeWebSocket): Hono {
   registerMap(api, s);
   registerFuel(api, s);
   registerBank(api, s);
+  registerFints(api, s);
   registerRules(api, s);
   registerPublic(api, s);
   registerSuggest(api, s);

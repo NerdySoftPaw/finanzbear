@@ -97,6 +97,7 @@ Authentik doesn't send `email_verified` by default – set `OIDC_REQUIRE_VERIFIE
 | Fuel prices | `TANKERKOENIG_API_KEY` |
 | Documents in Paperless-ngx | `PAPERLESS_URL`, `PAPERLESS_TOKEN`, `PAPERLESS_PUBLIC_URL` |
 | Bank access | `BANK_KEY_SECRET` (`openssl rand -base64 32`); each user then adds their own Enable Banking application in the settings ([guide](enable-banking.md)) |
+| FinTS fetched by the server | `FINTS_PRODUCT_ID` – your own registration with the Deutsche Kreditwirtschaft (free); without it FinTS stays in the app |
 
 All settings: [README → Server configuration](../README.md#server-configuration).
 

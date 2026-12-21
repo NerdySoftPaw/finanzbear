@@ -308,7 +308,7 @@ const ts = () => {
 /** An op written by the server itself (bank fetch, assignment rules). */
 export const serverOp = (kind: Kind, id: string, set: Record<string, unknown>): Op => ({ opId: uuidv4(), kind, id, ts: ts(), set, delete: false });
 
-function accountEntity(s: State, planId: string, account: string): J | null {
+export function accountEntity(s: State, planId: string, account: string): J | null {
   const r = s.db.get<{ data: string }>("SELECT data FROM entities WHERE plan_id = ? AND kind = 'account' AND id = ? AND deleted = 0", planId, account);
   try {
     return r ? (JSON.parse(r.data) as J) : null;
@@ -562,7 +562,13 @@ export function registerBank(api: Hono, s: State) {
   // enabled: this user can connect banks (own key stored); byok: the server can store keys.
   route(api, "get", "/bank/config", { summary: "Ob der Bankabruf eingerichtet ist" }, (c) => {
     const a = authUser(s, c);
-    return c.json({ enabled: !!keyOf(s, a.user.id), byok: byok(s), redirectUrl: `${s.config.publicUrl}/api/bank/callback` });
+    return c.json({
+      enabled: !!keyOf(s, a.user.id),
+      byok: byok(s),
+      redirectUrl: `${s.config.publicUrl}/api/bank/callback`,
+      // FinTS connections can be handed to the server (own product registration of the operator).
+      fints: byok(s) && !!s.config.fintsProductId,
+    });
   });
 
   route(api, "get", "/me/bank-key", { summary: "Eigener Enable-Banking-Schlüssel (ohne den Schlüssel selbst)" }, (c) => {

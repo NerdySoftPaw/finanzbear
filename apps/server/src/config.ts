@@ -39,6 +39,8 @@ export interface Config {
   openaiBaseUrl: string;
   /** Master key (base64, 32 bytes) that encrypts the users' own Enable Banking keys. Empty = bank access off. */
   bankKeySecret: string;
+  /** FinTS product registration (Deutsche Kreditwirtschaft) of this operator; empty = no FinTS on the server. */
+  fintsProductId: string;
   enablebankingUrl: string;
   tankerkoenigKey: string;
   tankerkoenigUrl: string;
@@ -109,6 +111,7 @@ export function fromEnv(env: Env = process.env): Config {
     openaiModel: v("OPENAI_MODEL", "gpt-5-nano"),
     openaiBaseUrl: trimSlash(v("OPENAI_BASE_URL", "https://api.openai.com/v1")),
     bankKeySecret: v("BANK_KEY_SECRET", ""),
+    fintsProductId: v("FINTS_PRODUCT_ID", ""),
     enablebankingUrl: trimSlash(v("ENABLEBANKING_URL", "https://api.enablebanking.com")),
     tankerkoenigKey: v("TANKERKOENIG_API_KEY", ""),
     tankerkoenigUrl: trimSlash(v("TANKERKOENIG_URL", "https://creativecommons.tankerkoenig.de/json")),

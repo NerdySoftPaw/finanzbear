@@ -100,7 +100,7 @@ describe("bank keys (BYOK)", () => {
     };
 
     let [st, cfg] = await json(anna, "GET", "/api/bank/config");
-    expect(cfg).toEqual({ enabled: false, byok: true, redirectUrl: "https://finanzbear.example/api/bank/callback" });
+    expect(cfg).toEqual({ enabled: false, byok: true, redirectUrl: "https://finanzbear.example/api/bank/callback", fints: false });
     [st] = await json(anna, "GET", "/api/bank/aspsps?country=DE");
     expect(st, "no own key: no bank list").toBe(400);
 

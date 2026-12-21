@@ -82,6 +82,7 @@ npm test -w web
 | `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web push reminders |
 | `APNS_KEY` / `APNS_KEY_ID` / `APNS_TEAM_ID` / `APNS_TOPIC` | Push to the native app (optional) |
 | `BANK_KEY_SECRET` | Bank access via Enable Banking (optional): 32 random bytes, base64 (`openssl rand -base64 32`). Every user stores their own Enable Banking application in the settings; the server keeps it encrypted with this key. Losing or changing it means users enter their key again. |
+| `FINTS_PRODUCT_ID` | FinTS on the server (optional, needs `BANK_KEY_SECRET`): your own product registration with the Deutsche Kreditwirtschaft ([fints.org](https://www.fints.org/de/hersteller/produktregistrierung)). Users can then hand a FinTS connection from the app to the server ("Auf Server-Abruf umstellen"); login and PIN are stored encrypted, the server fetches about hourly 6–23 h. Never put the id into code or a public image. |
 | `PAPERLESS_URL` / `PAPERLESS_PUBLIC_URL` / `PAPERLESS_TOKEN` | Documents in Paperless-ngx (optional) |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | Reading contracts and receipts (optional) |
 | `TANKERKOENIG_API_KEY` | Fuel prices (optional) |

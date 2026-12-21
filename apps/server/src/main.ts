@@ -4,6 +4,7 @@ import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
 import { createApp, createState } from "./app";
 import { startBankScheduler } from "./bank";
+import { startFintsScheduler } from "./fints";
 import { fromEnv } from "./config";
 import { createInviteLink, ensureSetupLink } from "./passkey";
 import { startScheduler, Vapid } from "./push";
@@ -42,7 +43,7 @@ const [host, portStr] = config.bind.includes(":") ? [config.bind.slice(0, config
 const server = serve({ fetch: root.fetch, hostname: host, port: Number(portStr) }, (info) => console.info(`finanzbear läuft auf ${info.address}:${info.port} (DB ${config.databasePath})`));
 injectWebSocket(server);
 
-const stops = [startScheduler(state), startBankScheduler(state)];
+const stops = [startScheduler(state), startBankScheduler(state), startFintsScheduler(state)];
 
 // Ctrl-C locally, SIGTERM from Kubernetes: close cleanly so the WAL is checkpointed.
 let closing = false;
