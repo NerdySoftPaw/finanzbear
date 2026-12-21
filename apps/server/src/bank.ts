@@ -1,10 +1,13 @@
 // Bank access via Enable Banking (PSD2 aggregator; restricted mode = own accounts only).
+// Bring your own key: every user stores their own Enable Banking application (app id +
+// private key, encrypted with BANK_KEY_SECRET); a connection is always fetched with the
+// key of the user who connected it.
 //
 // The user authorises at the bank; the server keeps only the session id – never bank
 // credentials – and fetches balance and booked transactions a few times a day. They
 // are written into the plan like any client change: `booking` entities (source "bank")
 // and the account's known balance plus the covered period.
-import { createPrivateKey, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createPrivateKey, randomBytes } from "node:crypto";
 import { addDays, fixed, round, STATEMENT_PREFIX, type IsoDate, type Kind } from "@finanzbear/core";
 import type { Context, Hono } from "hono";
 import { SignJWT } from "jose";
@@ -31,18 +34,71 @@ const FIRST_DAYS = 89;
 const OVERLAP_DAYS = 7;
 const AUTH_TTL = 30 * 60;
 
-export const configured = (s: State) => !!s.config.enablebankingAppId && !!s.config.enablebankingKey;
+/** The server can store users' keys (BANK_KEY_SECRET set). */
+export const byok = (s: State) => !!s.config.bankKeySecret;
 
-async function jwt(s: State): Promise<string> {
+/** A user's own Enable Banking application. */
+export interface EbKey {
+  appId: string;
+  pem: string;
+}
+
+const ENC_V = "v1";
+const master = (s: State) => Buffer.from(s.config.bankKeySecret, "base64");
+
+/** AES-256-GCM, bound to the user (AAD), so a row copied to another user does not decrypt. */
+export function sealKey(s: State, userId: string, pem: string): string {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", master(s), iv);
+  c.setAAD(Buffer.from(userId));
+  const ct = Buffer.concat([c.update(pem, "utf8"), c.final()]);
+  return `${ENC_V}:${Buffer.concat([iv, c.getAuthTag(), ct]).toString("base64")}`;
+}
+
+export function openKey(s: State, userId: string, sealed: string): string {
+  const [v, b64] = sealed.split(":", 2);
+  if (v !== ENC_V || !b64) throw new Error("unbekanntes Format");
+  const raw = Buffer.from(b64, "base64");
+  const d = createDecipheriv("aes-256-gcm", master(s), raw.subarray(0, 12));
+  d.setAAD(Buffer.from(userId));
+  d.setAuthTag(raw.subarray(12, 28));
+  return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString("utf8");
+}
+
+const NO_KEY = "Kein eigener Enable-Banking-Schlüssel hinterlegt (Einstellungen → Bankzugang).";
+
+/** The user's key, or null (not stored, or BANK_KEY_SECRET missing/changed). */
+export function keyOf(s: State, userId: string): EbKey | null {
+  if (!byok(s)) return null;
+  const r = s.db.get<{ app_id: string; key_enc: string }>("SELECT app_id, key_enc FROM bank_keys WHERE user_id = ?", userId);
+  if (!r) return null;
+  try {
+    return { appId: r.app_id, pem: openKey(s, userId, r.key_enc) };
+  } catch (e) {
+    console.warn(`Bank-Schlüssel von ${userId} nicht lesbar: ${(e as Error).message}`);
+    return null;
+  }
+}
+
+const needKey = (s: State, userId: string): EbKey => {
+  const k = keyOf(s, userId);
+  if (!k) throw badRequest(NO_KEY);
+  return k;
+};
+
+/** Normalises a pasted key (literal \n from env-style input, CRLF). */
+const normPem = (pem: string) => pem.replaceAll("\\n", "\n").replaceAll("\r\n", "\n").trim() + "\n";
+
+async function jwt(k: EbKey): Promise<string> {
   let key;
   try {
-    key = createPrivateKey(s.config.enablebankingKey.replaceAll("\\n", "\n"));
+    key = createPrivateKey(k.pem);
   } catch (e) {
     throw internal(`Enable Banking Schlüssel: ${(e as Error).message}`);
   }
   const iat = now();
   return new SignJWT({ iss: "enablebanking.com", aud: "api.enablebanking.com", iat, exp: iat + 3600 })
-    .setProtectedHeader({ alg: "RS256", typ: "JWT", kid: s.config.enablebankingAppId })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT", kid: k.appId })
     .sign(key);
 }
 
@@ -66,10 +122,10 @@ class EbError extends Error {
   }
 }
 
-async function call(s: State, method: string, path: string, payload: unknown, psu: Psu): Promise<J> {
+async function call(s: State, k: EbKey, method: string, path: string, payload: unknown, psu: Psu): Promise<J> {
   let token: string;
   try {
-    token = await jwt(s);
+    token = await jwt(k);
   } catch (e) {
     throw new EbError((e as Error).message, false);
   }
@@ -347,20 +403,20 @@ async function store(s: State, link: Link, txs: BankTx[], balance: number | null
   return changed;
 }
 
-async function fetchAndStore(s: State, link: Link, psu: Psu): Promise<[number, IsoDate]> {
+async function fetchAndStore(s: State, k: EbKey, link: Link, psu: Psu): Promise<[number, IsoDate]> {
   const [today] = localToday(s.config.timezone);
   const first = link.synced_from && isValidDate(link.synced_from) ? link.synced_from : null;
   const last = link.last_sync != null ? localDate(s.config.timezone, link.last_sync) : null;
   const from = first && last ? addDays(last, -OVERLAP_DAYS) : addDays(today, -FIRST_DAYS);
   const uid = link.account_uid;
-  const balances = await call(s, "GET", `/accounts/${uid}/balances`, undefined, psu);
+  const balances = await call(s, k, "GET", `/accounts/${uid}/balances`, undefined, psu);
   const balance = pickBalance(Array.isArray(balances.balances) ? balances.balances : []);
   const raw: unknown[] = [];
   let cont: string | null = null;
   for (let i = 0; i < 50; i++) {
     let path = `/accounts/${uid}/transactions?date_from=${from}`;
     if (cont) path += `&continuation_key=${urlencode(cont)}`;
-    const page = await call(s, "GET", path, undefined, psu);
+    const page = await call(s, k, "GET", path, undefined, psu);
     if (Array.isArray(page.transactions)) raw.push(...page.transactions);
     cont = typeof page.continuation_key === "string" && page.continuation_key !== "" ? page.continuation_key : null;
     if (!cont) break;
@@ -376,8 +432,13 @@ async function fetchAndStore(s: State, link: Link, psu: Psu): Promise<[number, I
 
 /** Fetches balance and transactions of one account and writes them into the plan. */
 async function syncLink(s: State, link: Link, psu: Psu): Promise<number> {
+  const k = keyOf(s, link.user_id);
+  if (!k) {
+    record(s, link, NO_KEY, null);
+    throw badRequest(NO_KEY);
+  }
   try {
-    const [n, from] = await fetchAndStore(s, link, psu);
+    const [n, from] = await fetchAndStore(s, k, link, psu);
     record(s, link, null, from);
     return n;
   } catch (e) {
@@ -389,8 +450,8 @@ async function syncLink(s: State, link: Link, psu: Psu): Promise<number> {
 
 /** Background job: fetches every connected account about three times a day. */
 export function startBankScheduler(s: State): () => void {
-  if (!configured(s)) {
-    console.info("Bankabruf aus (ENABLEBANKING_APP_ID/ENABLEBANKING_KEY nicht gesetzt)");
+  if (!byok(s)) {
+    console.info("Bankabruf aus (BANK_KEY_SECRET nicht gesetzt)");
     return () => {};
   }
   let running = false;
@@ -421,6 +482,7 @@ export function startBankScheduler(s: State): () => void {
 // ---------- endpoints ----------
 
 const Aspsps = z.object({ country: z.string().optional() });
+const BankKey = z.object({ appId: z.string().max(64), key: z.string().max(16_384) });
 const Connect = z.object({
   account: z.string(),
   aspsp: z.object({ name: z.string(), country: z.string() }),
@@ -450,9 +512,11 @@ async function finish(s: State, c: Context): Promise<void> {
   if (q.error !== undefined) throw q.error_description ?? q.error;
   if (q.code === undefined) throw "Die Bank hat keine Freigabe geschickt.";
   const psu = psuOf(c);
+  const k = keyOf(s, row.user_id);
+  if (!k) throw NO_KEY;
   let sess: J;
   try {
-    sess = await call(s, "POST", "/sessions", { code: q.code }, psu);
+    sess = await call(s, k, "POST", "/sessions", { code: q.code }, psu);
   } catch (e) {
     throw (e as Error).message;
   }
@@ -495,17 +559,69 @@ async function finish(s: State, c: Context): Promise<void> {
 }
 
 export function registerBank(api: Hono, s: State) {
+  // enabled: this user can connect banks (own key stored); byok: the server can store keys.
   route(api, "get", "/bank/config", { summary: "Ob der Bankabruf eingerichtet ist" }, (c) => {
-    authUser(s, c);
-    return c.json({ enabled: configured(s) });
+    const a = authUser(s, c);
+    return c.json({ enabled: !!keyOf(s, a.user.id), byok: byok(s), redirectUrl: `${s.config.publicUrl}/api/bank/callback` });
+  });
+
+  route(api, "get", "/me/bank-key", { summary: "Eigener Enable-Banking-Schlüssel (ohne den Schlüssel selbst)" }, (c) => {
+    const a = authUser(s, c);
+    if (!byok(s)) throw notFound();
+    const r = s.db.get<{ app_id: string; updated_at: number }>("SELECT app_id, updated_at FROM bank_keys WHERE user_id = ?", a.user.id);
+    return c.json({
+      configured: !!r,
+      readable: r ? !!keyOf(s, a.user.id) : false,
+      appId: r?.app_id ?? null,
+      updatedAt: r?.updated_at ?? null,
+      redirectUrl: `${s.config.publicUrl}/api/bank/callback`,
+    });
+  });
+
+  route(api, "put", "/me/bank-key", { summary: "Eigenen Enable-Banking-Schlüssel speichern (wird geprüft)", body: BankKey }, async (c) => {
+    const a = authUser(s, c);
+    if (!byok(s)) throw notFound();
+    const req = await body(c, BankKey);
+    const appId = req.appId.trim();
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(appId)) throw badRequest("App-ID ungültig (die UUID der Anwendung aus dem Enable-Banking-Kontrollbereich)");
+    const pem = normPem(req.key);
+    try {
+      const key = createPrivateKey(pem);
+      if (key.asymmetricKeyType !== "rsa") throw new Error("kein RSA-Schlüssel");
+    } catch (e) {
+      throw badRequest(`Privater Schlüssel nicht lesbar: ${(e as Error).message}`);
+    }
+    // One real call, so a wrong app id or a key of another application shows up now.
+    await call(s, { appId, pem }, "GET", "/aspsps?country=DE&psu_type=personal&service=AIS", undefined, {}).catch((e) =>
+      Promise.reject(badRequest(e instanceof EbError ? `Enable Banking lehnt den Schlüssel ab – ${e.message}` : (e as Error).message)),
+    );
+    const t = now();
+    s.db.run(
+      `INSERT INTO bank_keys (user_id, app_id, key_enc, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id) DO UPDATE SET app_id = excluded.app_id, key_enc = excluded.key_enc, updated_at = excluded.updated_at`,
+      a.user.id,
+      appId,
+      sealKey(s, a.user.id, pem),
+      t,
+      t,
+    );
+    return c.json({ ok: true, appId });
+  });
+
+  // Connections made with this key stop fetching (sessions belong to the application).
+  route(api, "delete", "/me/bank-key", { summary: "Eigenen Enable-Banking-Schlüssel löschen" }, (c) => {
+    const a = authUser(s, c);
+    if (!byok(s)) throw notFound();
+    s.db.run("DELETE FROM bank_keys WHERE user_id = ?", a.user.id);
+    return c.json({ ok: true });
   });
 
   route(api, "get", "/bank/aspsps", { summary: "Banken eines Landes", query: Aspsps }, async (c) => {
-    authUser(s, c);
-    if (!configured(s)) throw notFound();
+    const a = authUser(s, c);
+    const k = needKey(s, a.user.id);
     const country = (query(c, Aspsps).country ?? "DE").toUpperCase();
     if (!/^[A-Za-z]{2}$/.test(country)) throw badRequest("Land ungültig");
-    const v = await call(s, "GET", `/aspsps?country=${country}&psu_type=personal&service=AIS`, undefined, {}).catch((e) => Promise.reject(ebToApp(e)));
+    const v = await call(s, k, "GET", `/aspsps?country=${country}&psu_type=personal&service=AIS`, undefined, {}).catch((e) => Promise.reject(ebToApp(e)));
     const list = Array.isArray(v.aspsps) ? (v.aspsps as J[]) : [];
     return c.json(list.map((a) => ({ name: a.name ?? null, country: a.country ?? null, logo: a.logo ?? null })));
   });
@@ -521,7 +637,7 @@ export function registerBank(api: Hono, s: State) {
     const a = authUser(s, c);
     const planId = c.req.param("id")!;
     requireMember(s, planId, a.user.id);
-    if (!configured(s)) throw notFound();
+    const k = needKey(s, a.user.id);
     const req = await body(c, Connect);
     if (!req.account || Buffer.byteLength(req.account) > 64 || !req.aspsp.name || Buffer.byteLength(req.aspsp.country) !== 2) throw badRequest("Angaben unvollständig");
     const st = (req.app ? APP_STATE : "") + randomBytes(24).toString("base64url");
@@ -529,13 +645,14 @@ export function registerBank(api: Hono, s: State) {
     s.db.run("DELETE FROM bank_auth WHERE created_at < ?", t - AUTH_TTL);
     s.db.run("INSERT INTO bank_auth (state, plan_id, account, user_id, aspsp_name, aspsp_country, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", st, planId, req.account, a.user.id, req.aspsp.name, req.aspsp.country, t);
     // Longest consent the bank allows (usually 180 days).
-    const banks = await call(s, "GET", `/aspsps?country=${req.aspsp.country}`, undefined, {}).catch(() => null);
+    const banks = await call(s, k, "GET", `/aspsps?country=${req.aspsp.country}`, undefined, {}).catch(() => null);
     const bank = Array.isArray(banks?.aspsps) ? (banks!.aspsps as J[]).find((x) => x.name === req.aspsp.name) : undefined;
     const maxRaw = bank?.maximum_consent_validity;
     const maxSecs = Math.min(Math.max(typeof maxRaw === "number" && Number.isInteger(maxRaw) ? maxRaw : 90 * 86400, 86400), 180 * 86400);
     const validUntil = new Date((now() + maxSecs - 600) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
     const v = await call(
       s,
+      k,
       "POST",
       "/auth",
       {
@@ -583,11 +700,16 @@ export function registerBank(api: Hono, s: State) {
     const a = authUser(s, c);
     const planId = c.req.param("id")!;
     requireMember(s, planId, a.user.id);
-    const row = s.db.get<{ session_id: string }>("DELETE FROM bank_links WHERE plan_id = ? AND account = ? RETURNING session_id", planId, c.req.param("account")!);
+    const row = s.db.get<{ session_id: string; user_id: string }>(
+      "DELETE FROM bank_links WHERE plan_id = ? AND account = ? RETURNING session_id, user_id",
+      planId,
+      c.req.param("account")!,
+    );
     if (!row) throw notFound();
-    // Other accounts may share the session (same bank login).
-    if (!s.db.get("SELECT 1 FROM bank_links WHERE session_id = ?", row.session_id) && configured(s)) {
-      await call(s, "DELETE", `/sessions/${row.session_id}`, undefined, {}).catch((e) => console.warn(`Bank-Sitzung beenden: ${(e as Error).message}`));
+    // Other accounts may share the session (same bank login); ended with the connecting user's key.
+    const k = keyOf(s, row.user_id);
+    if (!s.db.get("SELECT 1 FROM bank_links WHERE session_id = ?", row.session_id) && k) {
+      await call(s, k, "DELETE", `/sessions/${row.session_id}`, undefined, {}).catch((e) => console.warn(`Bank-Sitzung beenden: ${(e as Error).message}`));
     }
     return c.json({ ok: true });
   });

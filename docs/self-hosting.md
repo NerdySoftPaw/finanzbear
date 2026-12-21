@@ -96,7 +96,7 @@ Authentik doesn't send `email_verified` by default – set `OIDC_REQUIRE_VERIFIE
 | Reading receipts and contracts | `OPENAI_API_KEY` (any OpenAI-compatible API via `OPENAI_BASE_URL`) |
 | Fuel prices | `TANKERKOENIG_API_KEY` |
 | Documents in Paperless-ngx | `PAPERLESS_URL`, `PAPERLESS_TOKEN`, `PAPERLESS_PUBLIC_URL` |
-| Bank access | `ENABLEBANKING_APP_ID`, `ENABLEBANKING_KEY` (own Enable Banking application) |
+| Bank access | `BANK_KEY_SECRET` (`openssl rand -base64 32`); each user then adds their own Enable Banking application in the settings |
 
 All settings: [README → Server configuration](../README.md#server-configuration).
 

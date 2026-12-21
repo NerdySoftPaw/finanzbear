@@ -37,8 +37,8 @@ export interface Config {
   openaiApiKey: string;
   openaiModel: string;
   openaiBaseUrl: string;
-  enablebankingAppId: string;
-  enablebankingKey: string;
+  /** Master key (base64, 32 bytes) that encrypts the users' own Enable Banking keys. Empty = bank access off. */
+  bankKeySecret: string;
   enablebankingUrl: string;
   tankerkoenigKey: string;
   tankerkoenigUrl: string;
@@ -108,8 +108,7 @@ export function fromEnv(env: Env = process.env): Config {
     openaiApiKey: v("OPENAI_API_KEY", ""),
     openaiModel: v("OPENAI_MODEL", "gpt-5-nano"),
     openaiBaseUrl: trimSlash(v("OPENAI_BASE_URL", "https://api.openai.com/v1")),
-    enablebankingAppId: v("ENABLEBANKING_APP_ID", ""),
-    enablebankingKey: v("ENABLEBANKING_KEY", ""),
+    bankKeySecret: v("BANK_KEY_SECRET", ""),
     enablebankingUrl: trimSlash(v("ENABLEBANKING_URL", "https://api.enablebanking.com")),
     tankerkoenigKey: v("TANKERKOENIG_API_KEY", ""),
     tankerkoenigUrl: trimSlash(v("TANKERKOENIG_URL", "https://creativecommons.tankerkoenig.de/json")),
@@ -121,6 +120,8 @@ export function fromEnv(env: Env = process.env): Config {
     operatorName: v("OPERATOR_NAME", "Betreiber dieser finanzbear-Instanz"),
     contactEmail: v("CONTACT_EMAIL", ""),
   };
+  if (c.bankKeySecret && Buffer.from(c.bankKeySecret, "base64").length !== 32)
+    throw new Error("BANK_KEY_SECRET muss 32 Byte (base64) lang sein – z. B. openssl rand -base64 32");
   if (c.oidcIssuer && !c.oidcClientId) throw new Error("OIDC_ISSUER gesetzt, aber OIDC_CLIENT_ID fehlt");
   if (!c.devLogin && !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(c.publicUrl))
     throw new Error("PUBLIC_URL muss mit https:// beginnen – Passkeys funktionieren nur über HTTPS (Ausnahme: localhost)");

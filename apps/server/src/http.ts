@@ -5,7 +5,7 @@ import { z } from "zod";
 import { badRequest } from "./error";
 import { VERSION } from "./version";
 
-type Method = "get" | "post" | "patch" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 export interface RouteSpec {
   method: Method;

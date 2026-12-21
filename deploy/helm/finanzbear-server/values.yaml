@@ -26,7 +26,7 @@ oidc:
 env: {}
 
 # Secret with sensitive variables (OIDC_CLIENT_SECRET, OPENAI_API_KEY, TANKERKOENIG_API_KEY,
-# PAPERLESS_TOKEN, ENABLEBANKING_KEY, VAPID_PRIVATE_KEY …), loaded as environment.
+# PAPERLESS_TOKEN, BANK_KEY_SECRET, VAPID_PRIVATE_KEY …), loaded as environment.
 existingSecret: ""
 
 persistence:
