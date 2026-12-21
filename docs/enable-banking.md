@@ -74,27 +74,8 @@ täglich ab.
 
 ## Gut zu wissen
 
-- **Mehrere Geräte:** Die abgerufenen Buchungen landen im Plan und kommen per Sync auf alle
-  Geräte. Wo die Verbindung selbst liegt, hängt vom Weg ab:
-
-  | | mit Sync-Server | ohne Server (lokaler Modus) |
-  |---|---|---|
-  | **Enable Banking** | auf dem Server, für alle Geräte und die Web-App; der Server ruft mehrmals täglich ab | nur auf diesem Gerät, Abruf beim Öffnen der App |
-  | **FinTS** | auf diesem Gerät, Abruf bei offener App – oder per **„Auf Server-Abruf umstellen“** auf dem Server: für alle Geräte und die Web-App sichtbar, Abruf stündlich 6–23 Uhr | nur auf diesem Gerät, Abruf bei offener App |
-
-  Ohne Server-Abruf richtest du FinTS auf iPhone und Mac jeweils selbst ein; Zugangsdaten und
-  PIN bleiben dann auf dem Gerät (PIN im Schlüsselbund, „nur dieses Gerät“). Mit Server-Abruf
-  liegen Anmeldename und PIN verschlüsselt auf deinem Server – „Zurück auf dieses Gerät“
-  löscht sie dort wieder. Verlangt die Bank eine Freigabe (pushTAN), bekommst du eine
-  Push-Nachricht; eine TAN zum Eintippen kann der Server nicht geben, dann richtest du die
-  Verbindung in der App neu ein.
-- **Von Enable Banking zu FinTS:** Bei einer Enable-Banking-Verbindung einer deutschen Bank
-  bietet die App „Auf FinTS umstellen“ (wischen oder lange drücken). Die Enable-Banking-
-  Verbindung wird erst getrennt, wenn der erste FinTS-Abruf geklappt hat; schon vorhandene
-  Buchungen werden nicht doppelt angelegt. Rufen zwei Geräte dieselbe Bank ab,
-  entstehen keine doppelten Buchungen: finanzbear gleicht nach Datum und Betrag ab. Die
-  Web-App kann kein FinTS.
-
+- **Mehrere Geräte, FinTS, was liegt wo:** siehe [Bankabruf – Überblick](banking.md) und
+  [FinTS](fints.md).
 - **Wie lange die Freigabe gilt:** Die Banken erlauben meist 90 bis 180 Tage. Danach zeigt
   finanzbear „Freigabe der Bank abgelaufen“, und du verbindest einmal neu.
 - **Gemeinsame Pläne:** Eine Verbindung ruft immer mit dem Schlüssel der Person ab, die sie

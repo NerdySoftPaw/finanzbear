@@ -7,7 +7,11 @@ synced in real time through your own server – usable offline as a fallback.
 
 > The native app works on its own without any account (*local-first*). The server is the
 > optional sync server for planning together on several devices – hosted at
-> app.finanzbear.de or [self-hosted](docs/self-hosting.md).
+> app.finanzbear.de or [self-hosted](https://docs.finanzbear.de/en/self-hosting/).
+
+**Documentation (English / Deutsch): [docs.finanzbear.de](https://docs.finanzbear.de)** –
+self-hosting, configuration, sign-in, bank access (FinTS, Enable Banking), updates and backups.
+Sources in [`docs/`](docs), built with MkDocs on Read the Docs.
 
 *Deutsch weiter unten.*
 
@@ -31,7 +35,7 @@ kept as a reference in `packages/core/test/golden`.
 ## Self-hosting
 
 Run your own finanzbear Server with Docker Compose or Helm – passkey sign-in, optional
-OpenID Connect, no Cloudflare needed: **[docs/self-hosting.md](docs/self-hosting.md)**.
+OpenID Connect, no Cloudflare needed: **[docs.finanzbear.de → Self-hosting](https://docs.finanzbear.de/en/self-hosting/)**.
 Image: `ghcr.io/nerdysoftpaw/finanzbear-server` (amd64, arm64).
 
 ## Development
@@ -143,6 +147,8 @@ finanzbear plant Haushaltsfinanzen gemeinsam: Kosten, Einkommen, Kredite und Rat
 und gemeinsam, faire Aufteilung aufs Gemeinschaftskonto nach Einkommen, Sparziele, Kontostände
 und Buchungen, Erinnerungen und Excel-Export – als Web-App (PWA) und als native App für iPhone,
 iPad und Mac, synchronisiert über den eigenen Server.
+
+Doku auf Deutsch und Englisch: **[docs.finanzbear.de](https://docs.finanzbear.de)**.
 
 Die native App wird gerade zur *Local-first*-App: Sie soll ohne Konto für sich allein
 funktionieren, der Server wird ein optionaler Sync-Server zum Selbsthosten. Entwicklung,

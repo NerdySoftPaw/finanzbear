@@ -1,0 +1,91 @@
+site_name: finanzbear
+site_description: Haushaltsfinanzen gemeinsam planen – Doku für App und selbst gehosteten finanzbear Server
+site_url: https://docs.finanzbear.de
+repo_url: https://github.com/NerdySoftPaw/finanzbear
+repo_name: NerdySoftPaw/finanzbear
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  language: de
+  logo: assets/logo.png
+  favicon: assets/logo.png
+  palette:
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-4
+        name: Helles Design
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-7
+        name: Dunkles Design
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+  icon:
+    repo: fontawesome/brands/github
+
+extra_css:
+  - assets/extra.css
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      reconfigure_material: true
+      languages:
+        - locale: de
+          name: Deutsch
+          default: true
+          build: true
+        - locale: en
+          name: English
+          build: true
+          site_description: Plan household finances together – docs for the app and the self-hosted finanzbear server
+          nav_translations:
+            Start: Home
+            Server selbst hosten: Self-hosting
+            Selbst hosten: Install
+            Konfiguration: Configuration
+            Anmeldung: Sign-in
+            Updates & Backups: Updates & backups
+            Bankabruf: Bank access
+            Überblick: Overview
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+
+nav:
+  - Start: index.md
+  - Server selbst hosten:
+      - Selbst hosten: self-hosting.md
+      - Konfiguration: configuration.md
+      - Anmeldung: login.md
+      - Updates & Backups: updates.md
+  - Bankabruf:
+      - Überblick: banking.md
+      - Enable Banking: enable-banking.md
+      - FinTS: fints.md
+
+exclude_docs: |
+  requirements.txt
