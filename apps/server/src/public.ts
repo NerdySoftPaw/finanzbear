@@ -21,7 +21,9 @@ import {
   projection,
   round,
   sum,
+  moneyIn,
   type IsoDate,
+  type Lang,
   type Project,
 } from "@finanzbear/core";
 import type { Hono } from "hono";
@@ -30,6 +32,8 @@ import { authUser, hashToken, newToken } from "./auth";
 import { now } from "./db";
 import { badRequest, unauthorized } from "./error";
 import { body, route } from "./http";
+import { userLang } from "./i18n";
+import { msg } from "./messages";
 import { requireMember } from "./plans";
 import { loadProject } from "./push";
 import type { State } from "./state";
@@ -38,13 +42,13 @@ import { localToday } from "./time";
 const KINDS = ["ha", "ical"];
 
 /** (plan, user, person) of a valid token of this kind. */
-function resolveToken(s: State, token: string, kind: string): { planId: string; person: string | null } {
+function resolveToken(s: State, token: string, kind: string): { planId: string; userId: string; person: string | null } {
   const hash = hashToken(token.trim());
   const row = s.db.get<{ plan_id: string; user_id: string }>("SELECT plan_id, user_id FROM api_tokens WHERE token_hash = ? AND kind = ?", hash, kind);
   if (!row) throw unauthorized();
   s.db.run("UPDATE api_tokens SET last_used = ? WHERE token_hash = ?", now(), hash);
   const person = s.db.get<{ person_id: string | null }>("SELECT person_id FROM plan_members WHERE plan_id = ? AND user_id = ?", row.plan_id, row.user_id)?.person_id ?? null;
-  return { planId: row.plan_id, person };
+  return { planId: row.plan_id, userId: row.user_id, person };
 }
 
 /** Figures for Home Assistant sensors. */
@@ -92,20 +96,21 @@ const icsEscape = (s: string) => s.replaceAll("\\", "\\\\").replaceAll(";", "\;"
 const compact = (d: IsoDate) => d.replaceAll("-", "");
 
 /** Calendar of the next 12 months: planned payments (the person's and the joint ones) and notice deadlines. */
-export function calendar(project: Project, person: string | null, today: IsoDate, at = new Date()): string {
+export function calendar(project: Project, person: string | null, today: IsoDate, at = new Date(), lang: Lang = "de"): string {
+  const money = (v: number) => (lang === "de" ? eur(v) : moneyIn(Math.abs(v), lang));
   const mine = (owner: string) => person == null || owner === person || owner === JOINT;
   const events: [string, IsoDate, string, string][] = [];
   const accs = accounts(project);
   for (const e of expected(project, addDays(today, -30), addDays(today, 365)).filter((e) => mine(e.owner))) {
     const sign = e.kind === "income" ? "+" : "−";
     const acc = accs.find(([a]) => a.id === e.account);
-    events.push([matchId(e), e.date, `${e.name} ${sign}${eur(e.amount)}`, acc ? displayName(acc[0], acc[1]) : ""]);
+    events.push([matchId(e), e.date, `${e.name} ${sign}${money(e.amount)}`, acc ? displayName(acc[0], acc[1]) : ""]);
   }
   const withContract = [...project.costs, ...project.incomes, ...project.debts] as { id: string; name: string; owner: string; contract?: Parameters<typeof contractStatus>[0] | null }[];
   for (const x of withContract) {
     if (!x.contract || !mine(ownerKey(project, x.owner))) continue;
     const by = contractStatus(x.contract, today, 0).noticeBy;
-    if (by) events.push([`notice:${x.id}:${by}`, by, `Kündigungsfrist ${x.name}`, "letzter Tag zum Kündigen"]);
+    if (by) events.push([`notice:${x.id}:${by}`, by, msg(lang, "cal.notice", { name: x.name }), msg(lang, "cal.noticeDesc")]);
   }
   const stamp = at.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
   let out = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//finanzbear//DE\r\nCALSCALE:GREGORIAN\r\nX-WR-CALNAME:finanzbear\r\n";
@@ -135,7 +140,7 @@ export function registerPublic(api: Hono, s: State) {
     const planId = c.req.param("id")!;
     requireMember(s, planId, a.user.id);
     const { kind } = await body(c, CreateToken);
-    if (!KINDS.includes(kind)) throw badRequest("unbekannte Art");
+    if (!KINDS.includes(kind)) throw badRequest("err.unknownKind");
     if (kind === "ical") s.db.run("DELETE FROM api_tokens WHERE plan_id = ? AND user_id = ? AND kind = 'ical'", planId, a.user.id);
     const token = newToken();
     s.db.run("INSERT INTO api_tokens (token_hash, plan_id, user_id, kind, created_at) VALUES (?, ?, ?, ?, ?)", hashToken(token), planId, a.user.id, kind, now());
@@ -147,7 +152,7 @@ export function registerPublic(api: Hono, s: State) {
     const planId = c.req.param("id")!;
     requireMember(s, planId, a.user.id);
     const id = c.req.param("tokenId")!;
-    if (Buffer.byteLength(id) < 8) throw badRequest("ungültig");
+    if (Buffer.byteLength(id) < 8) throw badRequest("err.invalid");
     s.db.run("DELETE FROM api_tokens WHERE plan_id = ? AND user_id = ? AND token_hash LIKE ?", planId, a.user.id, `${id}%`);
     return c.json({});
   });
@@ -164,8 +169,8 @@ export function registerPublic(api: Hono, s: State) {
   route(api, "get", "/public/calendar/:token", { summary: "Kalender-Feed (.ics)" }, (c) => {
     let token = c.req.param("token")!;
     while (token.endsWith(".ics")) token = token.slice(0, -4);
-    const { planId, person } = resolveToken(s, token, "ical");
+    const { planId, userId, person } = resolveToken(s, token, "ical");
     const [today] = localToday(s.config.timezone);
-    return c.body(calendar(loadProject(s, planId, today), person, today), 200, { "content-type": "text/calendar; charset=utf-8", "cache-control": "private, max-age=900" });
+    return c.body(calendar(loadProject(s, planId, today), person, today, new Date(), userLang(s, userId)), 200, { "content-type": "text/calendar; charset=utf-8", "cache-control": "private, max-age=900" });
   });
 }

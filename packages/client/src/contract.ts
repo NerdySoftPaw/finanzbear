@@ -1,6 +1,8 @@
 // Contract terms: mapping of extracted values (OpenAI) onto entries, debts and savings.
 import { INTERVALS, type Contract, type Debt, type Entry, type Interval, type NoticeUnit, type Savings } from "./types";
 import { fmtDate, money, formatLocale } from "./util";
+import { intervalLabel } from "@finanzbear/core";
+import { m, mOr } from "./messages";
 
 export type ExtractTarget = "debt" | "cost" | "income" | "saving";
 export type Extracted = Record<string, string | number | null>;
@@ -16,13 +18,13 @@ interface Row {
   show: (value: unknown) => string;
 }
 
-const UNITS: Record<NoticeUnit, [string, string]> = { days: ["Tag", "Tage"], weeks: ["Woche", "Wochen"], months: ["Monat", "Monate"] };
+const UNITS: Record<NoticeUnit, true> = { days: true, weeks: true, months: true };
 const str = (v: unknown) => (v === null || v === undefined || v === "" ? "–" : String(v));
 const date = (v: unknown) => (v ? fmtDate(String(v)) : "–");
 const eur = (v: unknown) => (typeof v === "number" ? money(v) : "–");
 const pct = (v: unknown) => (typeof v === "number" ? `${v.toLocaleString(formatLocale())} %` : "–");
-const months = (v: unknown) => (typeof v === "number" ? `${v} Monat${v === 1 ? "" : "e"}` : "–");
-const interval = (v: unknown) => INTERVALS.find((i) => i.value === v)?.label ?? "–";
+const months = (v: unknown) => (typeof v === "number" ? m("unit.months", { count: v }) : "–");
+const interval = (v: unknown) => (INTERVALS.some((i) => i.value === v) ? intervalLabel(String(v)) : "–");
 const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const PLACEHOLDER = /^(unbekannt|nicht angegeben|keine angabe|k\. ?a\.|n\/a|-|–)$/i;
@@ -73,7 +75,7 @@ const CONTRACT_ROWS: Row[] = [
     show: (n) => {
       if (!n) return "–";
       const { value, unit } = n as { value: number; unit: NoticeUnit };
-      return `${value} ${UNITS[unit][value === 1 ? 0 : 1]}`;
+      return m(`unit.${unit}`, { count: value });
     },
   },
   c("renewalMonths", "Verlängert sich um", "renewalMonths", num, months),
@@ -127,7 +129,7 @@ export function suggestions(target: ExtractTarget, item: Item, values: Extracted
   return rows
     .map((r) => ({ r, next: r.next(values), cur: r.current(item) }))
     .filter(({ next }) => next !== null && next !== undefined)
-    .map(({ r, next, cur }) => ({ key: r.key, label: r.label, current: r.show(cur), next: r.show(next), changed: !same(cur, next) }));
+    .map(({ r, next, cur }) => ({ key: r.key, label: mOr(`field.${target === "saving" && r.key === "rate" ? "saving.rate" : r.key}`, r.label), current: r.show(cur), next: r.show(next), changed: !same(cur, next) }));
 }
 
 /** Applies the chosen suggestions (and remembers the source document). */

@@ -6,6 +6,7 @@
 import { newOpId, nextTs } from "./clock";
 import { diff, PENDING_SEQ, sameValue, viewOf } from "./logic";
 import { entityKey, type Entity, type EntityFields, type EntityKind, type Op } from "./types";
+import { m } from "../messages";
 
 export const SCENARIO_ENTRY_PREFIX = "e|";
 
@@ -43,7 +44,7 @@ export function parseScenario(e: Entity): Scenario {
   }
   return {
     id: e.id,
-    name: typeof e.data.name === "string" ? e.data.name : "Planspiel",
+    name: typeof e.data.name === "string" ? e.data.name : m("scenario.defaultName"),
     note: typeof e.data.note === "string" ? e.data.note : "",
     createdBy: e.data.createdBy as string | undefined,
     createdAt: e.data.createdAt as string | undefined,

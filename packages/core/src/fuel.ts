@@ -4,6 +4,8 @@ import { date, daysInMonth, month as monthOf, year as yearOf, ymOf, type IsoDate
 import { ownerKey } from "./model";
 import { round, round2 } from "./num";
 import type { CardStatus, Entry, FuelCard, FuelUp, Project, VehicleStatus } from "./types";
+import { getLang } from "./i18n";
+import { monthName, msg } from "./messages";
 
 export const DEBIT_PREFIX = "fuel:";
 const CATEGORY = "Mobilität";
@@ -47,7 +49,7 @@ export function withDebits(p: Project): Project {
     const payee = card.provider.trim() === "" ? card.name : card.provider;
     const e: Entry = {
       id: `${DEBIT_PREFIX}${cardId}:${ymOf(y, m)}`,
-      name: `${card.name} ${MONTHS[m - 1]}`,
+      name: `${card.name} ${monthName(m)}`,
       amount: round2(sum),
       interval: "once",
       startDate: debitDate(card, y, m),
@@ -55,7 +57,7 @@ export function withDebits(p: Project): Project {
       owner: card.owner,
       account: card.account ?? null,
       category: CATEGORY,
-      note: `Sammelabbuchung · ${count} Tankvorgang/-vorgänge`,
+      note: msg(getLang(), "fuel.debitNote", { count }),
       documents: {},
       contract: { ...EMPTY_CONTRACT, payee },
     };

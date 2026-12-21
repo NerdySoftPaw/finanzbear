@@ -143,7 +143,7 @@ interface EntityRow {
 
 /** Applies a batch of ops in one transaction and broadcasts the changes. */
 export function applyOps(s: State, planId: string, userId: string, ops: Op[]): OpsResult {
-  if (ops.length > MAX_OPS) throw badRequest(`höchstens ${MAX_OPS} Änderungen pro Anfrage`);
+  if (ops.length > MAX_OPS) throw badRequest("err.maxOps", { n: MAX_OPS });
   const result = s.db.tx(() => {
     const plan = s.db.get<{ seq: number }>("SELECT seq FROM plans WHERE id = ?", planId);
     if (!plan) throw notFound();

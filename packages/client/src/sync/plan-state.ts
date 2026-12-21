@@ -19,18 +19,11 @@ import {
   type Scenario,
 } from "./scenario";
 import { entityKey, type Entity, type Op, type OpsResult } from "./types";
+import { m, mOr } from "../messages";
 
 const MAX_BATCH = 200;
-const FIELD_LABELS: Record<string, string> = {
-  name: "Bezeichnung",
-  amount: "Betrag",
-  interval: "Intervall",
-  startDate: "Datum",
-  endDate: "Ende",
-  owner: "Zuordnung",
-  category: "Kategorie",
-  note: "Notiz",
-};
+const FIELD_LABELS = ["name", "amount", "interval", "startDate", "endDate", "owner", "category", "note"];
+const fieldLabel = (f: string) => (FIELD_LABELS.includes(f) ? mOr(`sync.field.${f}`, f) : f);
 
 const toMap = (entities: Entity[]) => new Map(entities.map((e) => [entityKey(e.kind, e.id), e]));
 
@@ -143,7 +136,7 @@ export class PlanState {
     const live = this.entities();
     const sc = this.activeScenario(live);
     // Planning mode, but the scenario is not loaded (yet): never fall back to real data.
-    if (!sc) return "Planspiel wird noch geladen – Änderung nicht gespeichert";
+    if (!sc) return m("sync.scenarioLoading");
     const { realOps, scenarioFields } = routeEdit(toMap(live), sc, entities);
     this.write(realOps);
     if (Object.keys(scenarioFields).length) this.write([scenarioOp(sc.id, scenarioFields)]);
@@ -245,12 +238,12 @@ export class PlanState {
     const sent = new Set(batch.map((o) => o.opId));
     this.outbox = this.outbox.filter((o) => !sent.has(o.opId));
     batch.forEach((o) => this.inFlight.delete(o.opId));
-    for (const rej of r.rejected) notices.push(`Eine Änderung wurde vom Server abgelehnt: ${rej.reason}`);
+    for (const rej of r.rejected) notices.push(m("sync.rejected", { reason: rej.reason }));
     for (const op of batch) {
       const lost = lostFields(op, this.server, this.outbox);
       if (lost.length) {
         const name = String(this.server.get(entityKey(op.kind, op.id))?.data.name ?? "");
-        notices.push(`„${name}“ (${lost.map((f) => FIELD_LABELS[f] ?? f).join(", ")}) wurde inzwischen von jemand anderem geändert – die neuere Änderung gilt.`);
+        notices.push(m("sync.lost", { name, fields: lost.map(fieldLabel).join(", ") }));
       }
     }
     return notices;

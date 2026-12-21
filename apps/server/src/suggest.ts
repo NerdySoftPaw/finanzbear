@@ -174,7 +174,7 @@ export function registerSuggest(api: Hono, s: State) {
     requireMember(s, c.req.param("id")!, a.user.id);
     const req = await body(c, SuggestRequest);
     if (!req.bookings.length || !req.payments.length) return c.json([]);
-    if (req.bookings.length > MAX_BOOKINGS || req.payments.length > MAX_PAYMENTS) throw badRequest(`höchstens ${MAX_BOOKINGS} Buchungen auf einmal`);
+    if (req.bookings.length > MAX_BOOKINGS || req.payments.length > MAX_PAYMENTS) throw badRequest("err.maxBookings", { n: MAX_BOOKINGS });
     const answer = await structured(s, INSTRUCTIONS, prompt(req), "zuordnung", schema(), "medium");
     const out = resolve(req, answer);
     const raw = (answer as { matches?: unknown[] })?.matches;
@@ -187,7 +187,7 @@ export function registerSuggest(api: Hono, s: State) {
     requireMember(s, c.req.param("id")!, a.user.id);
     const req = await body(c, CategorizeRequest);
     if (!req.bookings.length) return c.json([]);
-    if (req.bookings.length > MAX_BOOKINGS) throw badRequest(`höchstens ${MAX_BOOKINGS} Buchungen auf einmal`);
+    if (req.bookings.length > MAX_BOOKINGS) throw badRequest("err.maxBookings", { n: MAX_BOOKINGS });
     const categories = req.categories
       .map((x) => clip(x, 40))
       .filter(Boolean)
@@ -212,7 +212,7 @@ export function registerSuggest(api: Hono, s: State) {
     requireMember(s, c.req.param("id")!, a.user.id);
     const req = await body(c, TaxRequest);
     if (!req.bookings.length) return c.json([]);
-    if (req.bookings.length > MAX_BOOKINGS) throw badRequest(`höchstens ${MAX_BOOKINGS} Buchungen auf einmal`);
+    if (req.bookings.length > MAX_BOOKINGS) throw badRequest("err.maxBookings", { n: MAX_BOOKINGS });
     const answer = await structured(s, TAX_INSTRUCTIONS, `Ausgaben:\n${listing(req.bookings)}`, "steuer", itemsSchema("tax", [...TAX_CATEGORIES, NOT_RELEVANT]), "low");
     // Every booking gets an answer; missing ones count as checked and not relevant.
     const byIndex = new Map<number, string>();

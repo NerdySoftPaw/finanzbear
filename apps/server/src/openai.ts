@@ -19,7 +19,7 @@ export function outputText(v: unknown): string | null {
 /** One Responses API call with a strict JSON schema; returns the parsed answer. */
 export async function structured(s: State, instructions: string, input: unknown, name: string, schema: unknown, effort = "low"): Promise<unknown> {
   const cfg = s.config;
-  if (!cfg.openaiApiKey) throw badRequest("Auslesen ist nicht eingerichtet (OPENAI_API_KEY fehlt).");
+  if (!cfg.openaiApiKey) throw badRequest("err.aiOffKey");
   const body = {
     model: cfg.openaiModel,
     instructions,
@@ -43,7 +43,7 @@ export async function structured(s: State, instructions: string, input: unknown,
   }
   if (!res.ok) {
     console.error(`openai ${res.status}: ${JSON.stringify((v as { error?: { message?: unknown } })?.error?.message ?? null)}`);
-    throw badRequest("Das Auslesen ist fehlgeschlagen – bitte später erneut versuchen.");
+    throw badRequest("err.aiFailed");
   }
   const text = outputText(v);
   try {

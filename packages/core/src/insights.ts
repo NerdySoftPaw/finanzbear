@@ -1,12 +1,14 @@
 // Insights: budget pace, unusual bookings, savings pace, weekly summary.
 import { forecast, ledger, NO_MATCH } from "./accounts";
 import { actuals } from "./actuals";
-import { addDays, addMonths, day, diffDays, isoWeek, isoWeekYear, month, subMonths, weekday, year, type IsoDate } from "./date";
+import { addDays, addMonths, diffDays, isoWeek, isoWeekYear, month, subMonths, weekday, year, type IsoDate } from "./date";
 import { isReturnPair, JOINT, monthlyFactor } from "./model";
 import { fixed, round2, sum } from "./num";
 import { balanceAt, goalInfo } from "./savings";
 import { monthBounds } from "./schedule";
 import type { Anomaly, Booking, BudgetPace, Insights, Project, Reminder, SavingsPace } from "./types";
+import { getLang, type Lang } from "./i18n";
+import { dayMonth, msg } from "./messages";
 
 const utf8Len = (s: string) => new TextEncoder().encode(s).length;
 const ALNUM = /[\p{Alphabetic}\p{N}]/u;
@@ -94,37 +96,40 @@ export function savingsPace(p: Project, today: IsoDate): SavingsPace[] {
 
 export const insights = (p: Project, today: IsoDate): Insights => ({ pace: budgetPace(p, today), anomalies: anomalies(p, today, 30), savings: savingsPace(p, today) });
 
-const eur0 = (v: number) => `${fixed(v, 0)} €`.replaceAll("-", "−");
-const short = (name: string) => {
+const eur0 = (v: number, lang: Lang) => (lang === "en" ? `€${fixed(Math.abs(v), 0)}`.replace(/^/, v < 0 ? "−" : "") : `${fixed(v, 0)} €`.replaceAll("-", "−"));
+/** "Girokonto Kevin" / "Kevin's current account" → "Kevin"; the joint account in `lang`. */
+const short = (name: string, lang: Lang) => {
   let n = name;
   while (n.startsWith("Girokonto ")) n = n.slice("Girokonto ".length);
+  if (n.endsWith("'s current account")) n = n.slice(0, -"'s current account".length);
+  if (lang === "en" && n === "Gemeinschaftskonto") return "Joint account";
+  if (lang === "de" && n === "Joint account") return "Gemeinschaftskonto";
   return n;
 };
-const dm = (d: IsoDate) => `${String(day(d)).padStart(2, "0")}.${String(month(d)).padStart(2, "0")}.`;
 
 /** Sunday summary: balances, what's due in the coming week, anything unusual. */
-export function weeklyDigest(p: Project, today: IsoDate): Reminder | null {
+export function weeklyDigest(p: Project, today: IsoDate, lang: Lang = getLang()): Reminder | null {
   if (weekday(today) !== 6 || !p.bookings.length) return null;
   const lg = ledger(p, addDays(today, 1), addDays(today, 7), today);
   const parts: string[] = [];
-  const balances = lg.accounts.filter((a) => a.balance != null).map((a) => `${short(a.name)} ${eur0(a.balance!)}`);
+  const balances = lg.accounts.filter((a) => a.balance != null).map((a) => `${short(a.name, lang)} ${eur0(a.balance!, lang)}`);
   if (balances.length) parts.push(balances.join(", "));
   const upcoming = lg.rows.filter((r) => r.status === "upcoming" && r.amount < 0);
   if (upcoming.length)
-    parts.push(`diese Woche fällig: ${upcoming.length} Zahlung${upcoming.length === 1 ? "" : "en"} über ${eur0(sum(upcoming.map((r) => -r.amount)))}`);
+    parts.push(msg(lang, "weekly.due", { count: upcoming.length, amount: eur0(sum(upcoming.map((r) => -r.amount)), lang) }));
   const i = insights(p, today);
   const weekAgo = addDays(today, -7);
   const recent = i.anomalies.filter((a) => a.date > weekAgo).length;
-  if (recent > 0) parts.push(`${recent} auffällige Buchung${recent === 1 ? "" : "en"}`);
+  if (recent > 0) parts.push(msg(lang, "weekly.anomalies", { count: recent }));
   const pace = i.pace[0];
-  if (pace) parts.push(`${pace.category}: ${fixed(pace.used * 100, 0)} % des Budgets verbraucht`);
-  for (const f of forecast(p, today, 14).filter((f) => f.negativeFrom != null)) parts.push(`${short(f.name)} läuft ab ${dm(f.negativeFrom!)} ins Minus`);
+  if (pace) parts.push(msg(lang, "weekly.budget", { category: pace.category, percent: fixed(pace.used * 100, 0) }));
+  for (const f of forecast(p, today, 14).filter((f) => f.negativeFrom != null)) parts.push(msg(lang, "weekly.negative", { name: short(f.name, lang), date: dayMonth(f.negativeFrom!, lang) }));
   if (!parts.length) return null;
   return {
     key: `weekly:${isoWeekYear(today)}-${String(isoWeek(today)).padStart(2, "0")}`,
     kind: "weekly",
     owner: JOINT,
-    title: "Deine Woche in finanzbear",
+    title: msg(lang, "weekly.title"),
     body: parts.join(" · "),
     date: today,
     amount: null,

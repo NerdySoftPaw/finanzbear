@@ -1,12 +1,13 @@
 // Petrol stations nearby with current prices (Tankerkönig, data of the German
 // Markttransparenzstelle für Kraftstoffe, CC BY 4.0). The API key stays on the server.
-import { fixed, JOINT, type IsoDate, type Project, type Reminder } from "@finanzbear/core";
+import { fixed, JOINT, type IsoDate, type Lang, type Project, type Reminder } from "@finanzbear/core";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { authUser } from "./auth";
 import { badRequest, internal, notFound } from "./error";
 import { query, route } from "./http";
 import { lookup } from "./map";
+import { msg } from "./messages";
 import type { State } from "./state";
 
 type J = Record<string, unknown>;
@@ -128,9 +129,9 @@ export function usualStations(p: Project, vehicle: string, limit: number): [stri
 }
 
 /** Price alarms: a usual station of a vehicle is at or below its alarm price (once per vehicle and day). */
-export function priceAlarms(p: Project, prices: Record<string, LivePrice>, today: IsoDate): Reminder[] {
+export function priceAlarms(p: Project, prices: Record<string, LivePrice>, today: IsoDate, lang: Lang = "de"): Reminder[] {
   const out: Reminder[] = [];
-  const fmt = (x: number) => fixed(x, 3).replace(".", ",");
+  const fmt = (x: number) => (lang === "en" ? fixed(x, 3) : fixed(x, 3).replace(".", ","));
   for (const v of p.vehicles) {
     const limit = v.priceAlert;
     if (limit == null || !(limit > 0)) continue;
@@ -145,8 +146,8 @@ export function priceAlarms(p: Project, prices: Record<string, LivePrice>, today
         key: `price:${v.id}:${today}`,
         kind: "price",
         owner: JOINT,
-        title: `Günstig tanken: ${fmt(best[0])} € (${v.name})`,
-        body: `${best[1]}: ${fmt(best[0])} € – unter deinem Alarm von ${fmt(limit)} €`,
+        title: msg(lang, "push.price.title", { price: fmt(best[0]), vehicle: v.name }),
+        body: msg(lang, "push.price.body", { station: best[1], price: fmt(best[0]), limit: fmt(limit) }),
         date: today,
         amount: null,
       });
@@ -195,15 +196,15 @@ export function registerFuel(api: Hono, s: State) {
 
   route(api, "get", "/fuel/stations", { summary: "Tankstellen in der Nähe, nach Entfernung", query: Near }, async (c) => {
     authUser(s, c);
-    if (!cfg.tankerkoenigKey) throw badRequest("Tankstellen-Suche ist nicht eingerichtet.");
+    if (!cfg.tankerkoenigKey) throw badRequest("err.fuelOff");
     const q = query(c, Near);
-    if (!(q.lat >= -90 && q.lat <= 90) || !(q.lng >= -180 && q.lng <= 180)) throw badRequest("Ungültiger Standort");
+    if (!(q.lat >= -90 && q.lat <= 90) || !(q.lng >= -180 && q.lng <= 180)) throw badRequest("err.location");
     const rad = Math.min(Math.max(q.rad ?? 5, 1), 25);
     // ~100 m precision is plenty and keeps the exact position private.
     const v = await getJson(s, `${cfg.tankerkoenigUrl}/list.php?lat=${round3(q.lat)}&lng=${round3(q.lng)}&rad=${rad}&sort=dist&type=all&apikey=${cfg.tankerkoenigKey}`);
     if (v.ok !== true) {
       console.error(`tankerkoenig: ${JSON.stringify(v.message)}`);
-      throw badRequest("Tankstellen-Suche gerade nicht verfügbar.");
+      throw badRequest("err.fuelDown");
     }
     return c.json(parseList(v).slice(0, 25));
   });
@@ -219,7 +220,7 @@ export function registerFuel(api: Hono, s: State) {
 
   route(api, "get", "/fuel/search", { summary: "Tankstellen nach Name und Ort", query: Search }, async (c) => {
     authUser(s, c);
-    if (!cfg.tankerkoenigKey) throw badRequest("Tankstellen-Suche ist nicht eingerichtet.");
+    if (!cfg.tankerkoenigKey) throw badRequest("err.fuelOff");
     const q = query(c, Search).q;
     if (Buffer.byteLength(q.trim()) < 3) return c.json([]);
     for (const [name, place] of placeCandidates(q)) {

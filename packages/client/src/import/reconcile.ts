@@ -2,6 +2,7 @@
 import type { BankMatch, Expected } from "../types";
 import type { Transaction } from "./csv";
 import { payeeKey } from "./recurring";
+import { m } from "../messages";
 
 export type Confidence = "sure" | "check";
 
@@ -69,15 +70,15 @@ function score(e: Expected, tx: Transaction, learned: Map<string, string>): Cand
   const text = norm(`${tx.purpose} ${tx.payee}`);
   const reasons: string[] = [];
   const idHit = (!!e.mandateRef && text.includes(norm(e.mandateRef))) || (!!e.creditorId && text.includes(norm(e.creditorId)));
-  if (idHit) reasons.push("Mandat/Gläubiger-ID");
+  if (idHit) reasons.push(m("reason.mandate"));
   const learnedHit = learned.get(payeeKey(tx)) === `${e.kind}:${e.entity}`;
   const named = nameHit(e, tx) || learnedHit;
-  if (named) reasons.push(learnedHit ? "bekannter Empfänger" : "Name");
+  if (named) reasons.push(m(learnedHit ? "reason.learned" : "reason.name"));
   const booked = Math.abs(tx.amount);
   const amountOk = Math.abs(booked - e.amount) <= Math.max(e.amount * 0.01, 0.01);
   const amountClose = Math.abs(booked - e.amount) <= e.amount * 0.15;
-  if (amountOk) reasons.push("Betrag");
-  if (days <= 5) reasons.push(days === 0 ? "Datum" : `Datum ±${days}`);
+  if (amountOk) reasons.push(m("reason.amount"));
+  if (days <= 5) reasons.push(days === 0 ? m("reason.date") : m("reason.dateNear", { days }));
   const identified = idHit || named;
   // Without a name/id only an exact amount on (almost) the same day counts – as a suggestion.
   if (!identified && !(amountOk && days <= 3)) return null;

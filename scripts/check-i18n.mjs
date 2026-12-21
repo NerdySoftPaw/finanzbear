@@ -10,7 +10,7 @@ import { join, relative } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname;
 const ROOTS = ["web/src", "packages/core/src", "packages/client/src", "apps/server/src", "apps/ios/Finanzbear", "apps/ios/FinanzbearWidgets", "apps/ios/FinanzbearShare"];
-const SKIP = [/\/i18n\//, /\/i18n\.ts$/, /\.test\.tsx?$/, /\/node_modules\//, /\.d\.ts$/];
+const SKIP = [/\/i18n\//, /\/i18n\.ts$/, /\/messages\.ts$/, /\.test\.tsx?$/, /\/node_modules\//, /\.d\.ts$/];
 const BASELINE = join(root, "i18n-baseline.json");
 
 const umlaut = /(["'`])(?:(?!\1)[^\\\n]|\\.)*[äöüÄÖÜß](?:(?!\1)[^\\\n]|\\.)*\1/g;

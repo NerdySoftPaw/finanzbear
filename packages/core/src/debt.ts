@@ -4,6 +4,8 @@ import { periodsPerYear } from "./model";
 import { f2, round2 } from "./num";
 import { occurrence } from "./schedule";
 import type { Debt, DebtPlan, Payment } from "./types";
+import { getLang } from "./i18n";
+import { msg } from "./messages";
 
 const MAX_PERIODS = 1200;
 
@@ -26,7 +28,7 @@ function rawPayments(debt: Debt): [Raw[], string | null] {
       return [[single(debt.amount)], null];
     case "installments": {
       const running = debt.currentBalance != null && debt.currentBalance > 0 ? debt.currentBalance : null;
-      if (running !== null && debt.rate <= 0) return [[], "Bei laufenden Ratenzahlungen bitte die Rate angeben."];
+      if (running !== null && debt.rate <= 0) return [[], msg(getLang(), "debt.rateMissingRunning")];
       const n = Math.max(debt.count, 1);
       let balance: number, rate: number;
       if (running !== null) [balance, rate] = [running, debt.rate];
@@ -38,13 +40,13 @@ function rawPayments(debt: Debt): [Raw[], string | null] {
     case "loan": {
       const balance = round2(debt.currentBalance ?? debt.amount);
       if (balance <= 0) return [[], null];
-      if (debt.rate <= 0) return [[], "Bitte eine Rate angeben."];
+      if (debt.rate <= 0) return [[], msg(getLang(), "debt.rateMissing")];
       const r = debt.interestRate / 100 / periodsPerYear(debt.interval);
       const firstInterest = round2(balance * r);
       if (debt.rate <= firstInterest)
-        return [[], `Rate (${fixed2(debt.rate)} €) deckt nicht einmal die Zinsen (${fixed2(firstInterest)} €) – der Kredit wird nie getilgt.`];
+        return [[], msg(getLang(), "debt.rateBelowInterest", { rate: fixed2(debt.rate), interest: fixed2(firstInterest) })];
       const out = payDown(debt, balance, debt.rate, r, null);
-      return [out, out.length >= MAX_PERIODS ? `Laufzeit über ${MAX_PERIODS} Raten – bitte Rate prüfen.` : null];
+      return [out, out.length >= MAX_PERIODS ? msg(getLang(), "debt.tooLong", { max: MAX_PERIODS }) : null];
     }
   }
 }

@@ -62,10 +62,10 @@ export function registerExtract(api: Hono, s: State) {
     const a = authUser(s, c);
     requireMember(s, c.req.param("id")!, a.user.id);
     const req = await body(c, ExtractRequest);
-    if (!s.config.openaiApiKey) throw badRequest("Auslesen ist nicht eingerichtet (OPENAI_API_KEY fehlt).");
+    if (!s.config.openaiApiKey) throw badRequest("err.aiOffKey");
     const doc = await content(s, req.doc);
     const text = Array.from(doc.text).slice(0, MAX_CHARS).join("");
-    if (Buffer.byteLength(text.trim()) < 40) throw badRequest("Paperless hat (noch) keinen Text zu diesem Dokument erkannt.");
+    if (Buffer.byteLength(text.trim()) < 40) throw badRequest("err.noText");
     const what =
       req.target === "debt"
         ? "einen Kredit oder Ratenkauf"

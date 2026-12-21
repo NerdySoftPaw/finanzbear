@@ -8,7 +8,9 @@ import { registerBank } from "./bank";
 import { registerFints } from "./fints";
 import type { Config } from "./config";
 import { Db } from "./db";
-import { AppError } from "./error";
+import { AppError, forbidden, notFound } from "./error";
+import { reqLang } from "./i18n";
+import { msg } from "./messages";
 import { registerExtract } from "./extract";
 import { registerFuel } from "./fuel";
 import { registerHistory } from "./history";
@@ -80,10 +82,10 @@ export function createApp(s: State, upgradeWebSocket: UpgradeWebSocket): Hono {
   app.onError((e, c) => {
     if (e instanceof AppError) {
       if (e.status === 500) console.error(e.detail ?? e.message);
-      return c.json({ error: e.message }, e.status);
+      return c.json({ error: e.text(reqLang(s, c)) }, e.status);
     }
     console.error(e);
-    return c.json({ error: "Interner Fehler" }, 500);
+    return c.json({ error: msg(reqLang(s, c), "err.internal") }, 500);
   });
 
   registerLogin(app, s);
@@ -106,7 +108,7 @@ export function createApp(s: State, upgradeWebSocket: UpgradeWebSocket): Hono {
   );
   api.use(async (c, next) => {
     const mutating = !["GET", "HEAD", "OPTIONS"].includes(c.req.method);
-    if (mutating && !c.req.header(CSRF_HEADER)) throw new AppError(403, "Keine Berechtigung");
+    if (mutating && !c.req.header(CSRF_HEADER)) throw forbidden();
     await next();
   });
   registerAuthApi(api, s);
@@ -128,7 +130,7 @@ export function createApp(s: State, upgradeWebSocket: UpgradeWebSocket): Hono {
   registerSuggest(api, s);
   api.get("/openapi.json", (c) => c.json(openApi(s.config.publicUrl)));
   api.all("*", () => {
-    throw new AppError(404, "Nicht gefunden");
+    throw notFound();
   });
   app.route("/api", api);
 

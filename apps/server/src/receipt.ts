@@ -3,8 +3,10 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 import { authUser } from "./auth";
-import { badRequest } from "./error";
+import { badRequest, errorText } from "./error";
 import { query, route } from "./http";
+import { reqLang } from "./i18n";
+import { msg } from "./messages";
 import { field, structured } from "./openai";
 import { limitedBody, uploadDoc, type DocInfo } from "./paperless";
 import { requireMember } from "./plans";
@@ -58,26 +60,27 @@ export function registerReceipt(api: Hono, s: State) {
     requireMember(s, c.req.param("id")!, a.user.id);
     const q = query(c, Q);
     const bytes = await limitedBody(c, 20 * 1024 * 1024);
-    if (!bytes.length) throw badRequest("Leere Datei");
+    if (!bytes.length) throw badRequest("err.emptyFile");
     const mime = c.req.header("content-type") ?? "image/jpeg";
-    if (!(mime.startsWith("image/") || mime === "application/pdf")) throw badRequest("Bitte ein Foto oder PDF.");
+    if (!(mime.startsWith("image/") || mime === "application/pdf")) throw badRequest("err.photoOrPdf");
     const filename = q.filename.trim() ? q.filename : `beleg.${mime === "application/pdf" ? "pdf" : "jpg"}`;
     const paperlessOn = !!s.config.paperlessUrl && !!s.config.paperlessToken;
     const aiOn = !!s.config.openaiApiKey;
+    const lang = reqLang(s, c, a.user.id);
 
     const archive = async (): Promise<DocInfo> => {
-      if (!paperlessOn) throw "Paperless ist nicht eingerichtet.";
+      if (!paperlessOn) throw msg(lang, "err.paperlessOff");
       let r: DocInfo | "timeout";
       try {
         r = await timeout(uploadDoc(s, bytes, mime, filename, ""), 80_000);
       } catch (e) {
-        throw `Archivieren fehlgeschlagen: ${(e as Error).message}`;
+        throw msg(lang, "err.archiveFailed", { error: errorText(e, lang) });
       }
-      if (r === "timeout") throw "Paperless verarbeitet den Beleg noch – er erscheint gleich dort.";
+      if (r === "timeout") throw msg(lang, "err.paperlessBusyReceipt");
       return r;
     };
     const read = async (): Promise<unknown> => {
-      if (!aiOn) throw "Auslesen ist nicht eingerichtet.";
+      if (!aiOn) throw msg(lang, "err.aiOff");
       const data = Buffer.from(bytes).toString("base64");
       const file =
         mime === "application/pdf"
@@ -95,7 +98,7 @@ export function registerReceipt(api: Hono, s: State) {
         const text = `Lies diesen Beleg aus. Vorhandene Kategorien im Haushaltsplan: ${cats || "keine"}.`;
         return await structured(s, INSTRUCTIONS, [{ role: "user", content: [{ type: "input_text", text }, file] }], "beleg", schema());
       } catch (e) {
-        throw (e as Error).message;
+        throw errorText(e, lang);
       }
     };
     const [archived, values] = await Promise.allSettled([archive(), read()]);

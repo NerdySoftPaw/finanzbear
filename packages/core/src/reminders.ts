@@ -7,7 +7,9 @@ import { addDays, addMonths, day, diffDays, firstOfMonth, month as monthOf, year
 import { buildPlan } from "./debt";
 import { withDebits } from "./fuel";
 import { monthHealth } from "./health";
-import { accountOwner, INTERVAL_LABEL, JOINT, monthlyFactor, ownerKey, ownerName, RETURN_PREFIX, RETURNED_PREFIX } from "./model";
+import { accountOwner, JOINT, monthlyFactor, ownerKey, ownerName, RETURN_PREFIX, RETURNED_PREFIX } from "./model";
+import { getLang, type Lang } from "./i18n";
+import { dayMonth, dayMonthYear, intervalLabel, money, monthName, msg } from "./messages";
 import { cmpStr, eur, round2 } from "./num";
 
 export { eur };
@@ -18,36 +20,36 @@ import type { Booking, Contract, Project, Reminder } from "./types";
 export type { Reminder };
 
 const TRANSFER_REMINDER_DAYS = 3;
-const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const dm = (d: IsoDate) => `${pad(day(d))}.${pad(monthOf(d))}.`;
-const dmy = (d: IsoDate) => `${dm(d)}${yearOf(d)}`;
 /** Rust `{}` of an f64 (no exponent for normal amounts, "-0" for negative zero). */
 const num = (x: number) => (Object.is(x, -0) ? "-0" : String(x));
 
-function when(date: IsoDate, today: IsoDate): string {
+// Texts: core/src/messages.ts. Every function takes the language last (default: the device's).
+function when(date: IsoDate, today: IsoDate, lang: Lang): string {
   const n = diffDays(date, today);
-  return n === 0 ? "heute" : n === 1 ? "morgen" : `am ${dm(date)} (in ${n} Tagen)`;
+  return n === 0 ? msg(lang, "when.today") : n === 1 ? msg(lang, "when.tomorrow") : msg(lang, "when.in", { date: dayMonth(date, lang), n });
 }
+/** Person name, or "Gemeinsam"/"Joint". */
+const ownerLabel = (p: Project, o: string, lang: Lang) => (p.persons.some((x) => x.id === o) ? ownerName(p, o) : msg(lang, "joint"));
 
 /** Everything due within today..=today+days (plus monthly transfer and goal events). */
-export function upcoming(project: Project, today: IsoDate, days: number): Reminder[] {
+export function upcoming(project: Project, today: IsoDate, days: number, lang: Lang = getLang()): Reminder[] {
   const p = withDebits(project);
   const until = addDays(today, days);
   const out: Reminder[] = [];
   const owner = (o: string) => ownerKey(p, o);
+  const eur = (v: number) => money(v, lang);
 
   for (const d of p.debts) {
     const plan = buildPlan(d, today);
     for (const x of plan.payments.filter((x) => !x.paid && x.date >= today && x.date <= until)) {
-      const what = d.kind === "loan" ? "Kreditrate" : d.kind === "installments" ? "Rate" : "Zahlung";
+      const what = msg(lang, d.kind === "loan" ? "rem.debt.loan" : d.kind === "installments" ? "rem.debt.installments" : "rem.debt.other");
       out.push({
         key: `debt:${d.id}:${x.originalDate}`,
         kind: "debt",
         owner: owner(d.owner),
-        title: `${what} ${when(x.date, today)}: ${d.name}`,
-        body: `${eur(x.amount)} an ${d.provider} · ${ownerName(p, d.owner)}`,
+        title: msg(lang, "rem.debt.title", { what, when: when(x.date, today, lang), name: d.name }),
+        body: msg(lang, "rem.debt.body", { amount: eur(x.amount), provider: d.provider, owner: ownerLabel(p, d.owner, lang) }),
         date: x.date,
         amount: x.amount,
       });
@@ -62,8 +64,8 @@ export function upcoming(project: Project, today: IsoDate, days: number): Remind
         key: `cost:${c.id}:${date}`,
         kind: "cost",
         owner: owner(c.owner),
-        title: `Fällig ${when(date, today)}: ${c.name}`,
-        body: `${eur(c.amount)} (${INTERVAL_LABEL[c.interval]}) · ${ownerName(p, c.owner)}`,
+        title: msg(lang, "rem.cost.title", { when: when(date, today, lang), name: c.name }),
+        body: msg(lang, "rem.cost.body", { amount: eur(c.amount), interval: intervalLabel(c.interval, lang), owner: ownerLabel(p, c.owner, lang) }),
         date,
         amount: c.amount,
       });
@@ -73,13 +75,13 @@ export function upcoming(project: Project, today: IsoDate, days: number): Remind
     const month = today.slice(0, 7);
     const summary = compute({ ...p, referenceMonth: month }, today);
     for (const x of summary.persons.filter((x) => x.transferDone == null && x.transferDue > 0.005)) {
-      const carry = Math.abs(x.carryOver) >= 0.01 ? ` (inkl. Vortrag ${eur(x.carryOver)})` : "";
+      const carry = Math.abs(x.carryOver) >= 0.01 ? msg(lang, "rem.transfer.carry", { amount: eur(x.carryOver) }) : "";
       out.push({
         key: `transfer:${month}:${x.id}`,
         kind: "transfer",
         owner: x.id,
-        title: "Überweisung aufs Gemeinschaftskonto",
-        body: `${x.name}: bitte ${eur(x.transferDue)} überweisen${carry}.`,
+        title: msg(lang, "rem.transfer.title"),
+        body: msg(lang, "rem.transfer.body", { name: x.name, amount: eur(x.transferDue), carry }),
         date: today,
         amount: x.transferDue,
       });
@@ -94,19 +96,19 @@ export function upcoming(project: Project, today: IsoDate, days: number): Remind
         key: `goal:${s.id}:reached:${num(round2(g.target))}`,
         kind: "goal",
         owner: owner(s.owner),
-        title: `Sparziel erreicht: ${s.name} 🎉`,
-        body: `${eur(balanceAt(s, today))} von ${eur(g.target)} angespart.`,
+        title: msg(lang, "rem.goal.reached.title", { name: s.name }),
+        body: msg(lang, "rem.goal.reached.body", { balance: eur(balanceAt(s, today)), target: eur(g.target) }),
         date: today,
         amount: null,
       });
     else if (g.onTrack === false) {
-      const need = g.neededPerMonth != null ? ` Nötig wären ${eur(g.neededPerMonth)} pro Monat.` : "";
+      const need = g.neededPerMonth != null ? msg(lang, "rem.goal.risk.need", { amount: eur(g.neededPerMonth) }) : "";
       out.push({
         key: `goal:${s.id}:offtrack:${today.slice(0, 7)}`,
         kind: "goal",
         owner: owner(s.owner),
-        title: `Sparziel in Gefahr: ${s.name}`,
-        body: `Mit der aktuellen Rate wird ${eur(g.target)} nicht rechtzeitig erreicht.${need}`,
+        title: msg(lang, "rem.goal.risk.title", { name: s.name }),
+        body: msg(lang, "rem.goal.risk.body", { target: eur(g.target), need }),
         date: today,
         amount: null,
       });
@@ -128,13 +130,13 @@ export function upcoming(project: Project, today: IsoDate, days: number): Remind
       const stage = left <= 7 ? 7 : left <= 30 ? 30 : null;
       if (stage != null) {
         const m = c.renewalMonths;
-        const renew = m != null ? `, sonst verlängert er sich um ${m} Monat${m === 1 ? "" : "e"}` : "";
+        const renew = m != null ? msg(lang, "rem.notice.renew", { count: m }) : "";
         out.push({
           key: `notice:${id}:${by}:${stage}`,
           kind: "contract",
           owner: owner(own),
-          title: `Kündigungsfrist ${when(by, today)}: ${name}`,
-          body: `Vertragsende ${dmy(st.nextEnd)}. Kündigen bis ${dmy(by)}${renew}.`,
+          title: msg(lang, "rem.notice.title", { when: when(by, today, lang), name }),
+          body: msg(lang, "rem.notice.body", { end: dayMonthYear(st.nextEnd, lang), by: dayMonthYear(by, lang), renew }),
           date: by,
           amount: null,
         });
@@ -146,8 +148,8 @@ export function upcoming(project: Project, today: IsoDate, days: number): Remind
         key: `fixedrate:${id}:${f}`,
         kind: "contract",
         owner: owner(own),
-        title: `Zinsbindung endet ${when(f, today)}: ${name}`,
-        body: "Zeit, Anschlussfinanzierung oder Sondertilgung zu planen.",
+        title: msg(lang, "rem.fixedRate.title", { when: when(f, today, lang), name }),
+        body: msg(lang, "rem.fixedRate.body"),
         date: f,
         amount: null,
       });
@@ -157,7 +159,8 @@ export function upcoming(project: Project, today: IsoDate, days: number): Remind
 }
 
 /** Summary of the previous month, on the first days of a month. */
-export function monthSummary(p: Project, today: IsoDate): Reminder | null {
+export function monthSummary(p: Project, today: IsoDate, lang: Lang = getLang()): Reminder | null {
+  const eur = (v: number) => money(v, lang);
   if (day(today) > TRANSFER_REMINDER_DAYS || !p.persons.length) return null;
   const prev = addDays(firstOfMonth(today), -1);
   const y = yearOf(prev);
@@ -165,14 +168,14 @@ export function monthSummary(p: Project, today: IsoDate): Reminder | null {
   const key = ymOf(y, m);
   const s = compute({ ...p, referenceMonth: key }, today);
   const parts: string[] = [];
-  const short = s.persons.filter((x) => x.rest < -0.005).map((x) => `${x.name} fehlten ${eur(-x.rest)}`);
-  parts.push(short.length ? short.join(", ") : "Plan ist aufgegangen");
+  const short = s.persons.filter((x) => x.rest < -0.005).map((x) => msg(lang, "rem.summary.short", { name: x.name, amount: eur(-x.rest) }));
+  parts.push(short.length ? short.join(", ") : msg(lang, "rem.summary.ok"));
   const transfers = s.persons.map((x) => {
     const t = x.transferDone;
-    if (t) return t.difference <= 0.005 ? `${x.name} ✓` : `${x.name} ${eur(t.difference)} offen`;
-    return x.transferDue > 0.005 ? `${x.name} nicht eingetragen` : `${x.name} ✓`;
+    if (t) return t.difference <= 0.005 ? msg(lang, "rem.summary.transferOk", { name: x.name }) : msg(lang, "rem.summary.transferOpen", { name: x.name, amount: eur(t.difference) });
+    return x.transferDue > 0.005 ? msg(lang, "rem.summary.transferMissing", { name: x.name }) : msg(lang, "rem.summary.transferOk", { name: x.name });
   });
-  parts.push(`Überweisungen: ${transfers.join(", ")}`);
+  parts.push(msg(lang, "rem.summary.transfers", { list: transfers.join(", ") }));
   const a = actuals(p, y, m, today);
   if (a.accountsWithData.length) {
     const over: [string, number][] = [];
@@ -182,13 +185,13 @@ export function monthSummary(p: Project, today: IsoDate): Reminder | null {
       if (limit > 0 && diff > 20 && diff > limit * 0.1) over.push([r.category, diff]);
     }
     over.sort((x, z) => z[1] - x[1]);
-    if (over.length) parts.push(over.slice(0, 2).map(([c, d]) => `${c} ${eur(d)} drüber`).join(", "));
+    if (over.length) parts.push(over.slice(0, 2).map(([c, d]) => msg(lang, "rem.summary.over", { category: c, amount: eur(d) })).join(", "));
   }
-  return { key: `summary:${key}`, kind: "summary", owner: JOINT, title: `Dein ${MONTHS[m - 1]} in finanzbear`, body: parts.join(" · "), date: today, amount: null };
+  return { key: `summary:${key}`, kind: "summary", owner: JOINT, title: msg(lang, "rem.summary.title", { month: monthName(m, lang) }), body: parts.join(" · "), date: today, amount: null };
 }
 
 /** Reminder to close the previous month, from the 2nd on, when something is open. */
-export function monthClose(p: Project, today: IsoDate): Reminder | null {
+export function monthClose(p: Project, today: IsoDate, lang: Lang = getLang()): Reminder | null {
   const d = day(today);
   if (d < 2 || d > TRANSFER_REMINDER_DAYS + 2) return null;
   const prev = addDays(firstOfMonth(today), -1);
@@ -196,16 +199,15 @@ export function monthClose(p: Project, today: IsoDate): Reminder | null {
   const m = monthOf(prev);
   const h = monthHealth(p, y, m, today);
   if (!h.hasData || h.done) return null;
-  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   const parts: string[] = [];
-  if (h.open.length) parts.push(n(h.open.length, "Buchung offen", "Buchungen offen"));
-  if (h.deviations.length) parts.push(n(h.deviations.length, "Betrag weicht ab", "Beträge weichen ab"));
-  if (h.missing.length) parts.push(n(h.missing.length, "Zahlung fehlt", "Zahlungen fehlen"));
-  return { key: `close:${ymOf(y, m)}`, kind: "close", owner: JOINT, title: `${MONTHS[m - 1]} abschließen`, body: parts.join(", "), date: today, amount: null };
+  if (h.open.length) parts.push(msg(lang, "rem.close.open", { count: h.open.length }));
+  if (h.deviations.length) parts.push(msg(lang, "rem.close.deviations", { count: h.deviations.length }));
+  if (h.missing.length) parts.push(msg(lang, "rem.close.missing", { count: h.missing.length }));
+  return { key: `close:${ymOf(y, m)}`, kind: "close", owner: JOINT, title: msg(lang, "rem.close.title", { month: monthName(m, lang) }), body: parts.join(", "), date: today, amount: null };
 }
 
 /** "Bald abbezahlt": last open regular payment within the next five weeks. */
-export function milestones(p: Project, today: IsoDate): Reminder[] {
+export function milestones(p: Project, today: IsoDate, lang: Lang = getLang()): Reminder[] {
   const out: Reminder[] = [];
   for (const d of p.debts.filter((d) => d.kind === "loan" || d.kind === "installments")) {
     const plan = buildPlan(d, today);
@@ -219,8 +221,8 @@ export function milestones(p: Project, today: IsoDate): Reminder[] {
       key: `milestone:${d.id}:${last.date}`,
       kind: "milestone",
       owner: ownerKey(p, d.owner),
-      title: `${d.name} bald abbezahlt`,
-      body: `Letzte Rate ${when(last.date, today)} – ab ${MONTHS[monthOf(freeFrom) - 1]} sind ${eur(rate)} im Monat frei. Tipp: unter Kredite & Raten als Schneeball-Planspiel in den nächsten Kredit stecken.`,
+      title: msg(lang, "rem.milestone.title", { name: d.name }),
+      body: msg(lang, "rem.milestone.body", { when: when(last.date, today, lang), month: monthName(monthOf(freeFrom), lang), amount: money(rate, lang) }),
       date: last.date,
       amount: round2(rate),
     });
@@ -229,7 +231,8 @@ export function milestones(p: Project, today: IsoDate): Reminder[] {
 }
 
 /** "Dauerauftrag anpassen": from the 20th, when next month's share changes by ≥ 5 €. */
-export function transferChange(p: Project, today: IsoDate): Reminder[] {
+export function transferChange(p: Project, today: IsoDate, lang: Lang = getLang()): Reminder[] {
+  const eur = (v: number) => money(v, lang);
   if (day(today) < 20 || !p.persons.length) return [];
   const thisMonth = today.slice(0, 7);
   const nextDay = addMonths(firstOfMonth(today), 1);
@@ -248,8 +251,8 @@ export function transferChange(p: Project, today: IsoDate): Reminder[] {
       key: `transfer-change:${b.id}:${next}`,
       kind: "transfer-change",
       owner: b.id,
-      title: "Dauerauftrag anpassen",
-      body: `${b.name}: ab ${MONTHS[monthOf(nextDay) - 1]} ${eur(b.transfer)} statt ${eur(a.transfer)} aufs Gemeinschaftskonto (${diff > 0 ? "+" : "−"}${eur(Math.abs(diff))}).`,
+      title: msg(lang, "rem.transferChange.title"),
+      body: msg(lang, "rem.transferChange.body", { name: b.name, month: monthName(monthOf(nextDay), lang), amount: eur(b.transfer), before: eur(a.transfer), diff: `${diff > 0 ? "+" : "−"}${eur(Math.abs(diff))}` }),
       date: nextDay,
       amount: round2(b.transfer),
     });
@@ -257,17 +260,17 @@ export function transferChange(p: Project, today: IsoDate): Reminder[] {
   return out;
 }
 
-/** Words in bank bookings worth a warning (lower case) → what they mean. */
+/** Words in (German) bank bookings worth a warning (lower case) → what they mean (message key). */
 export const ALERTS: [string, string][] = [
-  ["rücklastschrift", "Rücklastschrift"],
-  ["ruecklastschrift", "Rücklastschrift"],
-  ["rückbelastung", "Rücklastschrift"],
-  ["rueckbelastung", "Rücklastschrift"],
-  ["lastschriftrückgabe", "Rücklastschrift"],
-  ["mahngebühr", "Mahnung"],
-  ["mahnung", "Mahnung"],
-  ["zahlungserinnerung", "Mahnung"],
-  ["inkasso", "Inkasso"],
+  ["rücklastschrift", "rem.alert.return"],
+  ["ruecklastschrift", "rem.alert.return"],
+  ["rückbelastung", "rem.alert.return"],
+  ["rueckbelastung", "rem.alert.return"],
+  ["lastschriftrückgabe", "rem.alert.return"],
+  ["mahngebühr", "rem.alert.dunning"],
+  ["mahnung", "rem.alert.dunning"],
+  ["zahlungserinnerung", "rem.alert.dunning"],
+  ["inkasso", "rem.alert.collection"],
 ];
 
 /** Names of the planned payments a return booking reverted (paired by detectReturns), else empty. */
@@ -279,7 +282,7 @@ function revertedPayments(p: Project, b: Booking): string[] {
 }
 
 /** Returned direct debits, dunning, collection in the last week's bank bookings. */
-export function bankAlerts(p: Project, today: IsoDate): Reminder[] {
+export function bankAlerts(p: Project, today: IsoDate, lang: Lang = getLang()): Reminder[] {
   const since = addDays(today, -7);
   const out: Reminder[] = [];
   for (const b of p.bookings.filter((b) => b.date >= since && (b.source ?? "manual") !== "manual")) {
@@ -287,7 +290,7 @@ export function bankAlerts(p: Project, today: IsoDate): Reminder[] {
     const purpose = b.purpose ?? "";
     const text = `${payee} ${purpose}`.toLowerCase();
     const reverted = revertedPayments(p, b);
-    const hit = ALERTS.find(([w]) => text.includes(w)) ?? ((b.matched ?? "").startsWith(RETURN_PREFIX) ? ["", "Rücklastschrift"] : undefined);
+    const hit = ALERTS.find(([w]) => text.includes(w)) ?? ((b.matched ?? "").startsWith(RETURN_PREFIX) ? ["", "rem.alert.return"] : undefined);
     if (!hit) continue;
     const who = payee.trim() === "" ? purpose.trim() : payee.trim();
     const acc = p.accounts.find((a) => a.id === b.account) ?? emptyAccount(b.account);
@@ -296,10 +299,15 @@ export function bankAlerts(p: Project, today: IsoDate): Reminder[] {
       key: `alert:${b.id}`,
       kind: "alert",
       owner: ao,
-      title: `Achtung: ${hit[1]}`,
+      title: msg(lang, "rem.alert.title", { what: msg(lang, hit[1] as "rem.alert.return") }),
       body: reverted.length
-        ? `Rücklastschrift: ${reverted.join(", ")} ${eur(Math.abs(b.amount))} zurückgebucht – Zahlung nachholen.`
-        : `${eur(Math.abs(b.amount))} ${who === "" ? "" : `„${Array.from(who).slice(0, 60).join("")}“`} am ${dm(b.date)} auf ${displayName(acc, ownerName(p, ao))} – bitte prüfen, bevor weitere Kosten entstehen.`,
+        ? msg(lang, "rem.alert.reverted", { names: reverted.join(", "), amount: money(Math.abs(b.amount), lang) })
+        : msg(lang, "rem.alert.body", {
+            amount: money(Math.abs(b.amount), lang),
+            who: who === "" ? "" : `„${Array.from(who).slice(0, 60).join("")}“`,
+            date: dayMonth(b.date, lang),
+            account: displayName(acc, ownerLabel(p, ao, lang), lang),
+          }),
       date: b.date,
       amount: round2(b.amount),
     });
@@ -308,15 +316,20 @@ export function bankAlerts(p: Project, today: IsoDate): Reminder[] {
 }
 
 /** Accounts that drop below zero within the next two weeks. */
-export function forecastWarnings(p: Project, today: IsoDate): Reminder[] {
+export function forecastWarnings(p: Project, today: IsoDate, lang: Lang = getLang()): Reminder[] {
+  // Account names from the forecast are in the device's language: rebuilt for `lang`.
+  const nameOf = (id: string, fallback: string) => {
+    const a = p.accounts.find((x) => x.id === id);
+    return a ? displayName(a, ownerLabel(p, accountOwner(p, id), lang), lang) : fallback;
+  };
   return forecast(p, today, 14)
     .filter((f) => f.negativeFrom != null)
     .map((f) => ({
       key: `forecast:${f.account}:${f.negativeFrom}`,
       kind: "forecast",
       owner: accountOwner(p, f.account),
-      title: `${f.name} läuft ins Minus`,
-      body: `Laut Plan ab ${dm(f.negativeFrom!)} im Minus – tiefster Stand ${f.min < 0 ? `-${eur(f.min)}` : eur(f.min)} am ${dm(f.minDate)}.`,
+      title: msg(lang, "rem.forecast.title", { name: lang === getLang() ? f.name : nameOf(f.account, f.name) }),
+      body: msg(lang, "rem.forecast.body", { from: dayMonth(f.negativeFrom!, lang), min: f.min < 0 ? `-${money(f.min, lang)}` : money(f.min, lang), date: dayMonth(f.minDate, lang) }),
       date: f.negativeFrom!,
       amount: round2(f.min),
     }));

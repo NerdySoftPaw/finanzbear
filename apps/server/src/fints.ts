@@ -22,6 +22,8 @@ import { accountEntity, byok, fnv, openKey, sealKey, serverOp } from "./bank";
 import { now } from "./db";
 import { badRequest, forbidden, notFound } from "./error";
 import { body, route } from "./http";
+import { userLang } from "./i18n";
+import { msg } from "./messages";
 import { requireMember } from "./plans";
 import { sendToUser } from "./push";
 import { applyRules } from "./rules";
@@ -162,21 +164,23 @@ class NeedsTan extends Error {}
 
 /** Carries a step past a TAN: waits for a decoupled approval (with a push), else gives up. */
 async function settle(s: State, r: Row, session: string, step: FintsStep, pushed: { done: boolean }): Promise<FintsStep> {
+  // Stored as last_error and pushed: in the owner's language.
+  const lang = userLang(s, r.user_id);
   let st = step;
   const until = Date.now() + timing.waitMs;
   while (st.state === "tan") {
-    if (!st.decoupled) throw new NeedsTan("Die Bank verlangt eine TAN – bitte die Verbindung in der App neu einrichten.");
+    if (!st.decoupled) throw new NeedsTan(msg(lang, "fints.tanNeeded"));
     if (!pushed.done) {
       pushed.done = true;
-      await sendToUser(s, r.user_id, { title: `${r.bank_name}: Freigabe nötig`, body: "finanzbear ruft deine Umsätze ab – bitte in deiner Banking-App freigeben.", tag: `fints-${r.id}`, url: "/" }).catch(
+      await sendToUser(s, r.user_id, { title: msg(lang, "fints.approval.title", { bank: r.bank_name }), body: msg(lang, "fints.approval.body"), tag: `fints-${r.id}`, url: "/" }).catch(
         () => 0,
       );
     }
-    if (Date.now() > until) throw new NeedsTan("Die Freigabe in der Banking-App kam nicht rechtzeitig – beim nächsten Abruf noch einmal.");
+    if (Date.now() > until) throw new NeedsTan(msg(lang, "fints.approvalLate"));
     await new Promise((res) => setTimeout(res, timing.pollMs));
     st = await sendTan(session, st.reference, null);
   }
-  if (st.state === "chooseTan") throw new NeedsTan("Die Bank möchte ein TAN-Verfahren gewählt haben – bitte die Verbindung in der App neu einrichten.");
+  if (st.state === "chooseTan") throw new NeedsTan(msg(lang, "fints.chooseTan"));
   return st;
 }
 
@@ -187,6 +191,7 @@ async function run(s: State, r: Row): Promise<number> {
   const session = `srv-${randomBytes(9).toString("base64url")}`;
   const pushed = { done: false };
   const [today] = localToday(s.config.timezone);
+  const unexpected = () => msg(userLang(s, r.user_id), "fints.unexpected");
   try {
     let st = await connect(session, {
       productId: s.config.fintsProductId,
@@ -199,7 +204,7 @@ async function run(s: State, r: Row): Promise<number> {
       saved,
     });
     st = await settle(s, r, session, st, pushed);
-    if (st.state !== "ready") throw new Error(st.state === "error" ? st.message : "Unerwartete Antwort der Bank");
+    if (st.state !== "ready") throw new Error(st.state === "error" ? st.message : unexpected());
     saved = st.saved;
     const from = r.last_day ? addDays(r.last_day as IsoDate, -10) : addDays(today, -90);
     let added = 0;
@@ -207,7 +212,7 @@ async function run(s: State, r: Row): Promise<number> {
       if (!l.planAccount) continue;
       let f = await fetchStatements(session, l.iban ?? l.accountNumber, from);
       f = await settle(s, r, session, f, pushed);
-      if (f.state !== "statements") throw new Error(f.state === "error" ? `${l.name}: ${f.message}` : "Unerwartete Antwort der Bank");
+      if (f.state !== "statements") throw new Error(f.state === "error" ? `${l.name}: ${f.message}` : unexpected());
       saved = f.saved;
       for (const stm of f.statements) added += storeStatement(s, r.plan_id, r.user_id, l.planAccount, stm, today);
     }
@@ -228,14 +233,14 @@ export async function syncFints(s: State, r: Row): Promise<string | null> {
     console.info(`FinTS ${r.bank_name} (${r.plan_id}): ${n} neue Buchung(en)`);
     return null;
   } catch (e) {
-    const msg = (e as Error).message;
+    const text = (e as Error).message;
     const tan = e instanceof NeedsTan;
-    record(s, r.id, msg, tan);
-    console.warn(`FinTS ${r.bank_name} (${r.plan_id}): ${msg}`);
+    record(s, r.id, text, tan);
+    console.warn(`FinTS ${r.bank_name} (${r.plan_id}): ${text}`);
     if (tan && r.needs_tan === 0) {
-      await sendToUser(s, r.user_id, { title: `${r.bank_name}: Abruf angehalten`, body: msg, tag: `fints-${r.id}`, url: "/" }).catch(() => 0);
+      await sendToUser(s, r.user_id, { title: msg(userLang(s, r.user_id), "fints.stopped.title", { bank: r.bank_name }), body: text, tag: `fints-${r.id}`, url: "/" }).catch(() => 0);
     }
-    return msg;
+    return text;
   } finally {
     running.delete(r.id);
   }
@@ -299,16 +304,16 @@ export function registerFints(api: Hono, s: State) {
     const id = c.req.param("fid")!;
     requireMember(s, planId, a.user.id);
     if (!fintsOn(s)) throw notFound();
-    if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) throw badRequest("Kennung ungültig");
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) throw badRequest("fints.idInvalid");
     const req = await body(c, Upload);
-    if (!/^\d{8}$/.test(req.blz) || !req.url.startsWith("https://")) throw badRequest("Bankleitzahl oder FinTS-Adresse ungültig");
+    if (!/^\d{8}$/.test(req.blz) || !req.url.startsWith("https://")) throw badRequest("fints.blzUrl");
     const old = s.db.get<Row>(`${SELECT}WHERE id = ?`, id);
     if (old && (old.plan_id !== planId || old.user_id !== a.user.id)) throw forbidden();
     const key = { id, user_id: a.user.id };
     let secret: Secret;
     if (req.pin) secret = { userId: req.userId, customerId: req.customerId ?? null, pin: req.pin };
     else if (old) secret = { ...(JSON.parse(openKey(s, aad(old), old.secret_enc)) as Secret), userId: req.userId, customerId: req.customerId ?? null };
-    else throw badRequest("PIN fehlt");
+    else throw badRequest("fints.pinMissing");
     const t = now();
     s.db.run(
       `INSERT INTO fints_links (id, plan_id, user_id, bank_name, blz, url, secret_enc, saved_enc, links, created_at, updated_at)

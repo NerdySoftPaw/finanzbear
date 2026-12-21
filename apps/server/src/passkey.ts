@@ -16,10 +16,12 @@ import {
 import type { Context, Hono } from "hono";
 import { setCookie } from "hono/cookie";
 import { z } from "zod";
-import { authUser, createSession, hashToken, MOBILE_CALLBACK, newToken, safeNext, SESSION_COOKIE, upsertUser, uuidv7, WEB_SESSION_DAYS, type User } from "./auth";
+import { authUser, createSession, optionalUserId, hashToken, MOBILE_CALLBACK, newToken, safeNext, SESSION_COOKIE, upsertUser, uuidv7, WEB_SESSION_DAYS, type User } from "./auth";
 import { now } from "./db";
 import { AppError, badRequest, notFound, unauthorized } from "./error";
 import { body, route } from "./http";
+import { reqLang, type Lang } from "./i18n";
+import { msg, text } from "./messages";
 import type { State } from "./state";
 
 const DAY = 86_400;
@@ -100,12 +102,21 @@ button:disabled{opacity:.6;cursor:default}
 .err{color:#ff4f6d;min-height:1.5em;margin:12px 0 0;font-size:14px}
 .hint{font-size:13px;color:#7b8893;margin-top:20px}`;
 
-export function page(c: Context, title: string, lead: string, inner: string, data: Record<string, string>, status: 200 | 502 = 200): Response {
-  const attrs = Object.entries(data)
+/** Texts of the browser script (it is a static file: CSP allows no inline scripts). */
+const scriptTexts = (lang: Lang): Record<string, string> => ({
+  "t-nopasskeys": msg(lang, "page.js.noPasskeys"),
+  "t-error": msg(lang, "page.js.error"),
+  "t-cancelled": msg(lang, "page.js.cancelled"),
+  "t-exists": msg(lang, "page.js.exists"),
+});
+
+/** A login page in `lang`; `lead` and `inner` are HTML (texts in them escaped by the caller). */
+export function page(c: Context, lang: Lang, title: string, lead: string, inner: string, data: Record<string, string>, status: 200 | 502 = 200): Response {
+  const attrs = Object.entries({ ...data, ...scriptTexts(lang) })
     .map(([k, v]) => ` data-${k}="${esc(v)}"`)
     .join("");
   return c.html(
-    `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} – finanzbear</title><link rel="icon" href="/favicon.png"><style>${STYLE}</style></head>` +
+    `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} – finanzbear</title><link rel="icon" href="/favicon.png"><style>${STYLE}</style></head>` +
       `<body><main id="fb-auth"${attrs}><img src="/icon-192.png" alt=""><h1>${esc(title)}</h1><p>${lead}</p>${inner}<p class="err" id="err" role="alert"></p></main>` +
       `<script src="/auth/passkey.js" defer></script></body></html>`,
     status,
@@ -113,26 +124,36 @@ export function page(c: Context, title: string, lead: string, inner: string, dat
 }
 
 /** "Mit <Anbieter> anmelden", when an OIDC provider is configured. */
-function oidcButton(s: State, verb: string, params: Record<string, string>): string {
+function oidcButton(s: State, lang: Lang, verb: "page.oidc.login" | "page.oidc.accept", params: Record<string, string>): string {
   if (!s.config.oidcIssuer) return "";
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
-  return `<p class="or">oder</p><a class="alt" href="${esc(`/auth/oidc/start${q ? `?${q}` : ""}`)}">Mit ${esc(s.config.oidcName)} ${verb}</a>`;
+  return `<p class="or">${esc(msg(lang, "page.or"))}</p><a class="alt" href="${esc(`/auth/oidc/start${q ? `?${q}` : ""}`)}">${esc(msg(lang, verb, { provider: s.config.oidcName }))}</a>`;
 }
 
-const loginPage = (s: State, c: Context, next: string, state: string) =>
-  page(
+/** Language of a login page: the signed-in user's, else the browser's. */
+export const pageLang = (s: State, c: Context): Lang => reqLang(s, c, optionalUserId(s, c));
+
+const loginPage = (s: State, c: Context, next: string, state: string) => {
+  const lang = pageLang(s, c);
+  return page(
     c,
-    "Anmelden",
-    "Mit deinem Passkey – ohne Passwort.",
-    `<form id="f"><button id="go" type="submit">Mit Passkey anmelden</button></form>${oidcButton(s, "anmelden", { next, state })}<p class="hint">Noch kein Zugang? Lass dich von jemandem einladen, der hier schon ein Konto hat.</p>`,
+    lang,
+    msg(lang, "page.login.title"),
+    esc(msg(lang, "page.login.lead")),
+    `<form id="f"><button id="go" type="submit">${esc(msg(lang, "page.login.button"))}</button></form>${oidcButton(s, lang, "page.oidc.login", { next, state })}<p class="hint">${esc(msg(lang, "page.login.hint"))}</p>`,
     { mode: "login", next, state },
   );
+};
 
-const registerForm = (withEmail: string | null) =>
-  `<form id="f">` +
-  (withEmail === null ? `<label>E-Mail<input name="email" type="email" required autocomplete="email"></label>` : `<label>E-Mail<input value="${esc(withEmail)}" disabled></label>`) +
-  `<label>Dein Name<input name="name" required maxlength="60" autocomplete="name"></label>` +
-  `<button id="go" type="submit">Passkey anlegen</button></form>`;
+const registerForm = (lang: Lang, withEmail: string | null) => {
+  const email = esc(msg(lang, "page.email"));
+  return (
+    `<form id="f">` +
+    (withEmail === null ? `<label>${email}<input name="email" type="email" required autocomplete="email"></label>` : `<label>${email}<input value="${esc(withEmail)}" disabled></label>`) +
+    `<label>${esc(msg(lang, "page.name"))}<input name="name" required maxlength="60" autocomplete="name"></label>` +
+    `<button id="go" type="submit">${esc(msg(lang, "page.createPasskey"))}</button></form>`
+  );
+};
 
 // The browser side: plain JavaScript (CSP: no inline scripts), WebAuthn JSON helpers of
 // current browsers (Safari 18+, Chrome 129+, Firefox 119+).
@@ -144,14 +165,14 @@ const SCRIPT = `(() => {
   if (!root || !form) return;
   const d = root.dataset;
   if (!window.PublicKeyCredential || !PublicKeyCredential.parseRequestOptionsFromJSON) {
-    err.textContent = "Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser verwenden.";
+    err.textContent = d.tNopasskeys;
     go.disabled = true;
     return;
   }
   async function call(path, payload) {
     const r = await fetch("/api/auth/passkey/" + path, { method: "POST", headers: { "content-type": "application/json", "x-finanzbear": "1" }, body: JSON.stringify(payload) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || "Fehler " + r.status);
+    if (!r.ok) throw new Error(j.error || d.tError + " " + r.status);
     return j;
   }
   form.addEventListener("submit", async (e) => {
@@ -173,7 +194,7 @@ const SCRIPT = `(() => {
       }
       location.href = done.redirect;
     } catch (e) {
-      err.textContent = e && e.name === "NotAllowedError" ? "Abgebrochen – bitte erneut versuchen." : e && e.name === "InvalidStateError" ? "Für dieses Konto gibt es auf diesem Gerät schon einen Passkey – melde dich damit an." : (e && e.message) || "Fehler";
+      err.textContent = e && e.name === "NotAllowedError" ? d.tCancelled : e && e.name === "InvalidStateError" ? d.tExists : (e && e.message) || d.tError;
       go.disabled = false;
     }
   });
@@ -185,7 +206,7 @@ export const validState = (state: string) => state === "" || (state.length >= 8 
 /** GET /auth/login and /auth/mobile in local mode: the passkey login page. */
 export function passkeyLoginPage(s: State, c: Context, mobile: boolean): Response {
   const state = mobile ? (c.req.query("state") ?? "") : "";
-  if (mobile && (!state || !validState(state))) throw badRequest("Ungültige App-Anmeldung");
+  if (mobile && (!state || !validState(state))) throw badRequest("err.appLogin");
   return loginPage(s, c, safeNext(c.req.query("next")), state);
 }
 
@@ -194,18 +215,26 @@ export function registerPasskeyPages(app: Hono, s: State) {
 
   app.get("/auth/setup", (c) => {
     const code = c.req.query("code") ?? "";
-    if (!findLink(s, "setup", code))
-      return page(c, "Einrichtung", userCount(s) > 0 ? "Dieser Server ist schon eingerichtet." : "Der Einrichtungslink ist ungültig oder abgelaufen. Starte den Server neu, dann steht ein neuer im Log.", "", {});
-    return page(c, "finanzbear einrichten", "Du legst das erste Konto an. Weitere Personen lädst du danach ein.", registerForm(null), { mode: "setup", link: code, next: "/", state: "" });
+    const lang = pageLang(s, c);
+    if (!findLink(s, "setup", code)) return page(c, lang, msg(lang, "page.setup.title"), esc(msg(lang, userCount(s) > 0 ? "page.setup.done" : "page.setup.invalid")), "", {});
+    return page(c, lang, msg(lang, "page.setup.heading"), esc(msg(lang, "page.setup.lead")), registerForm(lang, null), { mode: "setup", link: code, next: "/", state: "" });
   });
 
   app.get("/auth/invite/:token", (c) => {
     const token = c.req.param("token");
     const link = findLink(s, "invite", token);
-    if (!link) return page(c, "Einladung", "Dieser Einladungslink ist ungültig oder abgelaufen. Bitte lass dir einen neuen schicken.", "", {});
+    const lang = pageLang(s, c);
+    if (!link) return page(c, lang, msg(lang, "page.invite.title"), esc(msg(lang, "page.invite.invalid")), "", {});
     const state = c.req.query("state") ?? "";
-    if (!validState(state)) throw badRequest("Ungültige App-Anmeldung");
-    return page(c, "Willkommen bei finanzbear", "Leg einen Passkey an – damit meldest du dich künftig an.", registerForm(link.email) + oidcButton(s, "annehmen", { invite: token, state }), { mode: "invite", link: token, next: "/", state });
+    if (!validState(state)) throw badRequest("err.appLogin");
+    return page(
+      c,
+      lang,
+      msg(lang, "page.invite.heading"),
+      esc(msg(lang, "page.invite.lead")),
+      registerForm(lang, link.email) + oidcButton(s, lang, "page.oidc.accept", { invite: token, state }),
+      { mode: "invite", link: token, next: "/", state },
+    );
   });
 }
 
@@ -240,7 +269,7 @@ export function startFlow(s: State, kind: "login" | "register" | "oidc", challen
 /** Single use: deleted on read. */
 export function takeFlow(s: State, kind: "login" | "register" | "oidc", id: string): { challenge: string; data: FlowData } {
   const row = s.db.get<{ challenge: string; data: string; expires_at: number }>("DELETE FROM webauthn_flows WHERE id = ? AND kind = ? RETURNING challenge, data, expires_at", id, kind);
-  if (!row || row.expires_at < now()) throw badRequest("Anmeldung abgelaufen – bitte erneut versuchen");
+  if (!row || row.expires_at < now()) throw badRequest("err.flowExpired");
   return { challenge: row.challenge, data: JSON.parse(row.data) as FlowData };
 }
 
@@ -259,9 +288,9 @@ export function completeLogin(s: State, c: Context, user: User, next: string | u
 
 const finish = (s: State, c: Context, user: User, next: string | undefined, state: string | undefined) => c.json({ redirect: completeLogin(s, c, user, next, state) });
 
-const passkeyName = (c: Context) => {
+const passkeyName = (s: State, c: Context) => {
   const ua = c.req.header("user-agent") ?? "";
-  const device = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Macintosh/.test(ua) ? "Mac" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : "Gerät";
+  const device = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Macintosh/.test(ua) ? "Mac" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : msg(reqLang(s, c), "passkey.device");
   return `Passkey (${device})`;
 };
 
@@ -290,13 +319,13 @@ export function registerPasskeyApi(api: Hono, s: State) {
 
   route(api, "post", "/auth/passkey/login/verify", { summary: "Passkey-Anmeldung abschließen", body: LoginVerify }, async (c) => {
     const req = await body(c, LoginVerify);
-    if (req.state && !validState(req.state)) throw badRequest("Ungültige App-Anmeldung");
+    if (req.state && !validState(req.state)) throw badRequest("err.appLogin");
     const { challenge } = takeFlow(s, "login", req.flow);
     const key = s.db.get<{ id: string; user_id: string; public_key: Uint8Array; counter: number; transports: string }>(
       "SELECT id, user_id, public_key, counter, transports FROM passkeys WHERE id = ?",
       req.response.id,
     );
-    if (!key) throw new AppError(401, "Dieser Passkey ist hier nicht (mehr) bekannt");
+    if (!key) throw new AppError(401, text("err.passkeyUnknown"));
     let ok;
     try {
       ok = await verifyAuthenticationResponse({
@@ -321,18 +350,18 @@ export function registerPasskeyApi(api: Hono, s: State) {
   // New passkey: for a new account (setup / invite link) or a further one of the logged-in user.
   route(api, "post", "/auth/passkey/register/options", { summary: "Passkey anlegen: Optionen", body: RegisterOptions }, async (c) => {
     const req = await body(c, RegisterOptions);
-    if (req.state && !validState(req.state)) throw badRequest("Ungültige App-Anmeldung");
+    if (req.state && !validState(req.state)) throw badRequest("err.appLogin");
     let data: FlowData;
     let userId: string;
     let email: string;
     let display: string;
     if (req.kind === "setup" || req.kind === "invite") {
       const link = findLink(s, req.kind, req.link ?? "");
-      if (!link) throw badRequest("Der Link ist ungültig oder abgelaufen");
+      if (!link) throw badRequest("err.linkInvalid");
       email = (req.kind === "invite" ? link.email! : (req.email ?? "")).trim().toLowerCase();
-      if (!validEmail(email)) throw badRequest("Ungültige E-Mail-Adresse");
+      if (!validEmail(email)) throw badRequest("err.email");
       const name = (req.name ?? "").trim();
-      if (!name || Array.from(name).length > 60) throw badRequest("Name muss 1–60 Zeichen haben");
+      if (!name || Array.from(name).length > 60) throw badRequest("err.name60");
       const existing = s.db.get<{ id: string }>("SELECT id FROM users WHERE email = ?", email);
       userId = existing?.id ?? uuidv7();
       display = name;
@@ -367,9 +396,9 @@ export function registerPasskeyApi(api: Hono, s: State) {
       ok = await verifyRegistrationResponse({ response: req.response, expectedChallenge: challenge, expectedOrigin: origin(s), expectedRPID: rpId(s), requireUserVerification: false });
     } catch (e) {
       console.warn(`Passkey-Registrierung abgelehnt: ${(e as Error).message}`);
-      throw badRequest("Passkey konnte nicht angelegt werden");
+      throw badRequest("err.passkeyCreate");
     }
-    if (!ok.verified) throw badRequest("Passkey konnte nicht angelegt werden");
+    if (!ok.verified) throw badRequest("err.passkeyCreate");
     const cred = ok.registrationInfo.credential;
 
     const user = s.db.tx(() => {
@@ -378,7 +407,7 @@ export function registerPasskeyApi(api: Hono, s: State) {
       else {
         // The link is used up now (checked again: it may have expired or been used meanwhile).
         const link = data.link && data.linkKind ? findLink(s, data.linkKind, data.link) : null;
-        if (!link) throw badRequest("Der Link ist ungültig oder abgelaufen");
+        if (!link) throw badRequest("err.linkInvalid");
         s.db.run("DELETE FROM auth_links WHERE token_hash = ?", link.token_hash);
         const existing = s.db.get<User>("SELECT id, email, name FROM users WHERE email = ?", data.email!);
         if (!existing) s.db.run("INSERT INTO users (id, email, name, created_at) VALUES (?, ?, ?, ?)", data.userId!, data.email!, data.name!, now());
@@ -391,7 +420,7 @@ export function registerPasskeyApi(api: Hono, s: State) {
         cred.publicKey,
         cred.counter,
         JSON.stringify(cred.transports ?? []),
-        passkeyName(c),
+        passkeyName(s, c),
         now(),
         data.add ? null : now(),
       );
@@ -414,7 +443,7 @@ export function registerPasskeyApi(api: Hono, s: State) {
   route(api, "patch", "/me/passkeys/:id", { summary: "Passkey umbenennen", body: Rename }, async (c) => {
     const a = authUser(s, c);
     const name = (await body(c, Rename)).name.trim();
-    if (!name || Array.from(name).length > 60) throw badRequest("Name muss 1–60 Zeichen haben");
+    if (!name || Array.from(name).length > 60) throw badRequest("err.name60");
     if (s.db.run("UPDATE passkeys SET name = ? WHERE id = ? AND user_id = ?", name, c.req.param("id")!, a.user.id).changes === 0) throw notFound();
     return c.json({ ok: true });
   });
@@ -425,7 +454,7 @@ export function registerPasskeyApi(api: Hono, s: State) {
     const count = loginMethodCount(s, a.user.id);
     const mine = s.db.get<{ id: string }>("SELECT id FROM passkeys WHERE id = ? AND user_id = ?", c.req.param("id")!, a.user.id);
     if (!mine) throw notFound();
-    if (count <= 1) throw badRequest("Das ist deine letzte Anmeldemöglichkeit – leg zuerst einen weiteren Passkey an");
+    if (count <= 1) throw badRequest("err.lastPasskey");
     s.db.run("DELETE FROM passkeys WHERE id = ?", mine.id);
     return c.json({ ok: true });
   });

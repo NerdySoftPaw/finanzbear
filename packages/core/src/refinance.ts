@@ -4,6 +4,8 @@ import { buildPlan } from "./debt";
 import { JOINT } from "./model";
 import { addTo, powi, round2, sum } from "./num";
 import type { Debt, DebtPlan, Project, RefinanceInput, RefinanceResult } from "./types";
+import { getLang } from "./i18n";
+import { dayMonthYear, msg } from "./messages";
 
 /** Monthly rate of an annuity loan. */
 export function annuity(principal: number, interestRate: number, months: number): number {
@@ -32,15 +34,15 @@ export function refinance(p: Project, input: RefinanceInput, today: IsoDate): Re
     const before = plan.payments.filter((x) => x.date < payout);
     const after = plan.payments.filter((x) => x.date >= payout);
     const balance = before.length ? before[before.length - 1].balanceAfter : after.length ? after[0].balanceAfter + after[0].principal : 0;
-    if (balance <= 0.005) warnings.push(`${d.name} ist bis zum Ablösedatum schon abbezahlt.`);
+    if (balance <= 0.005) warnings.push(msg(getLang(), "refi.paidOff", { name: d.name }));
     addPayments(oldByMonth, plan, payout);
     const contract = d.contract ?? null;
     const penalty = Math.max(input.penalties?.[d.id] ?? 0, 0);
     const penaltyNote = contract ? (contract.prepaymentPenalty ?? "").trim() : "";
     if (penalty === 0 && penaltyNote !== "")
-      warnings.push(`${d.name}: Vertrag nennt eine Vorfälligkeitsentschädigung („${penaltyNote}“) – Betrag beim Anbieter erfragen.`);
+      warnings.push(msg(getLang(), "refi.penaltyNote", { name: d.name, note: penaltyNote }));
     const until = contract?.fixedRateUntil ?? null;
-    if (until && until > payout) warnings.push(`${d.name}: Zinsbindung bis ${deDate(until)} – vorher abzulösen kostet meist eine Vorfälligkeitsentschädigung.`);
+    if (until && until > payout) warnings.push(msg(getLang(), "refi.fixedRate", { name: d.name, date: getLang() === "de" ? deDate(until) : dayMonthYear(until) }));
     owner ??= d.owner;
     old.push({
       id: d.id,
@@ -85,7 +87,7 @@ export function refinance(p: Project, input: RefinanceInput, today: IsoDate): Re
     contract: null,
   } as Debt;
   const newPlan = buildPlan(newDebt, today);
-  if (newPlan.warning) warnings.push(`Neuer Kredit: ${newPlan.warning}`);
+  if (newPlan.warning) warnings.push(msg(getLang(), "refi.newLoan", { warning: newPlan.warning }));
   const newByMonth = new Map<string, number>();
   addPayments(newByMonth, newPlan, payout);
 

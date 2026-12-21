@@ -14,8 +14,10 @@ import { SignJWT } from "jose";
 import { z } from "zod";
 import { authUser, uuidv4 } from "./auth";
 import { now } from "./db";
-import { AppError, badRequest, internal, notFound } from "./error";
+import { AppError, badRequest, errorText, internal, notFound } from "./error";
 import { body, query, route } from "./http";
+import { reqLang, userLang } from "./i18n";
+import { text, type Text } from "./messages";
 import { requireMember } from "./plans";
 import { applyRules } from "./rules";
 import type { State } from "./state";
@@ -65,7 +67,7 @@ export function openKey(s: State, userId: string, sealed: string): string {
   return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString("utf8");
 }
 
-const NO_KEY = "Kein eigener Enable-Banking-Schlüssel hinterlegt (Einstellungen → Bankzugang).";
+const NO_KEY = text("bank.noKey");
 
 /** The user's key, or null (not stored, or BANK_KEY_SECRET missing/changed). */
 export function keyOf(s: State, userId: string): EbKey | null {
@@ -82,7 +84,7 @@ export function keyOf(s: State, userId: string): EbKey | null {
 
 const needKey = (s: State, userId: string): EbKey => {
   const k = keyOf(s, userId);
-  if (!k) throw badRequest(NO_KEY);
+  if (!k) throw new AppError(400, NO_KEY);
   return k;
 };
 
@@ -115,10 +117,10 @@ const psuOf = (c: Context): Psu => ({
 /** The bank no longer accepts the session (expired or revoked), or another error. */
 class EbError extends Error {
   constructor(
-    message: string,
+    readonly text: Text,
     readonly expired: boolean,
   ) {
-    super(message);
+    super(text("de"));
   }
 }
 
@@ -127,7 +129,7 @@ async function call(s: State, k: EbKey, method: string, path: string, payload: u
   try {
     token = await jwt(k);
   } catch (e) {
-    throw new EbError((e as Error).message, false);
+    throw new EbError((l) => errorText(e, l), false);
   }
   const headers: Record<string, string> = { authorization: `Bearer ${token}` };
   if (psu.ip) headers["psu-ip-address"] = psu.ip;
@@ -137,19 +139,18 @@ async function call(s: State, k: EbKey, method: string, path: string, payload: u
   try {
     res = await s.fetch(`${s.config.enablebankingUrl}${path}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload) });
   } catch (e) {
-    throw new EbError(`Bank nicht erreichbar: ${(e as Error).message}`, false);
+    throw new EbError(text("bank.unreachable", { error: (e as Error).message }), false);
   }
   const v = (await res.json().catch(() => null)) as J | null;
   if (res.ok) return v ?? {};
-  const msg = ([v?.message, v?.error, v?.detail].find((x) => typeof x === "string") as string | undefined) ?? "";
-  console.warn(`Enable Banking ${path}: ${res.status} ${msg}`);
-  const text = msg ? `Bank-Schnittstelle: ${msg}` : `Bank-Schnittstelle: Fehler ${res.status}`;
-  const lower = msg.toLowerCase();
+  const detail = ([v?.message, v?.error, v?.detail].find((x) => typeof x === "string") as string | undefined) ?? "";
+  console.warn(`Enable Banking ${path}: ${res.status} ${detail}`);
+  const lower = detail.toLowerCase();
   const expired = [401, 403, 404, 410, 422].includes(res.status) && (lower.includes("session") || lower.includes("expired") || lower.includes("consent"));
-  throw new EbError(text, expired);
+  throw new EbError(detail ? text("bank.api", { message: detail }) : text("bank.apiStatus", { status: res.status }), expired);
 }
 
-const ebToApp = (e: unknown) => (e instanceof EbError ? badRequest(e.message) : e);
+const ebToApp = (e: unknown) => (e instanceof EbError ? new AppError(400, e.text) : e);
 
 interface Link {
   plan_id: string;
@@ -425,7 +426,7 @@ async function fetchAndStore(s: State, k: EbKey, link: Link, psu: Psu): Promise<
   try {
     n = await store(s, link, parseTransactions(raw), balance, first ?? from, today);
   } catch (e) {
-    throw new EbError((e as Error).message, false);
+    throw new EbError((l) => errorText(e, l), false);
   }
   return [n, first ?? from];
 }
@@ -433,18 +434,20 @@ async function fetchAndStore(s: State, k: EbKey, link: Link, psu: Psu): Promise<
 /** Fetches balance and transactions of one account and writes them into the plan. */
 async function syncLink(s: State, link: Link, psu: Psu): Promise<number> {
   const k = keyOf(s, link.user_id);
+  // The stored error is shown to everyone in the plan: in the language of the connection's owner.
+  const owner = userLang(s, link.user_id);
   if (!k) {
-    record(s, link, NO_KEY, null);
-    throw badRequest(NO_KEY);
+    record(s, link, NO_KEY(owner), null);
+    throw new AppError(400, NO_KEY);
   }
   try {
     const [n, from] = await fetchAndStore(s, k, link, psu);
     record(s, link, null, from);
     return n;
   } catch (e) {
-    const msg = e instanceof EbError ? (e.expired ? "Freigabe der Bank abgelaufen – bitte neu verbinden." : e.message) : (e as Error).message;
-    record(s, link, msg, null);
-    throw badRequest(msg);
+    const why: Text = e instanceof EbError ? (e.expired ? text("bank.expired") : e.text) : (l) => errorText(e, l);
+    record(s, link, why(owner), null);
+    throw new AppError(400, why);
   }
 }
 
@@ -502,31 +505,27 @@ function back(c: Context, result: string, detail: string) {
 }
 
 /** The bank sends the user back here; the single-use state identifies plan, account and user. */
-async function finish(s: State, c: Context): Promise<void> {
+async function finish(s: State, c: Context, who: { userId?: string }): Promise<void> {
   const q = c.req.query();
   const row = s.db.get<{ plan_id: string; account: string; user_id: string; aspsp_name: string; aspsp_country: string; created_at: number }>(
     "DELETE FROM bank_auth WHERE state = ? RETURNING plan_id, account, user_id, aspsp_name, aspsp_country, created_at",
     q.state ?? "",
   );
-  if (!row || now() - row.created_at > AUTH_TTL) throw "Anmeldung abgelaufen – bitte noch einmal verbinden.";
+  if (!row || now() - row.created_at > AUTH_TTL) throw badRequest("bank.authExpired");
+  who.userId = row.user_id;
   if (q.error !== undefined) throw q.error_description ?? q.error;
-  if (q.code === undefined) throw "Die Bank hat keine Freigabe geschickt.";
+  if (q.code === undefined) throw badRequest("bank.noCode");
   const psu = psuOf(c);
   const k = keyOf(s, row.user_id);
-  if (!k) throw NO_KEY;
-  let sess: J;
-  try {
-    sess = await call(s, k, "POST", "/sessions", { code: q.code }, psu);
-  } catch (e) {
-    throw (e as Error).message;
-  }
-  if (typeof sess.session_id !== "string") throw "Bank-Schnittstelle: keine Sitzung";
+  if (!k) throw new AppError(400, NO_KEY);
+  const sess = await call(s, k, "POST", "/sessions", { code: q.code }, psu);
+  if (typeof sess.session_id !== "string") throw badRequest("bank.noSession");
   const planAccount = accountEntity(s, row.plan_id, row.account) ?? {};
   const accounts = Array.isArray(sess.accounts) ? sess.accounts : [];
   const chosen = chooseAccount(accounts, planAccount);
-  if (chosen === undefined) throw "Die Bank hat kein Konto freigegeben.";
+  if (chosen === undefined) throw badRequest("bank.noAccount");
   const uid = get(chosen, "uid");
-  if (typeof uid !== "string") throw "Bank-Schnittstelle: Konto ohne Kennung";
+  if (typeof uid !== "string") throw badRequest("bank.accountNoId");
   const vu = get(get(sess, "access"), "valid_until");
   const parsed = typeof vu === "string" ? Date.parse(vu) : NaN;
   const validUntil = Number.isNaN(parsed) ? now() + 90 * 86400 : Math.floor(parsed / 1000);
@@ -589,17 +588,17 @@ export function registerBank(api: Hono, s: State) {
     if (!byok(s)) throw notFound();
     const req = await body(c, BankKey);
     const appId = req.appId.trim();
-    if (!/^[A-Za-z0-9-]{8,64}$/.test(appId)) throw badRequest("App-ID ungültig (die UUID der Anwendung aus dem Enable-Banking-Kontrollbereich)");
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(appId)) throw badRequest("bank.appId");
     const pem = normPem(req.key);
     try {
       const key = createPrivateKey(pem);
-      if (key.asymmetricKeyType !== "rsa") throw new Error("kein RSA-Schlüssel");
+      if (key.asymmetricKeyType !== "rsa") throw badRequest("bank.notRsa");
     } catch (e) {
-      throw badRequest(`Privater Schlüssel nicht lesbar: ${(e as Error).message}`);
+      throw new AppError(400, (l) => text("bank.keyUnreadable", { error: errorText(e, l) })(l));
     }
     // One real call, so a wrong app id or a key of another application shows up now.
     await call(s, { appId, pem }, "GET", "/aspsps?country=DE&psu_type=personal&service=AIS", undefined, {}).catch((e) =>
-      Promise.reject(badRequest(e instanceof EbError ? `Enable Banking lehnt den Schlüssel ab – ${e.message}` : (e as Error).message)),
+      Promise.reject(e instanceof EbError ? new AppError(400, (l) => text("bank.keyRejected", { error: e.text(l) })(l)) : new AppError(400, (e as Error).message)),
     );
     const t = now();
     s.db.run(
@@ -626,7 +625,7 @@ export function registerBank(api: Hono, s: State) {
     const a = authUser(s, c);
     const k = needKey(s, a.user.id);
     const country = (query(c, Aspsps).country ?? "DE").toUpperCase();
-    if (!/^[A-Za-z]{2}$/.test(country)) throw badRequest("Land ungültig");
+    if (!/^[A-Za-z]{2}$/.test(country)) throw badRequest("bank.country");
     const v = await call(s, k, "GET", `/aspsps?country=${country}&psu_type=personal&service=AIS`, undefined, {}).catch((e) => Promise.reject(ebToApp(e)));
     const list = Array.isArray(v.aspsps) ? (v.aspsps as J[]) : [];
     return c.json(list.map((a) => ({ name: a.name ?? null, country: a.country ?? null, logo: a.logo ?? null })));
@@ -645,7 +644,7 @@ export function registerBank(api: Hono, s: State) {
     requireMember(s, planId, a.user.id);
     const k = needKey(s, a.user.id);
     const req = await body(c, Connect);
-    if (!req.account || Buffer.byteLength(req.account) > 64 || !req.aspsp.name || Buffer.byteLength(req.aspsp.country) !== 2) throw badRequest("Angaben unvollständig");
+    if (!req.account || Buffer.byteLength(req.account) > 64 || !req.aspsp.name || Buffer.byteLength(req.aspsp.country) !== 2) throw badRequest("bank.incomplete");
     const st = (req.app ? APP_STATE : "") + randomBytes(24).toString("base64url");
     const t = now();
     s.db.run("DELETE FROM bank_auth WHERE created_at < ?", t - AUTH_TTL);
@@ -667,7 +666,7 @@ export function registerBank(api: Hono, s: State) {
         state: st,
         redirect_url: `${s.config.publicUrl}/api/bank/callback`,
         psu_type: "personal",
-        language: "de",
+        language: reqLang(s, c, a.user.id),
       },
       psuOf(c),
     ).catch((e) => Promise.reject(ebToApp(e)));
@@ -677,11 +676,14 @@ export function registerBank(api: Hono, s: State) {
 
   // No session needed: the single-use state identifies the user.
   route(api, "get", "/bank/callback", { summary: "Rückkehr von der Bank" }, async (c) => {
+    // The detail is shown by the app: in the connecting user's language (else the browser's).
+    const who: { userId?: string } = {};
     try {
-      await finish(s, c);
+      await finish(s, c, who);
       return back(c, "ok", "");
     } catch (e) {
-      return back(c, "error", typeof e === "string" ? e : e instanceof AppError ? e.message : String((e as Error)?.message ?? e));
+      const lang = reqLang(s, c, who.userId);
+      return back(c, "error", e instanceof EbError ? e.text(lang) : errorText(e, lang));
     }
   });
 

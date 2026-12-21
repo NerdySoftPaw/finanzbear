@@ -4,6 +4,7 @@
 //   FB.call("returns.undo", '[project, bookingId]')     → project ("Zuordnung rückgängig")
 import { detectReturns, returnPair, undoReturn } from "./import/returns";
 import type { Project } from "./types";
+import { m } from "./messages";
 
 /** Pairs new return bookings with their debits (also part of `plan.autoAssign`); null = nothing new. */
 export function detect(project: Project, today: string): Project | null {
@@ -28,8 +29,8 @@ export function pair(project: Project, bookingId: string): ReturnBadge | null {
   const p = returnPair(project, bookingId);
   if (!p) return null;
   const partner = (p.role === "returned" ? p.ret?.id : p.original?.id) ?? null;
-  const what = p.names.length ? p.names.join(", ") : "Zahlung";
-  const text = p.role === "returned" ? `Zurückgebucht – ${what} ist wieder offen` : `Rücklastschrift: ${what} wieder offen – Zahlung nachholen`;
+  const what = p.names.length ? p.names.join(", ") : m("return.payment");
+  const text = p.role === "returned" ? m("return.returned", { what }) : m("return.return", { what });
   return { role: p.role, partner, payments: p.payments, names: p.names, amount: p.amount, text };
 }
 

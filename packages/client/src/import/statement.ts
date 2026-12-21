@@ -10,6 +10,7 @@ import { emptyAccount, normIban } from "./bookings";
 import { autoAssignChain } from "./chain";
 import { analyze, transactions, type Transaction } from "./csv";
 import type { Account, Booking, BookingSource, Project } from "../types";
+import { m } from "../messages";
 
 /** "eb": fetched on the device via Enable Banking (BYOK, local mode). */
 export type StatementFormat = "camt" | "mt940" | "csv" | "eb";
@@ -238,12 +239,12 @@ export function importStatementFile(p: Project, content: string, today: string, 
 
 /** One line for the user (same wording as the native app). */
 export function statementSummary(results: ImportResult[]): string {
-  if (results.length === 0) return "Kein Kontoauszug erkannt (CAMT, MT940 oder CSV).";
+  if (results.length === 0) return m("statement.none");
   return results
     .map((r) =>
       r.account === null
-        ? `Konto ${r.accountName ?? "ohne IBAN"} ist im Plan nicht hinterlegt – IBAN beim Konto eintragen`
-        : `${r.accountName ?? "Konto"}: ${r.added === 1 ? "1 neue Buchung" : `${r.added} neue Buchungen`}${r.balanceSet ? ", Kontostand aktualisiert" : ""}`,
+        ? m("statement.unknownAccount", { account: r.accountName ?? m("statement.noIban") })
+        : `${m("statement.added", { account: r.accountName ?? m("statement.account"), count: r.added })}${r.balanceSet ? m("statement.balance") : ""}`,
     )
     .join(" · ");
 }

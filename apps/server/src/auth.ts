@@ -7,8 +7,9 @@ import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { now } from "./db";
-import { badRequest, unauthorized } from "./error";
+import { AppError, badRequest, unauthorized } from "./error";
 import { body, query, route } from "./http";
+import { rememberUser } from "./i18n";
 import { passkeyLoginPage } from "./passkey";
 import type { State } from "./state";
 
@@ -36,7 +37,7 @@ export const uuidv4 = () => randomUUID();
 /** DEV_LOGIN: the e-mail from the query. */
 function devIdentity(devEmail: string | undefined): string {
   const e = devEmail?.trim();
-  if (!e || !e.includes("@")) throw badRequest("DEV_LOGIN: ?email=… angeben");
+  if (!e || !e.includes("@")) throw new AppError(400, "DEV_LOGIN: ?email=… angeben");
   return e.toLowerCase();
 }
 
@@ -104,6 +105,7 @@ export function authUser(s: State, c: Context): AuthUser {
   }
   // Sliding expiry: extend sessions that are used regularly.
   const days = row.kind === "desktop" ? DESKTOP_SESSION_DAYS : WEB_SESSION_DAYS;
+  rememberUser(c, row.id);
   if (row.expires_at - t < (days - 1) * DAY) s.db.run("UPDATE sessions SET expires_at = ? WHERE token_hash = ?", t + days * DAY, tokenHash);
   return { user: { id: row.id, email: row.email, name: row.name }, tokenHash };
 }
@@ -145,7 +147,7 @@ export function registerLogin(app: Hono, s: State) {
     if (!s.config.devLogin) return passkeyLoginPage(s, c, true);
     const state = c.req.query("state") ?? "";
     const email = c.req.query("email");
-    if (state.length < 8 || state.length > 128 || !/^[A-Za-z0-9_-]+$/.test(state)) throw badRequest("Ungültige App-Anmeldung");
+    if (state.length < 8 || state.length > 128 || !/^[A-Za-z0-9_-]+$/.test(state)) throw badRequest("err.appLogin");
     const form = devLoginForm(s, c, email, [["state", state]]);
     if (form) return form;
     const user = upsertUser(s, devIdentity(email));
@@ -188,7 +190,7 @@ export function registerAuthApi(api: Hono, s: State) {
     let name = a.user.name;
     if (req.name !== undefined) {
       name = req.name.trim();
-      if (!name || Array.from(name).length > 60) throw badRequest("Name muss 1–60 Zeichen haben");
+      if (!name || Array.from(name).length > 60) throw badRequest("err.name60");
       s.db.run("UPDATE users SET name = ? WHERE id = ?", name, a.user.id);
     }
     if (req.lang !== undefined) s.db.run("UPDATE users SET lang = ? WHERE id = ?", req.lang, a.user.id);
@@ -240,7 +242,7 @@ export function registerAuthApi(api: Hono, s: State) {
   route(api, "post", "/me/tours", { summary: "Touren als gesehen markieren", body: ToursSeen }, async (c) => {
     const a = authUser(s, c);
     const req = await body(c, ToursSeen);
-    if (req.tours.length > 50 || req.tours.some((t) => t === "" || Buffer.byteLength(t) > 64)) throw badRequest("Ungültige Tour");
+    if (req.tours.length > 50 || req.tours.some((t) => t === "" || Buffer.byteLength(t) > 64)) throw badRequest("err.tour");
     s.db.tx(() => req.tours.forEach((t) => s.db.run("INSERT OR IGNORE INTO user_tours (user_id, tour, seen_at) VALUES (?, ?, ?)", a.user.id, t, now())));
     return c.json(tours(a.user.id));
   });
@@ -252,3 +254,12 @@ export function registerAuthApi(api: Hono, s: State) {
 }
 
 export { query };
+
+/** The signed-in user's id, if any (pages that also work without a session). */
+export function optionalUserId(s: State, c: Context): string | null {
+  try {
+    return authUser(s, c).user.id;
+  } catch {
+    return null;
+  }
+}

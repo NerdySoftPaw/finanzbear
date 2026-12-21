@@ -3,6 +3,7 @@
 export * from "./types";
 export * as i18n from "./i18n";
 export { type Lang, normLang, langFromHeader, formatLocale } from "./i18n";
+export { intervalLabel, debtKindLabel, accountKindLabel, monthName, dayMonth, dayMonthYear, money as moneyIn } from "./messages";
 export * from "./date";
 export { round, round2, sum, fixed, f2, cmpStr } from "./num";
 export * from "./model";

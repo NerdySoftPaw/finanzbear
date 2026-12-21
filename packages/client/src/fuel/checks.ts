@@ -2,6 +2,7 @@
 // amount or receipt, a monthly debit that is missing or differs, a card near its limit.
 import type { FuelUp, Project, Summary } from "../types";
 import { addDays, fmtDate, money, MONTHS_LONG, todayIso } from "../util";
+import { m } from "../messages";
 
 export interface FuelCheck {
   key: string;
@@ -24,7 +25,7 @@ export function fuelChecks(project: Project, summary: Summary | null, receipts: 
     out.push({
       key: "fuel:amount",
       tone: "warn",
-      title: `${noAmount.length} ${noAmount.length === 1 ? "Tankvorgang" : "Tankvorgänge"} ohne Betrag`,
+      title: m("fuel.noAmount", { count: noAmount.length }),
       sub: noAmount
         .slice(0, 3)
         .map((f) => `${fmtDate(f.date).slice(0, 6)} ${f.station.name || ""}`.trim())
@@ -38,8 +39,8 @@ export function fuelChecks(project: Project, summary: Summary | null, receipts: 
       out.push({
         key: "fuel:receipt",
         tone: "accent",
-        title: `${noDoc.length} ${noDoc.length === 1 ? "Beleg fehlt" : "Belege fehlen"}`,
-        sub: "Lieferschein fotografieren oder aus Paperless anhängen",
+        title: m("fuel.noReceipt", { count: noDoc.length }),
+        sub: m("fuel.noReceipt.sub"),
         fuelUps: noDoc,
       });
   }
@@ -49,8 +50,8 @@ export function fuelChecks(project: Project, summary: Summary | null, receipts: 
       out.push({
         key: `fuel:limit:${c.id}`,
         tone: c.ratio > 1 ? "neg" : "warn",
-        title: c.ratio > 1 ? `${c.name}: Limit überschritten` : `${c.name}: ${Math.round(c.ratio * 100)} % vom Limit`,
-        sub: c.remaining !== null && c.remaining >= 0 ? `noch ${money(c.remaining)} frei bis Monatsende` : `${money(-(c.remaining ?? 0))} über dem Limit`,
+        title: c.ratio > 1 ? m("fuel.limitOver", { name: c.name }) : m("fuel.limitNear", { name: c.name, percent: Math.round(c.ratio * 100) }),
+        sub: c.remaining !== null && c.remaining >= 0 ? m("fuel.limitLeft", { amount: money(c.remaining) }) : m("fuel.limitExceeded", { amount: money(-(c.remaining ?? 0)) }),
         fuelUps: [],
       });
 
@@ -66,8 +67,8 @@ export function fuelChecks(project: Project, summary: Summary | null, receipts: 
       out.push({
         key: `fuel:debit:${c.id}:${prev.month}`,
         tone: "warn",
-        title: `Abbuchung ${monthName(prev.month)} nicht gefunden`,
-        sub: `${c.name}: ${money(prev.spent)} am ${fmtDate(prev.debitDate)} erwartet`,
+        title: m("fuel.debitMissing", { month: monthName(prev.month) }),
+        sub: m("fuel.debitMissing.sub", { name: c.name, amount: money(prev.spent), date: fmtDate(prev.debitDate) }),
         fuelUps: [],
       });
     } else {
@@ -76,8 +77,8 @@ export function fuelChecks(project: Project, summary: Summary | null, receipts: 
         out.push({
           key: `fuel:debit:${c.id}:${prev.month}`,
           tone: "neg",
-          title: `Abbuchung ${monthName(prev.month)} weicht ab`,
-          sub: `${c.name}: ${money(amount)} abgebucht, Tankvorgänge ergeben ${money(prev.spent)}`,
+          title: m("fuel.debitDiffers", { month: monthName(prev.month) }),
+          sub: m("fuel.debitDiffers.sub", { name: c.name, amount: money(amount), spent: money(prev.spent) }),
           fuelUps: [],
         });
     }

@@ -5,11 +5,13 @@ import { buildPlan, cashDueInMonth, duePerMonth, refinancePayoffs } from "./debt
 import { status as fuelStatus, withDebits } from "./fuel";
 import { ledger } from "./ledger";
 import { DEBT_KIND_LABEL, JOINT, JOINT_NAME, monthlyFactor, ownerKey, ownerName } from "./model";
-import { addTo, eur, round2, sumSorted } from "./num";
+import { addTo, round2, sumSorted } from "./num";
 import { monthStatus } from "./reconcile";
 import { balanceAt, goalInfo, monthlySaving, perMonth } from "./savings";
 import { bookingsPerMonth, monthBounds, monthlyAmount, parseMonth } from "./schedule";
 import type { Amount, BudgetStatus, ContractStatus, DebtSummary, PersonSummary, PlanRow, Project, SavingsSummary, Summary } from "./types";
+import { getLang } from "./i18n";
+import { dayMonthYear, money, msg } from "./messages";
 
 const OUTLOOK_MONTHS = 24;
 const MAX_CARRY_MONTHS = 60;
@@ -92,9 +94,9 @@ export function compute(input: Project, today: IsoDate): Summary {
   const payoffs = refinancePayoffs(p.debts);
   for (const d of p.debts) {
     const plan = buildPlan(d, today);
-    if (plan.warning) warnings.push(`${d.name}: ${plan.warning}`);
+    if (plan.warning) warnings.push(msg(getLang(), "warn.debt", { name: d.name, warning: plan.warning }));
     for (const [y, s, limit] of contract.extraOverAllowance(d))
-      warnings.push(`${d.name}: Sondertilgungen ${y} (${eur(s)}) liegen über dem kostenlosen Rahmen (${eur(limit)} pro Jahr).`);
+      warnings.push(msg(getLang(), "warn.extraOverAllowance", { name: d.name, year: y, amount: money(s), limit: money(limit) }));
     const key = ownerKey(p, d.owner);
     const due = cashDueInMonth(plan, d.id, ry, rm, payoffs);
     addTo(debtDue, key, due);
@@ -115,7 +117,7 @@ export function compute(input: Project, today: IsoDate): Summary {
     addTo(saved, key, now);
     const goal = goalInfo(s, today);
     if (goal && goal.onTrack === false && goal.neededPerMonth !== null && goal.goalDate)
-      warnings.push(`Sparziel „${s.name}“ wird bis ${fmtDe(goal.goalDate)} nicht erreicht – nötig wären ${eur(goal.neededPerMonth)} pro Monat.`);
+      warnings.push(msg(getLang(), "warn.goalOffTrack", { name: s.name, date: getLang() === "de" ? fmtDe(goal.goalDate) : dayMonthYear(goal.goalDate), amount: money(goal.neededPerMonth) }));
     return {
       id: s.id,
       name: s.name,
@@ -135,7 +137,7 @@ export function compute(input: Project, today: IsoDate): Summary {
     const want = b.category.trim().toLowerCase();
     let spent = -0;
     for (const c of catKeys()) if (c.toLowerCase() === want) spent += categories.get(c)!;
-    if (spent > b.amount + 0.005) warnings.push(`Budget „${b.category}“ überschritten: ${eur(spent)} von ${eur(b.amount)}.`);
+    if (spent > b.amount + 0.005) warnings.push(msg(getLang(), "warn.budgetOver", { category: b.category, spent: money(spent), budget: money(b.amount) }));
     return { id: b.id, category: b.category, budget: round2(b.amount), spent: round2(spent), remaining: round2(b.amount - spent), ratio: b.amount > 0 ? spent / b.amount : 0 };
   });
 
@@ -155,7 +157,7 @@ export function compute(input: Project, today: IsoDate): Summary {
 
   const personIncome = p.persons.reduce((a, x) => a + get(income, x.id), -0);
   const n = Math.max(p.persons.length, 1);
-  if (personIncome <= 0 && p.persons.length > 0) warnings.push("Kein Einkommen eingetragen – Gemeinschaftskosten werden gleichmäßig verteilt.");
+  if (personIncome <= 0 && p.persons.length > 0) warnings.push(msg(getLang(), "warn.noIncome"));
   const refKey = ymOf(ry, rm);
   const persons: PersonSummary[] = p.persons.map((x) => {
     const inc = get(income, x.id);
@@ -184,7 +186,7 @@ export function compute(input: Project, today: IsoDate): Summary {
       savingsBalance: round2(get(saved, x.id)),
     };
   });
-  for (const x of persons.filter((q) => q.rest < 0)) warnings.push(`${x.name} fehlen ${eur(-x.rest)} im Monat.`);
+  for (const x of persons.filter((q) => q.rest < 0)) warnings.push(msg(getLang(), "warn.personShort", { name: x.name, amount: money(-x.rest) }));
 
   const totalIncome = sumSorted(income);
   const totalCosts = sumSorted(costs);

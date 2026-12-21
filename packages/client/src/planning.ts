@@ -2,6 +2,7 @@
 // "Kann ich mir das leisten?" and the reserve for rare payments.
 import { JOINT, type Debt, type Projection, type ProjectionMonth, type Project, type Savings, type SavingsPace } from "./types";
 import { addDays, addMonths, newId, nextOccurrence, todayIso } from "./util";
+import { m } from "./messages";
 
 /** A new debt with the dialog's defaults (PayPal, 3 instalments, first one in 30 days). */
 export function newDebt(project: Project, owner?: string | null, today = todayIso()): Debt {
@@ -85,7 +86,7 @@ export function affordDebt(project: Project, input: AffordInput, today = todayIs
   return {
     ...base,
     id: input.id || base.id,
-    name: input.name.trim() || "Neuer Ratenkauf",
+    name: input.name.trim() || m("planning.defaultName"),
     kind: count === 1 ? "once" : loan ? "loan" : "installments",
     amount,
     count,

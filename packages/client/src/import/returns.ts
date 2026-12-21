@@ -38,7 +38,7 @@ const words = (s: string) => s.toLowerCase().replace(/[^\p{L}&+]+/gu, " ").trim(
 export function hasReturnWording(b: Pick<Booking, "payee" | "purpose">): boolean {
   const t = `${b.payee ?? ""} ${b.purpose ?? ""}`;
   const lower = t.toLowerCase();
-  return ALERTS.some(([w, what]) => what === "Rücklastschrift" && lower.includes(w)) || HINTS.some((w) => lower.includes(w)) || REASON.test(t);
+  return ALERTS.some(([w, what]) => what === "rem.alert.return" && lower.includes(w)) || HINTS.some((w) => lower.includes(w)) || REASON.test(t);
 }
 
 const mandateOf = (b: Booking) => norm(MANDATE.exec(text(b))?.[1] ?? "");

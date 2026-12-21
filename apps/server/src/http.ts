@@ -2,7 +2,8 @@
 // which /api/openapi.json is generated (for future native clients).
 import type { Context, Hono } from "hono";
 import { z } from "zod";
-import { badRequest } from "./error";
+import { AppError, badRequest } from "./error";
+import { msg } from "./messages";
 import { VERSION } from "./version";
 
 type Method = "get" | "post" | "put" | "patch" | "delete";
@@ -23,9 +24,10 @@ export function route(api: Hono, method: Method, path: string, spec: Omit<RouteS
   api[method](path, handler);
 }
 
-function message(e: z.ZodError): string {
+/** The first problem (zod's own message stays as it is). */
+function invalid(e: z.ZodError): AppError {
   const i = e.issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe";
+  return new AppError(400, (l) => (i ? `${i.path.join(".") || msg(l, "err.input")}: ${i.message}` : msg(l, "err.invalidInput")));
 }
 
 export async function body<S extends z.ZodType>(c: Context, schema: S): Promise<z.infer<S>> {
@@ -33,16 +35,16 @@ export async function body<S extends z.ZodType>(c: Context, schema: S): Promise<
   try {
     raw = await c.req.json();
   } catch {
-    throw badRequest("Ungültiges JSON");
+    throw badRequest("err.invalidJson");
   }
   const r = schema.safeParse(raw);
-  if (!r.success) throw badRequest(message(r.error));
+  if (!r.success) throw invalid(r.error);
   return r.data;
 }
 
 export function query<S extends z.ZodType>(c: Context, schema: S): z.infer<S> {
   const r = schema.safeParse(c.req.query());
-  if (!r.success) throw badRequest(message(r.error));
+  if (!r.success) throw invalid(r.error);
   return r.data;
 }
 

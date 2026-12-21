@@ -14,7 +14,7 @@ const enabled = (s: State) => !!s.config.paperlessUrl && !!s.config.paperlessTok
 const upstream = (e: unknown) => internal(`paperless: ${e instanceof Error ? e.message : String(e)}`);
 
 async function request(s: State, method: string, path: string, init: RequestInit = {}): Promise<Response> {
-  if (!enabled(s)) throw badRequest("Paperless ist nicht eingerichtet.");
+  if (!enabled(s)) throw badRequest("err.paperlessOff");
   try {
     // No pinned API version: Paperless drops old ones; the parsing below accepts 2.x and 3.x.
     return await s.fetch(`${s.config.paperlessUrl}${path}`, {
@@ -32,7 +32,7 @@ async function getJson(s: State, path: string): Promise<unknown> {
   if (res.ok) return res.json().catch((e) => Promise.reject(upstream(e)));
   if (res.status === 404) throw notFound();
   console.error(`paperless ${path}: ${res.status}`);
-  throw badRequest(`Paperless antwortet mit ${res.status} ${res.statusText}.`);
+  throw badRequest("err.paperlessStatus", { status: res.status, statusText: res.statusText });
 }
 
 export interface DocInfo {
@@ -147,7 +147,7 @@ export async function uploadDoc(s: State, bytes: Uint8Array, mime: string, filen
   const res = await request(s, "POST", "/api/documents/post_document/", { body: form, signal: AbortSignal.timeout(120_000) });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw badRequest(`Paperless hat die Datei abgelehnt: ${Array.from(text).slice(0, 200).join("")}`);
+    throw badRequest("err.paperlessRejected", { text: Array.from(text).slice(0, 200).join("") });
   }
   const task = taskId(await res.json().catch((e) => Promise.reject(upstream(e))));
   if (!task) throw upstream("keine Task-ID");
@@ -163,18 +163,18 @@ export async function uploadDoc(s: State, bytes: Uint8Array, mime: string, filen
     if ("done" in st) return fetchDoc(st.done);
     if ("failed" in st) {
       if (st.duplicate != null) return fetchDoc(st.duplicate);
-      throw badRequest(`Paperless: ${st.failed}`);
+      throw badRequest("err.paperlessFailed", { reason: st.failed });
     }
   }
-  throw badRequest("Paperless verarbeitet die Datei noch – bitte gleich über die Suche verknüpfen.");
+  throw badRequest("err.paperlessBusy");
 }
 
 /** Reads the request body with a size limit (bytes). */
 export async function limitedBody(c: Context, max: number): Promise<Uint8Array> {
   const len = Number(c.req.header("content-length") ?? 0);
-  if (len > max) throw new (await import("./error")).AppError(400, "Datei zu groß");
+  if (len > max) throw badRequest("err.fileTooLarge");
   const buf = new Uint8Array(await c.req.arrayBuffer());
-  if (buf.length > max) throw badRequest("Datei zu groß");
+  if (buf.length > max) throw badRequest("err.fileTooLarge");
   return buf;
 }
 
@@ -182,7 +182,7 @@ const Search = z.object({ q: z.string().default("") });
 const Upload = z.object({ filename: z.string(), title: z.string().default("") });
 const docParam = (c: Context) => {
   const d = c.req.param("doc") ?? "";
-  if (!/^-?\d+$/.test(d)) throw badRequest("Ungültige Dokument-ID");
+  if (!/^-?\d+$/.test(d)) throw badRequest("err.docId");
   return Number(d);
 };
 
@@ -221,7 +221,7 @@ export function registerPaperless(api: Hono, s: State) {
     requireMember(s, c.req.param("id")!, a.user.id);
     const q = query(c, Upload);
     const bytes = await limitedBody(c, 50 * 1024 * 1024);
-    if (!bytes.length) throw badRequest("Leere Datei");
+    if (!bytes.length) throw badRequest("err.emptyFile");
     return c.json(await uploadDoc(s, bytes, c.req.header("content-type") ?? "application/octet-stream", q.filename, q.title));
   });
 }

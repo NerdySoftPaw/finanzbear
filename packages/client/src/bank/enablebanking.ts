@@ -9,6 +9,7 @@
 //
 // Server counterpart (with the user's key on the server): apps/server/src/bank.ts.
 import type { ParsedStatement } from "../import/statement";
+import { m } from "../messages";
 
 export const API = "https://api.enablebanking.com";
 /** Registered as redirect URL of the user's application; forwards to finanzbear://bank-local. */
@@ -35,7 +36,7 @@ async function call(method: string, path: string, body?: unknown): Promise<J> {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (e) {
-    throw new EbError(`Bank nicht erreichbar: ${(e as Error).message}`);
+    throw new EbError(m("bank.unreachable", { error: (e as Error).message }));
   }
   const raw = await res.text();
   let v: J | null = null;
@@ -48,9 +49,9 @@ async function call(method: string, path: string, body?: unknown): Promise<J> {
   const msg = ([get(v, "message"), get(v, "error"), get(v, "detail")].find((x) => typeof x === "string") as string | undefined) ?? "";
   const lower = msg.toLowerCase();
   const expired = [401, 403, 404, 410, 422].includes(res.status) && (lower.includes("session") || lower.includes("expired") || lower.includes("consent"));
-  if (expired) throw new EbError("Freigabe der Bank abgelaufen – bitte neu verbinden.", true);
-  if (res.status === 401 && !msg) throw new EbError("Enable Banking lehnt den Schlüssel ab (App-ID und Schlüssel prüfen).");
-  throw new EbError(msg ? `Bank-Schnittstelle: ${msg}` : `Bank-Schnittstelle: Fehler ${res.status}`);
+  if (expired) throw new EbError(m("bank.consentExpired"), true);
+  if (res.status === 401 && !msg) throw new EbError(m("bank.keyRejected"));
+  throw new EbError(msg ? m("bank.apiError", { message: msg }) : m("bank.apiStatus", { status: res.status }));
 }
 
 export interface EbBank {
@@ -62,7 +63,7 @@ export interface EbBank {
 /** Banks of a country (personal accounts, account information). Also checks the key. */
 export async function aspsps(country: string): Promise<EbBank[]> {
   const c = country.toUpperCase();
-  if (!/^[A-Z]{2}$/.test(c)) throw new EbError("Land ungültig");
+  if (!/^[A-Z]{2}$/.test(c)) throw new EbError(m("bank.badCountry"));
   const v = await call("GET", `/aspsps?country=${c}&psu_type=personal&service=AIS`);
   const list = Array.isArray(v.aspsps) ? (v.aspsps as J[]) : [];
   return list
@@ -86,7 +87,7 @@ export async function start(bank: { name: string; country: string }, state: stri
     psu_type: "personal",
     language: "de",
   });
-  if (typeof v.url !== "string") throw new EbError("Enable Banking: keine Adresse der Bank");
+  if (typeof v.url !== "string") throw new EbError(m("bank.noUrl"));
   return { url: v.url };
 }
 
@@ -112,7 +113,7 @@ function partyId(p: unknown): string {
 /** Finishes the consent with the code from the redirect. */
 export async function session(code: string, nowSeconds = Math.floor(Date.now() / 1000)): Promise<{ sessionId: string; validUntil: number; accounts: EbAccount[] }> {
   const s = await call("POST", "/sessions", { code });
-  if (typeof s.session_id !== "string") throw new EbError("Bank-Schnittstelle: keine Sitzung");
+  if (typeof s.session_id !== "string") throw new EbError(m("bank.noSession"));
   const vu = get(get(s, "access"), "valid_until");
   const parsed = typeof vu === "string" ? Date.parse(vu) : NaN;
   const accounts = (Array.isArray(s.accounts) ? s.accounts : [])
@@ -129,7 +130,7 @@ export async function session(code: string, nowSeconds = Math.floor(Date.now() /
         currency: typeof get(a, "currency") === "string" ? (get(a, "currency") as string) : "EUR",
       };
     });
-  if (!accounts.length) throw new EbError("Die Bank hat kein Konto freigegeben.");
+  if (!accounts.length) throw new EbError(m("bank.noAccount"));
   return { sessionId: s.session_id, validUntil: Number.isNaN(parsed) ? nowSeconds + 90 * 86400 : Math.floor(parsed / 1000), accounts };
 }
 
@@ -179,7 +180,7 @@ export function pickBalance(list: unknown[]): number | null {
 
 /** Balance and booked transactions since `from` (YYYY-MM-DD) as a statement; `today` dates the balance. */
 export async function fetchAccount(uid: string, from: string, today: string, iban: string | null = null): Promise<ParsedStatement> {
-  if (!validDay(from) || !validDay(today)) throw new EbError("Datum ungültig");
+  if (!validDay(from) || !validDay(today)) throw new EbError(m("bank.badDate"));
   const enc = encodeURIComponent(uid);
   const bal = await call("GET", `/accounts/${enc}/balances`);
   const balance = pickBalance(Array.isArray(bal.balances) ? bal.balances : []);

@@ -167,7 +167,7 @@ export function registerMap(api: Hono, s: State) {
   route(api, "post", "/geocode", { summary: "Adresse → Koordinaten", body: Geocode }, async (c) => {
     authUser(s, c);
     const { address } = await body(c, Geocode);
-    if (Buffer.byteLength(address.trim()) < 5) throw badRequest("Adresse zu kurz");
+    if (Buffer.byteLength(address.trim()) < 5) throw badRequest("err.addressShort");
     const pos = await lookup(s, address);
     return c.json({ lat: pos?.[0] ?? null, lng: pos?.[1] ?? null });
   });

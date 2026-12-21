@@ -3,6 +3,8 @@
 // statements, the bank or by hand. Within an imported statement period the statement is
 // the truth. Balances are anchored to a known balance.
 import { compute } from "./compute";
+import { getLang, type Lang } from "./i18n";
+import { accountKindLabel, msg } from "./messages";
 import { addDays, date as mkDate, diffDays, isIsoDate, month as monthOf, year as yearOf, ymOf, type IsoDate } from "./date";
 import { buildPlan, refinancePayoffs } from "./debt";
 import { withDebits } from "./fuel";
@@ -54,9 +56,13 @@ export function accounts(p: Project): [Account, string][] {
   return out;
 }
 
-export function displayName(a: Account, owner: string): string {
+export function displayName(a: Account, owner: string, lang: Lang = getLang()): string {
   const n = (a.name ?? "").trim();
   if (n) return n;
+  if (lang === "en") {
+    if (a.id === JOINT) return "Joint account";
+    return `${owner}'s ${accountKindLabel(a.kind ?? "giro", "en").toLowerCase()}`;
+  }
   if (a.id === JOINT) return "Gemeinschaftskonto";
   if ((a.kind ?? "giro") === "giro") return `Girokonto ${owner}`;
   return `${ACCOUNT_KIND_LABEL[a.kind ?? "giro"]} ${owner}`;
@@ -137,7 +143,7 @@ export function planned(p: Project, from: IsoDate, to: IsoDate): Planned[] {
         }
         if (Math.abs(amount) < 0.005 || date < from || date > to) continue;
         const id = `transfer:${x.id}:${key}`;
-        const name = `Überweisung ${x.name} → Gemeinschaftskonto`;
+        const name = msg(getLang(), "transfer.name", { name: x.name });
         for (const [account, sign] of [
           [x.id, -1],
           [JOINT, 1],
@@ -254,7 +260,7 @@ export function nameOf(p: Project, id: string): string | null {
       return p.savings.find((x) => x.id === entity)?.name ?? null;
     case "transfer": {
       const x = p.persons.find((q) => q.id === entity);
-      return x ? `Überweisung ${x.name} → Gemeinschaftskonto` : null;
+      return x ? msg(getLang(), "transfer.name", { name: x.name }) : null;
     }
     default:
       return null;

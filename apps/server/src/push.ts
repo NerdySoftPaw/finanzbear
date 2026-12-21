@@ -31,10 +31,12 @@ import { badRequest } from "./error";
 import { fetchPrices, priceAlarms, usualStations } from "./fuel";
 import { takeMissing } from "./history";
 import { body, query, route } from "./http";
+import { reqLang, userLang, type Lang } from "./i18n";
+import { dateIn, msg } from "./messages";
 import { requireMember } from "./plans";
 import type { State } from "./state";
 import { changesSince } from "./sync";
-import { dmy, localDate, localToday } from "./time";
+import { localDate, localToday } from "./time";
 
 const DEFAULT_LEAD_DAYS = 3;
 const MAX_LEAD_DAYS = 14;
@@ -117,21 +119,18 @@ export function loadProject(s: State, planId: string, today: IsoDate): Project {
 }
 
 /** Bank consents ending within two weeks (or already ended): one reminder per consent. */
-function bankReminders(s: State, planId: string, today: IsoDate): Reminder[] {
+function bankReminders(s: State, planId: string, today: IsoDate, lang: Lang = "de"): Reminder[] {
   return s.db
     .all<{ account: string; aspsp_name: string; valid_until: number }>("SELECT account, aspsp_name, valid_until FROM bank_links WHERE plan_id = ? AND valid_until < ?", planId, now() + 14 * 86400)
     .map(({ account, aspsp_name: bank, valid_until: until }) => {
       const end = localDate(s.config.timezone, until);
-      const body =
-        end < today
-          ? `Die Freigabe für ${bank} ist am ${dmy(end)} abgelaufen – unter Konten neu verbinden.`
-          : `Die Freigabe für ${bank} endet am ${dmy(end)} – unter Konten neu verbinden, dann läuft der Abruf weiter.`;
-      return { key: `bank:${account}:${until}`, kind: "bank", owner: JOINT, title: "Bankverbindung erneuern", body, date: end, amount: null };
+      const body = msg(lang, end < today ? "push.bank.ended" : "push.bank.ending", { bank, date: dateIn(end, lang) });
+      return { key: `bank:${account}:${until}`, kind: "bank", owner: JOINT, title: msg(lang, "push.bank.title"), body, date: end, amount: null };
     });
 }
 
 /** Push when the last restore test of the Litestream backups failed or is older than 9 days. */
-export function backupReminder(s: State, today: IsoDate): Reminder | null {
+export function backupReminder(s: State, today: IsoDate, lang: Lang = "de"): Reminder | null {
   if (s.config.databasePath === ":memory:") return null;
   let check: { checkedAt?: unknown; ok?: unknown; detail?: unknown };
   try {
@@ -144,10 +143,8 @@ export function backupReminder(s: State, today: IsoDate): Reminder | null {
   const stale = diffDays(today, checked) > 9;
   if (check.ok && !stale) return null;
   const detail = typeof check.detail === "string" ? check.detail : "";
-  const body = !check.ok
-    ? `Der Wiederherstellungs-Test der Sicherung ist am ${dmy(checked)} fehlgeschlagen: ${detail}`
-    : `Der Wiederherstellungs-Test der Sicherung lief seit dem ${dmy(checked)} nicht mehr – CronJob backup-check prüfen.`;
-  return { key: `backup:${checked}:${check.ok ? "stale" : "failed"}`, kind: "backup", owner: JOINT, title: "Sicherung prüfen", body, date: today, amount: null };
+  const body = msg(lang, check.ok ? "push.backup.stale" : "push.backup.failed", { date: dateIn(checked, lang), detail });
+  return { key: `backup:${checked}:${check.ok ? "stale" : "failed"}`, kind: "backup", owner: JOINT, title: msg(lang, "push.backup.title"), body, date: today, amount: null };
 }
 
 /** One pass of the job: send everything due that was not sent yet. */
@@ -165,20 +162,22 @@ export async function runOnce(s: State): Promise<number> {
     let project = projects.get(row.plan_id);
     if (!project) projects.set(row.plan_id, (project = loadProject(s, row.plan_id, today)));
     const planName = s.db.get<{ name: string }>("SELECT name FROM plans WHERE id = ?", row.plan_id)!.name;
-    const due: Reminder[] = [...upcoming(project, today, clampLead(row.lead))];
+    // In the recipient's language (plan names stay as they are).
+    const lang = userLang(s, row.user_id);
+    const due: Reminder[] = [...upcoming(project, today, clampLead(row.lead), lang)];
     const add = (r: Reminder | null) => r && due.push(r);
-    add(monthSummary(project, today));
-    due.push(...forecastWarnings(project, today));
-    add(weeklyDigest(project, today));
-    add(monthClose(project, today));
-    due.push(...milestones(project, today), ...transferChange(project, today));
-    add(backupReminder(s, today));
-    due.push(...bankAlerts(project, today), ...bankReminders(s, row.plan_id, today));
+    add(monthSummary(project, today, lang));
+    due.push(...forecastWarnings(project, today, lang));
+    add(weeklyDigest(project, today, lang));
+    add(monthClose(project, today, lang));
+    due.push(...milestones(project, today, lang), ...transferChange(project, today, lang));
+    add(backupReminder(s, today, lang));
+    due.push(...bankAlerts(project, today, lang), ...bankReminders(s, row.plan_id, today, lang));
     if (hour < 22 && project.vehicles.some((v) => v.priceAlert != null)) {
       const p = project;
       const ids = p.vehicles.filter((v) => v.priceAlert != null).flatMap((v) => usualStations(p, v.id, 5).map(([id]) => id));
       try {
-        due.push(...priceAlarms(p, await fetchPrices(s, ids), today));
+        due.push(...priceAlarms(p, await fetchPrices(s, ids), today, lang));
       } catch (e) {
         console.warn(`Preisalarm: ${(e as Error).message}`);
       }
@@ -246,7 +245,7 @@ export function registerPush(api: Hono, s: State) {
     const [today] = localToday(s.config.timezone);
     const project = loadProject(s, planId, today);
     const days = clampLead(query(c, Days).days ?? DEFAULT_LEAD_DAYS);
-    return c.json(upcoming(project, today, days).filter((r) => isFor(r, person)));
+    return c.json(upcoming(project, today, days, reqLang(s, c, a.user.id)).filter((r) => isFor(r, person)));
   });
 
   route(api, "get", "/push/config", { summary: "VAPID-Schlüssel, APNs verfügbar?" }, (c) => c.json({ publicKey: s.vapid?.publicKey ?? null, apns: !!s.apns }));
@@ -256,7 +255,7 @@ export function registerPush(api: Hono, s: State) {
     const a = authUser(s, c);
     const req = await body(c, ApnsDevice);
     const endpoint = apnsEndpoint(req.env, req.token.toLowerCase());
-    if (!parseApnsEndpoint(endpoint)) throw badRequest("Ungültiges Geräte-Token");
+    if (!parseApnsEndpoint(endpoint)) throw badRequest("err.deviceToken");
     const lead = clampLead(req.leadDays ?? DEFAULT_LEAD_DAYS);
     s.db.run(
       `INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, lead_days, user_agent, created_at) VALUES (?, ?, '', '', ?, 'iOS-App', ?)
@@ -274,7 +273,7 @@ export function registerPush(api: Hono, s: State) {
     const req = await body(c, Subscribe);
     // Push services are always https; plain http only for local development/tests.
     const schemeOk = req.endpoint.startsWith("https://") || (s.config.devLogin && req.endpoint.startsWith("http://127.0.0.1"));
-    if (!schemeOk || Buffer.byteLength(req.endpoint) > 1000) throw badRequest("Ungültiger Push-Endpunkt");
+    if (!schemeOk || Buffer.byteLength(req.endpoint) > 1000) throw badRequest("err.pushEndpoint");
     const ua = Array.from(c.req.header("user-agent") ?? "")
       .slice(0, 200)
       .join("");
@@ -302,7 +301,7 @@ export function registerPush(api: Hono, s: State) {
 
   route(api, "post", "/push/test", { summary: "Test-Benachrichtigung an alle meine Geräte" }, async (c) => {
     const a = authUser(s, c);
-    const delivered = await sendToUser(s, a.user.id, { title: "finanzbear", body: `Benachrichtigungen funktionieren, ${a.user.name}! 🐻`, tag: "test", url: "/" });
+    const delivered = await sendToUser(s, a.user.id, { title: "finanzbear", body: msg(userLang(s, a.user.id), "push.test", { name: a.user.name }), tag: "test", url: "/" });
     return c.json({ delivered });
   });
 

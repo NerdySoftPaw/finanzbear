@@ -10,6 +10,7 @@
 // the host doesn't offer FinTS.
 import { FinTSClient, FinTSConfig, type BankAccount, type BankingInformation } from "lib-fints";
 import { fromLibStatement, type ParsedStatement } from "../import/statement";
+import { m } from "../messages";
 
 export interface FintsLogin {
   productId: string;
@@ -70,7 +71,7 @@ function base64(b: Uint8Array): string {
 
 function session(id: string): Session {
   const s = sessions.get(id);
-  if (!s) throw new Error("Bankverbindung abgelaufen – bitte noch einmal verbinden.");
+  if (!s) throw new Error(m("bank.sessionExpired"));
   return s;
 }
 
@@ -96,18 +97,18 @@ function errorOf(r: Answer): FintsStep {
   const errors = r.bankAnswers.filter((a) => a.code >= 9000);
   const text = (errors.length ? errors : r.bankAnswers).map((a) => a.text).filter(Boolean).join(" – ");
   const own = r.error instanceof Error ? r.error.message : "";
-  return { state: "error", message: text || own || "Die Bank hat die Anfrage abgelehnt." };
+  return { state: "error", message: text || own || m("bank.rejected") };
 }
 
 function tanStep(s: Session, r: Answer, pending: Pending): FintsStep {
   s.pending = pending;
-  const m = s.client.config.selectedTanMethod;
+  const method = s.client.config.selectedTanMethod;
   const img = r.tanPhoto?.image;
   return {
     state: "tan",
     reference: r.tanReference ?? "",
-    challenge: r.tanChallenge ?? (m?.isDecoupled ? "Bitte in deiner Banking-App freigeben." : "Bitte TAN eingeben."),
-    decoupled: !!m?.isDecoupled,
+    challenge: r.tanChallenge ?? (method?.isDecoupled ? m("bank.approveInApp") : m("bank.enterTan")),
+    decoupled: !!method?.isDecoupled,
     media: r.tanMediaName ?? null,
     photo: img ? `data:${r.tanPhoto?.mimeType ?? "image/png"};base64,${base64(img)}` : null,
   };
@@ -134,7 +135,7 @@ async function afterSync(id: string, s: Session, r: Answer): Promise<FintsStep> 
   const info = c.config.bankingInformation as BankingInformation | undefined;
   if (!c.config.selectedTanMethod) {
     const methods = c.config.availableTanMethods;
-    if (methods.length === 0) return { state: "error", message: "Die Bank bietet kein TAN-Verfahren für FinTS an." };
+    if (methods.length === 0) return { state: "error", message: m("bank.noTanMethod") };
     if (methods.length > 1) return { state: "chooseTan", methods: methods.map((m) => ({ id: m.id, name: m.name, decoupled: m.isDecoupled })) };
     c.selectTanMethod(methods[0].id);
     return afterSync(id, s, (await c.synchronize()) as Answer);
@@ -146,7 +147,7 @@ async function afterSync(id: string, s: Session, r: Answer): Promise<FintsStep> 
 
 /** Opens a session (first time: with BLZ and URL; later: with the saved bank parameters). */
 export async function connect(id: string, login: FintsLogin): Promise<FintsStep> {
-  if (!login.productId) return { state: "error", message: "FinTS ist in dieser Version nicht freigeschaltet (Produktregistrierung fehlt)." };
+  if (!login.productId) return { state: "error", message: m("bank.noProductId") };
   const prev = login.saved;
   const config = prev?.bankingInformation
     ? FinTSConfig.fromBankingInformation(
@@ -196,8 +197,8 @@ function statementsStep(s: Session, account: BankAccount, r: Answer & { statemen
 export async function fetchStatements(id: string, account: string, from: string | null): Promise<FintsStep> {
   const s = session(id);
   const acc = (s.client.config.bankingInformation?.upd?.bankAccounts ?? []).find((a) => a.iban === account || a.accountNumber === account);
-  if (!acc) return { state: "error", message: `Konto ${account} ist bei dieser Bankverbindung nicht freigegeben.` };
-  if (!s.client.canGetAccountStatements(acc)) return { state: "error", message: "Die Bank bietet für dieses Konto keine Umsätze über FinTS an." };
+  if (!acc) return { state: "error", message: m("bank.accountNotReleased", { account }) };
+  if (!s.client.canGetAccountStatements(acc)) return { state: "error", message: m("bank.noStatements") };
   try {
     const since = from ? new Date(`${from}T00:00:00`) : undefined;
     return statementsStep(s, acc, (await s.client.getAccountStatements(acc, since, undefined, true)) as Answer & { statements?: unknown[] });
@@ -211,7 +212,7 @@ export async function fetchStatements(id: string, account: string, from: string 
 export async function sendTan(id: string, reference: string, tan: string | null): Promise<FintsStep> {
   const s = session(id);
   const p = s.pending;
-  if (!p) return { state: "error", message: "Keine Freigabe offen." };
+  if (!p) return { state: "error", message: m("bank.noApprovalOpen") };
   try {
     if (p.op === "sync") return await afterSync(id, s, (await s.client.synchronizeWithTan(reference, tan ?? undefined)) as Answer);
     return statementsStep(s, p.account, (await s.client.getAccountStatementsWithTan(reference, tan ?? undefined)) as Answer & { statements?: unknown[] });
