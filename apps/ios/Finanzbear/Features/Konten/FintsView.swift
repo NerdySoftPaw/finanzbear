@@ -292,6 +292,8 @@ enum FintsSync {
             parts.append("\(link.name): \(String(localized: "\(added) neue Buchungen"))\(balance ? String(localized: ", Kontostand aktualisiert") : "")")
         }
         c.lastSync = today
+        // Handed to the server (or back) while this fetch was running: that choice stays.
+        if let stored = FintsConnections.load().first(where: { $0.id == c.id }) { c.onServer = stored.onServer }
         FintsConnections.upsert(c)
         runner.phase = .idle
         return (parts.isEmpty ? String(localized: "Keine Konten zum Abrufen verknüpft.") : parts.joined(separator: " · "), !failed && !parts.isEmpty)
@@ -367,8 +369,10 @@ struct FintsView: View {
         .alert("PIN für \(askPin?.0.bankName ?? String(localized: "die Bank"))", isPresented: Binding(get: { askPin != nil }, set: { if !$0 { askPin = nil } })) {
             SecureField("PIN", text: $pin)
             Button(askPin?.1 == .upload ? String(localized: "Umstellen") : String(localized: "Abrufen")) {
+                // Taken now: the task only starts after the field is cleared.
+                let entered = pin
                 if let (c, use) = askPin {
-                    if use == .upload { Task { await upload(c, pin: pin) } } else { run(c, pin: pin) }
+                    if use == .upload { Task { await upload(c, pin: entered) } } else { run(c, pin: entered) }
                 }
                 pin = ""
             }
@@ -408,6 +412,8 @@ struct FintsView: View {
                 }
             }
         }
+        // Several buttons in one list row: with the default style a tap would trigger all of them.
+        .buttonStyle(FintsRowButton())
         .swipeActions {
             Button("Entfernen", systemImage: "trash", role: .destructive) {
                 if c.onServer == true { Task { await FintsServer.remove(model.api, planId: c.planId, id: c.id) } }
@@ -430,7 +436,16 @@ struct FintsView: View {
     private func loadServer() async {
         guard !model.local, let planId = model.selectedPlanId else { return }
         serverOn = await FintsServer.available(model.api)
-        if serverOn { remote = (try? await FintsServer.list(model.api, planId: planId)) ?? [] }
+        guard serverOn, let list = try? await FintsServer.list(model.api, planId: planId) else { return }
+        remote = list
+        // The server already fetches it: this device must not fetch it as well.
+        var healed = false
+        for var c in connections where busy != c.id && c.onServer != true && list.contains(where: { $0.id == c.id && $0.mine }) {
+            c.onServer = true
+            FintsConnections.upsert(c)
+            healed = true
+        }
+        if healed { reload() }
     }
 
     private func run(_ c: FintsConnection, pin: String) {
@@ -487,6 +502,18 @@ struct FintsView: View {
         guard let planId = model.selectedPlanId else { return }
         await FintsServer.remove(model.api, planId: planId, id: id)
         await loadServer()
+    }
+}
+
+/// A line of its own to tap within a list row.
+private struct FintsRowButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Theme.accent)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .contentShape(.rect)
+            .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.6 : 1)
     }
 }
 
