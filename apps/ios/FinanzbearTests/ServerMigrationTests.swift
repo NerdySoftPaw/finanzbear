@@ -9,6 +9,15 @@ final class ServerMigrationTests: XCTestCase {
         XCTAssertEqual(AppGroup.migrated("https://www.finanzbear.de"), "https://app.finanzbear.de")
     }
 
+    func testAddressWithoutScheme() {
+        XCTAssertEqual(AppGroup.migrated("app.finanzbear.de"), "https://app.finanzbear.de")
+        XCTAssertEqual(AppGroup.migrated(" app.finanzbear.de/ "), "https://app.finanzbear.de")
+        XCTAssertEqual(AppGroup.migrated("finanzbear.de"), "https://app.finanzbear.de")
+        XCTAssertEqual(AppGroup.migrated("nas.local:8080"), "https://nas.local:8080")
+        XCTAssertEqual(AppGroup.migrated(""), "")
+        XCTAssertEqual(AppGroup.migrated("  "), "")
+    }
+
     func testOtherServersStay() {
         XCTAssertEqual(AppGroup.migrated("https://app.finanzbear.de"), "https://app.finanzbear.de")
         XCTAssertEqual(AppGroup.migrated("https://finanzbear.example.org"), "https://finanzbear.example.org")
