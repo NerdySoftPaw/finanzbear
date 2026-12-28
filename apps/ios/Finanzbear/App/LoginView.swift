@@ -9,11 +9,11 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            Theme.bg.ignoresSafeArea()
+            AmbientBackground(light: .plus)
             VStack(spacing: 20) {
                 Spacer()
                 Taler(pose: .wave, size: 170)
-                Text("finanzbear").font(.system(size: 40, weight: .heavy))
+                Text("finanzbear").font(.system(size: 40, weight: .bold)).tracking(-1.2)
                 Text("Kosten, Einkommen, Kredite & Raten planen – für dich allein oder als Haushalt.")
                     .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.horizontal, 32)
                 if let message {
@@ -23,9 +23,9 @@ struct LoginView: View {
                 Button {
                     Task { await model.startLocal() }
                 } label: {
-                    Text("Ohne Konto starten").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text("Ohne Konto starten").font(.callout.weight(.semibold)).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.primary)
                 .disabled(busy)
                 .macMaxWidth(420)
                 .padding(.horizontal, 24)
@@ -38,11 +38,11 @@ struct LoginView: View {
                     HStack {
                         TextField("https://finanzbear.example.de", text: $serverText)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                            .padding(12).background(Theme.surface, in: .rect(cornerRadius: 12))
+                            .padding(.horizontal, 16).frame(minHeight: 48).background(Theme.glass, in: .capsule).overlay(Capsule().strokeBorder(Theme.glassStroke))
                         Button("OK") {
                             model.server = serverText.trimmingCharacters(in: .whitespaces)
                             editingServer = false
-                        }.buttonStyle(.bordered)
+                        }.buttonStyle(.soft)
                     }
                     .macMaxWidth(420)
                     .padding(.horizontal, 24)
@@ -61,9 +61,9 @@ struct LoginView: View {
                         busy = false
                     }
                 } label: {
-                    Text(busy ? "Anmelden …" : "Am Server anmelden" as LocalizedStringKey).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text(busy ? "Anmelden …" : "Am Server anmelden" as LocalizedStringKey).font(.callout.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.soft)
                 .disabled(busy || !model.server.lowercased().hasPrefix("http"))
                 .macMaxWidth(420)
                 .padding(.horizontal, 24)

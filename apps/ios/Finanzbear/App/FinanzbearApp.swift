@@ -10,6 +10,13 @@ struct FinanzbearApp: App {
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        #if os(iOS)
+        // Sheet titles: 28 pt (type scale), growing with Dynamic Type.
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 28, weight: .bold))]
+        #endif
+    }
+
     var body: some Scene {
         #if os(iOS)
         WindowGroup { root }
@@ -42,6 +49,7 @@ struct FinanzbearApp: App {
             .environment(model)
             .preferredColorScheme(.dark)
             .tint(Theme.accent)
+            .headerProminence(.increased)
             .task {
                 Push.shared.attach(model)
                 await model.boot()
@@ -65,7 +73,7 @@ struct RootView: View {
         switch model.phase {
         case .loading:
             ZStack {
-                Theme.bg.ignoresSafeArea()
+                AmbientBackground(light: .plus)
                 VStack(spacing: 16) {
                     Taler(pose: .wave, size: 120)
                     ProgressView()

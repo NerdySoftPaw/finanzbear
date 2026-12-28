@@ -75,14 +75,14 @@ struct KrediteView: View {
         }
         List {
             if !project.debts.isEmpty {
-                Section { hero(summary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                Section { hero(summary).bareRow() }
             }
             Section {
                 VStack(spacing: 10) {
                     PillSwitch(items: [(id: "all", label: String(localized: "Alle"))] + KS.owners(project), selection: $ownerFilter)
                     if providers.count > 1 {
                         HStack {
-                            Text("Anbieter").font(.subheadline).foregroundStyle(Theme.muted)
+                            Text("Anbieter").font(.callout).foregroundStyle(Theme.muted)
                             Spacer()
                             Picker("Anbieter", selection: $providerFilter) {
                                 Text("Alle Anbieter").tag("all")
@@ -101,16 +101,15 @@ struct KrediteView: View {
                     VStack(spacing: 12) {
                         Taler(pose: .think, size: 90)
                         Text("Keine Kredite oder Raten. Hier kommen Bankkredite, PayPal-/Klarna-Raten, „später bezahlen“ usw. rein.")
-                            .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                            .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         Button("+ Kredit / Rate") { create(project, owner: nil) }
-                            .buttonStyle(.borderedProminent).tint(Theme.accent)
+                            .buttonStyle(.primary)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             }
             ForEach(groups) { g in
-                let due = g.debts.reduce(0) { $0 + (plans[$1.id]?.refMonthPayment ?? 0) }
                 let left = g.debts.reduce(0) { $0 + (plans[$1.id]?.plan.remaining ?? 0) }
                 Section {
                     ForEach(g.debts, id: \.id) { d in
@@ -119,7 +118,7 @@ struct KrediteView: View {
                         } label: {
                             DebtRow(debt: d, s: plans[d.id])
                         }
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(Theme.glass)
                         .swipeActions(edge: .trailing) {
                             Button("Löschen", systemImage: "trash", role: .destructive) { deleting = d }
                         }
@@ -132,11 +131,7 @@ struct KrediteView: View {
                         }
                     }
                 } header: {
-                    HStack {
-                        Text(g.label.uppercased()).font(.caption.weight(.bold)).tracking(1).foregroundStyle(Theme.accent)
-                        Spacer()
-                        Text("\(Fmt.money(due)) im Stichmonat · \(Fmt.money(left)) offen").font(.caption).foregroundStyle(Theme.muted).textCase(nil)
-                    }
+                    ListHead(g.label, Fmt.money(left))
                 }
             }
             if !project.debts.isEmpty {
@@ -152,7 +147,7 @@ struct KrediteView: View {
                         Label("Umschuldung prüfen …", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         .listStyle(.insetGrouped)
@@ -171,13 +166,7 @@ struct KrediteView: View {
         let interestLeft = all.reduce(0) { $0 + max(0, $1.plan.remainingPayable - $1.plan.remaining) }
         let lastEnd = all.compactMap { $0.plan.endDate }.max()
         let sub = [String(localized: "\(Fmt.money(s.totalDebt)) pro Monat"), lastEnd.map { String(localized: "schuldenfrei \(Fmt.date($0))") }, interestLeft >= 0.01 ? String(localized: "noch \(Fmt.money(interestLeft)) Zinsen") : nil].compactMap { $0 }.joined(separator: " · ")
-        VStack(alignment: .leading, spacing: 8) {
-            Text("RESTSCHULD GESAMT").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.warn)
-            Money(value: totalLeft, font: .system(size: 40, weight: .heavy).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
-            Text(sub).font(.subheadline).foregroundStyle(Theme.muted)
-        }
-        .card(padding: 20)
-        .background(LinearGradient(colors: [Theme.warn.opacity(0.12), Theme.red.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing).clipShape(.rect(cornerRadius: 18)))
+        HeroHead(label: String(localized: "Restschuld gesamt"), value: totalLeft, sub: sub)
     }
 }
 
@@ -323,12 +312,12 @@ struct KSKeyValue: View {
     let value: String
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundStyle(Theme.muted)
-            Text(value).font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.footnote).foregroundStyle(Theme.muted)
+            Text(value).font(.callout.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Theme.surface2, in: .rect(cornerRadius: 12))
+        .padding(12)
+        .insetTile()
     }
 }
 
@@ -338,10 +327,13 @@ struct KSAmountField: View {
     @Binding var value: Double?
     var placeholder = ""
     var integer = false
+    /// The amount as the head of the sheet.
+    var big = false
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    init(_ label: LocalizedStringKey, value: Binding<Double?>, placeholder: String = "", integer: Bool = false) {
+    init(_ label: LocalizedStringKey, value: Binding<Double?>, placeholder: String = "", integer: Bool = false, big: Bool = false) {
+        self.big = big
         self.label = label
         _value = value
         self.placeholder = placeholder
@@ -349,20 +341,12 @@ struct KSAmountField: View {
     }
 
     /// Non-optional amount (empty = 0).
-    init(_ label: LocalizedStringKey, amount: Binding<Double>, placeholder: String = "0", integer: Bool = false) {
-        self.init(label, value: Binding(get: { amount.wrappedValue == 0 ? nil : amount.wrappedValue }, set: { amount.wrappedValue = $0 ?? 0 }), placeholder: placeholder, integer: integer)
+    init(_ label: LocalizedStringKey, amount: Binding<Double>, placeholder: String = "0", integer: Bool = false, big: Bool = false) {
+        self.init(label, value: Binding(get: { amount.wrappedValue == 0 ? nil : amount.wrappedValue }, set: { amount.wrappedValue = $0 ?? 0 }), placeholder: placeholder, integer: integer, big: big)
     }
 
     var body: some View {
-        LabeledContent {
-            TextField(placeholder, text: $text)
-                .multilineTextAlignment(.trailing)
-                .keyboardType(integer ? .numberPad : .decimalPad)
-                .monospacedDigit()
-                .focused($focused)
-        } label: {
-            Text(label)
-        }
+        field
         .onAppear { text = format(value) }
         .onChange(of: text) { _, t in
             let v = KS.parse(t).map { integer ? $0.rounded() : $0 }
@@ -373,9 +357,25 @@ struct KSAmountField: View {
         }
     }
 
+    @ViewBuilder private var field: some View {
+        if big {
+            BigAmountField(label: label, text: $text).focused($focused).bareRow()
+        } else {
+            LabeledContent {
+                TextField(placeholder, text: $text)
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(integer ? .numberPad : .decimalPad)
+                    .monospacedDigit()
+                    .focused($focused)
+            } label: {
+                Text(label)
+            }
+        }
+    }
+
     private func format(_ v: Double?) -> String {
         guard let v else { return "" }
-        return integer ? String(Int(v)) : KS.number(v)
+        return integer ? String(Int(v)) : big ? KT.formatAmount(v) : KS.number(v)
     }
 }
 
@@ -528,7 +528,7 @@ struct KSContractSection: View {
                     TextField("Vorfälligkeitsentschädigung", text: str(\.prepaymentPenalty))
                 }
                 TextField("Gebühren", text: str(\.fees))
-                Text("Für den Bankabgleich").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("Für den Bankabgleich").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 TextField("Name auf dem Kontoauszug", text: str(\.payee)).autocorrectionDisabled()
                 TextField("Mandatsreferenz", text: str(\.mandateRef)).autocorrectionDisabled()
                 TextField("Gläubiger-ID", text: str(\.creditorId)).autocorrectionDisabled()
@@ -538,11 +538,11 @@ struct KSContractSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Vertrag & Fristen")
                     let notes = [status?.noticeBy.map { String(localized: "kündbar bis \(Fmt.date($0))") }, kind == .debt ? status?.fixedRateUntil.map { String(localized: "Zinsbindung bis \(Fmt.date($0))") } : nil].compactMap { $0 }
-                    if !notes.isEmpty { Text(notes.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted) }
+                    if !notes.isEmpty { Text(notes.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted) }
                 }
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 }
 
@@ -589,17 +589,14 @@ struct KSContractFacts: View {
                     LabeledContent(r.0) { Text(r.1 ?? "").multilineTextAlignment(.trailing) }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
     }
 }
 
 /// Form look for sheets (dark PACE).
 extension View {
-    func ksForm() -> some View {
-        scrollContentBackground(.hidden)
-            .background(Theme.bg.ignoresSafeArea())
-    }
+    func ksForm() -> some View { formGlass() }
 }
 
 // MARK: - store helpers
@@ -657,10 +654,10 @@ private struct DebtRow: View {
         let meta = [provider, "\(Fmt.money(debt.rate)) \(KS.intervalLabel(debt.interval))", debt.interestRate > 0 ? "\(KS.number(debt.interestRate)) %" : s?.kindLabel].compactMap { $0 }.joined(separator: " · ")
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
-                Text(debt.name).font(.headline).lineLimit(1)
+                Text(debt.name).font(.callout.weight(.semibold)).lineLimit(1)
                 DocCount(docs: debt.documents)
                 Spacer()
-                Money(value: plan?.remaining ?? 0, font: .headline.monospacedDigit())
+                Money(value: plan?.remaining ?? 0, font: .callout.weight(.semibold).monospacedDigit())
             }
             KSProgress(value: progress, color: done ? Theme.pos : Theme.warn)
             HStack {
@@ -668,7 +665,7 @@ private struct DebtRow: View {
                 Spacer()
                 Text("bis \(KS.monthYear(plan?.endDate))")
             }
-            .font(.caption).foregroundStyle(Theme.muted)
+            .font(.footnote).foregroundStyle(Theme.muted)
             if let plan {
                 HStack(spacing: 8) {
                     if done {
@@ -678,7 +675,7 @@ private struct DebtRow: View {
                     } else if plan.openCount <= 3 {
                         KSBadge(text: String(localized: "bald abbezahlt"), color: Theme.pos)
                     }
-                    if let n = plan.nextDue { Text("nächste Rate \(Fmt.date(n))").font(.caption).foregroundStyle(Theme.muted) }
+                    if let n = plan.nextDue { Text("nächste Rate \(Fmt.date(n))").font(.footnote).foregroundStyle(Theme.muted) }
                 }
             }
         }
@@ -732,8 +729,8 @@ private struct DebtDetailView: View {
                 header(debt, s).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             if let w = plan.warning {
-                Section { Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.neg).font(.subheadline) }
-                    .listRowBackground(Theme.surface)
+                Section { Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.neg).font(.callout) }
+                    .listRowBackground(Theme.glass)
             }
             if plan.payments.count > 2 {
                 Section("Restschuld") {
@@ -751,7 +748,7 @@ private struct DebtDetailView: View {
                     .frame(height: 160)
                     .padding(.vertical, 6)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             if plan.remaining > 0 {
                 Section {
@@ -763,7 +760,7 @@ private struct DebtDetailView: View {
                 } footer: {
                     if let allowance { Text("Laut Vertrag kostenlos \(Fmt.money(allowance)) pro Jahr.") }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             Section {
                 ForEach(plan.payments, id: \.self) { p in
@@ -801,22 +798,22 @@ private struct DebtDetailView: View {
                                 if let nd: Debt = try? await Engine.shared.call("debt.resetShifts", [d]) { await saveDebt(model.store, nd) }
                             }
                         }
-                        .font(.caption).textCase(nil)
+                        .font(.footnote).textCase(nil)
                     }
                 }
             } footer: {
                 Text("Tippen = Zahlung bearbeiten oder verschieben · Wischen = bezahlt/offen · Status „automatisch“ = bezahlt, sobald das Datum vorbei ist")
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             KSContractFacts(contract: debt.contract, status: store.summary?.contracts[debt.id])
             if !debt.note.isEmpty {
-                Section("Notiz") { Text(debt.note).font(.subheadline) }.listRowBackground(Theme.surface)
+                Section("Notiz") { Text(debt.note).font(.callout) }.listRowBackground(Theme.glass)
             }
             Section {
                 Button("Bearbeiten", systemImage: "pencil") { editing = DebtDraft(debt: debt, isNew: false) }
                 Button("Löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -865,17 +862,11 @@ private struct DebtDetailView: View {
         let plan = s.plan
         let progress = plan.totalPayable > 0 ? min(1, plan.paidAmount / plan.totalPayable) : 0
         let done = plan.openCount == 0
-        VStack(alignment: .leading, spacing: 12) {
-            Text([debt.provider.isEmpty ? String(localized: "Sonstiges") : debt.provider, s.kindLabel, s.ownerName].joined(separator: " · ").uppercased())
-                .font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(Theme.warn)
-            HStack(alignment: .firstTextBaseline) {
-                Money(value: plan.remaining, font: .system(size: 34, weight: .heavy).monospacedDigit())
-                Text("offen").font(.subheadline).foregroundStyle(Theme.muted)
-                Spacer()
-                if done { KSBadge(text: String(localized: "abbezahlt"), color: Theme.pos) }
-            }
+        VStack(alignment: .leading, spacing: 16) {
+            HeroHead(label: String(localized: "Restschuld"), value: plan.remaining,
+                     sub: done ? String(localized: "abbezahlt") : [debt.provider.isEmpty ? String(localized: "Sonstiges") : debt.provider, s.kindLabel, s.ownerName].joined(separator: " · "))
             KSProgress(value: progress, color: done ? Theme.pos : Theme.warn)
-            Text("\(Fmt.money(plan.paidAmount)) von \(Fmt.money(plan.totalPayable)) bezahlt").font(.caption).foregroundStyle(Theme.muted)
+            Text("\(Fmt.money(plan.paidAmount)) von \(Fmt.money(plan.totalPayable)) bezahlt").font(.footnote).foregroundStyle(Theme.muted)
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
                     KSKeyValue(label: "Im Stichmonat", value: Fmt.money(s.refMonthPayment))
@@ -891,7 +882,6 @@ private struct DebtDetailView: View {
                 }
             }
         }
-        .card(padding: 18)
     }
 }
 
@@ -904,22 +894,22 @@ private struct PaymentRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Text("\(Int(p.index))").font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
-                .frame(width: 26, height: 26).background(Theme.surface2, in: .circle)
+            Text("\(Int(p.index))").font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
+                .frame(width: 26, height: 26).background(.white.opacity(0.08), in: .circle)
             VStack(alignment: .leading, spacing: 3) {
-                Text(Fmt.date(p.date)).font(.subheadline.weight(.semibold).monospacedDigit())
+                Text(Fmt.date(p.date)).font(.callout.weight(.semibold).monospacedDigit())
                 if p.shifted {
-                    Text("↷ verschoben (war \(Fmt.date(p.originalDate)))").font(.caption).foregroundStyle(Theme.accent)
+                    Text("↷ verschoben (war \(Fmt.date(p.originalDate)))").font(.footnote).foregroundStyle(Theme.accent)
                 }
                 if isLoan {
-                    Text("Zins \(Fmt.money(p.interest)) · Tilgung \(Fmt.money(p.principal))").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                    Text("Zins \(Fmt.money(p.interest)) · Tilgung \(Fmt.money(p.principal))").font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
-                Text("Rest danach \(Fmt.money(p.balanceAfter))").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
-                if let note, !note.isEmpty { Text(note).font(.caption).foregroundStyle(Theme.text.opacity(0.8)).lineLimit(2) }
+                Text("Rest danach \(Fmt.money(p.balanceAfter))").font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
+                if let note, !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Theme.text.opacity(0.8)).lineLimit(2) }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 5) {
-                Money(value: p.amount, font: .subheadline.monospacedDigit().weight(.semibold))
+                Money(value: p.amount, font: .callout.monospacedDigit().weight(.semibold))
                 status
             }
         }
@@ -965,7 +955,9 @@ private struct PaymentSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("Betrag", value: Fmt.money(payment.amount))
+                    HeroHead(label: String(localized: "Betrag"), value: payment.amount).bareRow()
+                }
+                Section {
                     if payment.interest > 0 || payment.principal > 0, model.store?.project?.debts.first(where: { $0.id == debtId })?.kind == .loan {
                         LabeledContent("Zins", value: Fmt.money(payment.interest))
                         LabeledContent("Tilgung", value: Fmt.money(payment.principal))
@@ -973,7 +965,7 @@ private struct PaymentSheet: View {
                     LabeledContent("Rest danach", value: Fmt.money(payment.balanceAfter))
                     if payment.shifted { LabeledContent("Ursprünglich fällig", value: Fmt.date(payment.originalDate)) }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 Section {
                     KSDateField("Fällig", required: $date)
                     Picker("Bezahlt?", selection: $state) {
@@ -985,7 +977,7 @@ private struct PaymentSheet: View {
                 } footer: {
                     Text("Datum ändern = einzelne Zahlung verschieben · Status „automatisch“ = bezahlt, sobald das Datum vorbei ist")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 if !payment.paid {
                     Section {
                         Stepper(value: $shiftAmount, in: -36...36) {
@@ -1003,15 +995,15 @@ private struct PaymentSheet: View {
                     } footer: {
                         Text("Diese und alle folgenden Zahlungen verschieben.")
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             }
             .ksForm()
             .navigationTitle("Rate \(Int(payment.index)) · \(Fmt.date(payment.date))")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Übernehmen") { Task { await apply() } } }
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem { Button("Übernehmen") { Task { await apply() } } }
             }
             .onAppear {
                 guard !loaded else { return }
@@ -1022,7 +1014,7 @@ private struct PaymentSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 
     private var debt: Debt? { model.store?.project?.debts.first { $0.id == debtId } }
@@ -1067,7 +1059,9 @@ private struct ExtraPaymentSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    KSAmountField("Sondertilgung", value: $amount, placeholder: String(localized: "Betrag"))
+                    KSAmountField("Sondertilgung", value: $amount, big: true)
+                }
+                Section {
                     KSDateField("am", required: $date)
                 } footer: {
                     if let allowance, let d = debt {
@@ -1081,7 +1075,7 @@ private struct ExtraPaymentSheet: View {
                             .foregroundStyle(over ? Theme.neg : Theme.muted)
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 if let e = effect {
                     Section("Wirkung") {
                         if debt?.kind == .loan {
@@ -1092,22 +1086,22 @@ private struct ExtraPaymentSheet: View {
                             LabeledContent("Fertig am") {
                                 VStack(alignment: .trailing) {
                                     Text(Fmt.date(e.endAfter)).foregroundStyle(Theme.pos)
-                                    Text("statt \(Fmt.date(e.endBefore))").font(.caption).foregroundStyle(Theme.muted)
+                                    Text("statt \(Fmt.date(e.endBefore))").font(.footnote).foregroundStyle(Theme.muted)
                                 }
                             }
                         } else {
-                            Text("Ende bleibt \(Fmt.date(e.endAfter)) – die letzte Rate wird kleiner.").font(.subheadline)
+                            Text("Ende bleibt \(Fmt.date(e.endAfter)) – die letzte Rate wird kleiner.").font(.callout)
                         }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             }
             .ksForm()
             .navigationTitle("Sondertilgung simulieren")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Schließen") { dismiss() } }
+                SaveItem {
                     Button("Verbindlich eintragen") {
                         guard var d = debt, let a = amount, a > 0 else { return }
                         var ep = d.extraPayments ?? [:]
@@ -1127,7 +1121,7 @@ private struct ExtraPaymentSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 }
 
@@ -1169,7 +1163,7 @@ private struct DebtEditor: View {
                     .task(id: d.owner) { accounts = await KSAccounts.load(project, owner: d.owner) }
             }
         }
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 
     private func form(_ project: Project) -> some View {
@@ -1195,12 +1189,12 @@ private struct DebtEditor: View {
                         Menu {
                             ForEach(PROVIDERS, id: \.self) { p in Button(p) { d.provider = p } }
                         } label: {
-                            Image(systemName: "chevron.up.chevron.down").font(.caption)
+                            Image(systemName: "chevron.up.chevron.down").font(.footnote)
                         }
                     }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             switch d.kind {
             case .loan: loanSection(today)
@@ -1211,7 +1205,7 @@ private struct DebtEditor: View {
             Section {
                 TextField("Notiz", text: $d.note, axis: .vertical)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             DocumentsSection(documents: $d.documents, suggest: d.name)
 
@@ -1233,10 +1227,10 @@ private struct DebtEditor: View {
         .ksForm()
         .paperlessPreload()
         .navigationTitle(isNew ? "Neue Zahlung / neuer Kredit" : "Bearbeiten" as LocalizedStringKey)
-        .navigationBarTitleDisplayMode(.inline)
+        .sheetTitle()
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
+            CancelItem { Button("Abbrechen") { dismiss() } }
+            SaveItem {
                 Button("Übernehmen") {
                     tried = true
                     guard errors.isEmpty else { return }
@@ -1278,7 +1272,7 @@ private struct DebtEditor: View {
                 }
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     @ViewBuilder
@@ -1313,7 +1307,7 @@ private struct DebtEditor: View {
                     }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         } else {
             let autoRate = d.count > 0 ? d.amount / d.count : 0
             Section {
@@ -1335,7 +1329,7 @@ private struct DebtEditor: View {
                     }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
     }
 
@@ -1353,13 +1347,13 @@ private struct DebtEditor: View {
                     HStack(spacing: 6) {
                         ForEach([14, 30, 60], id: \.self) { n in
                             Button("+\(n) Tage") { d.firstDueDate = KS.addDays(p, n) }
-                                .buttonStyle(.bordered).controlSize(.small).tint(Theme.accent)
+                                .buttonStyle(.soft).controlSize(.small)
                         }
                     }
                 }
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private func intervalPicker(recurringOnly: Bool) -> some View {
@@ -1387,19 +1381,19 @@ private struct PayoffView: View {
         List {
             Section {
                 Text("Rechnet alle laufenden Kredite und Ratenzahlungen Monat für Monat durch. Bei Lawine und Schneeball fließt der Zusatzbetrag und jede frei gewordene Rate in die nächste Schuld.")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
+                    .font(.callout).foregroundStyle(Theme.muted)
                 KSAmountField("Zusätzlich pro Monat", value: $extra, placeholder: "0")
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             if let created {
                 Section {
-                    Label("Planspiel „\(created)“ angelegt – du planst jetzt darin.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.plan).font(.subheadline)
+                    Label("Planspiel „\(created)“ angelegt – du planst jetzt darin.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.plan).font(.callout)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             if let base = results.first {
                 if base.order.isEmpty {
-                    Section { Text("Keine offenen Kredite oder Raten.").foregroundStyle(Theme.muted) }.listRowBackground(Theme.surface)
+                    Section { Text("Keine offenen Kredite oder Raten.").foregroundStyle(Theme.muted) }.listRowBackground(Theme.glass)
                 } else {
                     if results.count == 3 { chart }
                     ForEach(results, id: \.strategy) { r in column(r, base) }
@@ -1432,10 +1426,11 @@ private struct PayoffView: View {
                     .annotation(position: .trailing) { Text(Fmt.money(r.totalInterest)).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted) }
             }
             .chartXAxis(.hidden)
-            .frame(height: 120)
+            .chartYAxis { AxisMarks { AxisValueLabel() } }
+            .frame(height: 168)
             .padding(.vertical, 6)
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private func column(_ r: PayoffResult, _ base: PayoffResult) -> some View {
@@ -1448,14 +1443,14 @@ private struct PayoffView: View {
             if r.strategy != .plan {
                 Text([faster > 0 ? String(localized: "\(faster) Monate früher") : String(localized: "nicht früher"),
                       saved > 0 ? String(localized: "\(Fmt.money(saved)) Zinsen gespart") : nil].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(faster > 0 || saved > 0 ? Theme.pos : Theme.muted)
+                    .font(.callout.weight(.semibold)).foregroundStyle(faster > 0 || saved > 0 ? Theme.pos : Theme.muted)
             }
             DisclosureGroup("Reihenfolge") {
                 ForEach(Array(r.order.enumerated()), id: \.offset) { i, o in
                     HStack {
-                        Text("\(i + 1). \(o.name)").font(.subheadline)
+                        Text("\(i + 1). \(o.name)").font(.callout)
                         Spacer()
-                        Text(KS.monthShort(o.month)).font(.caption).foregroundStyle(Theme.muted)
+                        Text(KS.monthShort(o.month)).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -1465,12 +1460,12 @@ private struct PayoffView: View {
             }
         } header: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(label.title).font(.headline).foregroundStyle(Theme.text)
-                Text(label.hint).font(.caption).foregroundStyle(Theme.muted)
+                Text(label.title).font(.callout.weight(.semibold)).foregroundStyle(Theme.text)
+                Text(label.hint).font(.footnote).foregroundStyle(Theme.muted)
             }
             .textCase(nil)
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     /// The strategy as a scenario: its extra repayments recorded on the debts.
@@ -1548,17 +1543,17 @@ private struct RefinanceSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(c.debt.name)
                                     Text(c.debt.kind == .loan ? "\(c.debt.provider) · Rest \(Fmt.money(c.remaining)) · \(KS.number(c.debt.interestRate)) %" : "\(c.debt.provider) · Rest \(Fmt.money(c.remaining)) · Ratenkauf" as LocalizedStringKey)
-                                        .font(.caption).foregroundStyle(Theme.muted)
+                                        .font(.footnote).foregroundStyle(Theme.muted)
                                 }
                             }
                             .tint(Theme.accent)
                             if picked.contains(c.id) {
                                 KSAmountField("Vorfälligkeit (falls bekannt)", value: Binding(get: { penalties[c.id] }, set: { penalties[c.id] = $0 }))
-                                    .font(.subheadline)
+                                    .font(.callout)
                             }
                         }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     Section("Neuer Kredit") {
                         LabeledContent("Bezeichnung") { TextField("Umschuldung", text: $name).multilineTextAlignment(.trailing) }
                         KSDateField("Auszahlung / Ablösung am", required: $payout)
@@ -1576,15 +1571,15 @@ private struct RefinanceSheet: View {
                         KSAmountField("Gebühr", value: $fee)
                         Toggle("mitfinanzieren", isOn: $feeFinanced).tint(Theme.accent)
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     if let r = result, inp != nil { resultSections(r) }
                 }
                 .ksForm()
                 .navigationTitle("Umschuldung prüfen")
-                .navigationBarTitleDisplayMode(.inline)
+                .sheetTitle()
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
+                    CancelItem { Button("Schließen") { dismiss() } }
+                    SaveItem {
                         Button("Als Planspiel anlegen") { Task { await create(p) } }
                             .disabled(result == nil || inp == nil || model.me == nil)
                     }
@@ -1597,7 +1592,7 @@ private struct RefinanceSheet: View {
                 ProgressView()
             }
         }
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 
     private struct RefiKey: Hashable {
@@ -1611,20 +1606,20 @@ private struct RefinanceSheet: View {
             stat("Monatlich", Fmt.money(r.monthlyNew), String(localized: "statt \(Fmt.money(r.monthlyOld))"), r.monthlyNew < r.monthlyOld ? Theme.pos : r.monthlyNew > r.monthlyOld ? Theme.neg : Theme.muted)
             stat("Noch zu zahlen", Fmt.money(r.newTotal), r.saving >= 0 ? String(localized: "\(Fmt.money(r.saving)) günstiger (statt \(Fmt.money(r.oldTotal)))") : String(localized: "\(Fmt.money(-r.saving)) teurer (statt \(Fmt.money(r.oldTotal)))"), r.saving > 0 ? Theme.pos : Theme.neg)
             VStack(alignment: .leading, spacing: 3) {
-                Text(r.breakEven != nil ? "Lohnt sich ab" : "Lohnt sich" as LocalizedStringKey).font(.caption).foregroundStyle(Theme.muted)
+                Text(r.breakEven != nil ? "Lohnt sich ab" : "Lohnt sich" as LocalizedStringKey).font(.footnote).foregroundStyle(Theme.muted)
                 Text(r.breakEven.map { KS.monthName($0) } ?? String(localized: "insgesamt nicht")).font(.title3.weight(.bold))
                 if r.breakEven == nil && r.monthlyNew < r.monthlyOld {
-                    Text("dafür \(Fmt.money(r.monthlyOld - r.monthlyNew)) weniger im Monat").font(.caption).foregroundStyle(Theme.muted)
+                    Text("dafür \(Fmt.money(r.monthlyOld - r.monthlyNew)) weniger im Monat").font(.footnote).foregroundStyle(Theme.muted)
                 }
-                Text("neuer Kredit: \(Fmt.money(r.newDebt.amount)), fertig \(r.newPlanEnd.map { Fmt.date($0) } ?? "–")").font(.caption).foregroundStyle(Theme.muted)
+                Text("neuer Kredit: \(Fmt.money(r.newDebt.amount)), fertig \(r.newPlanEnd.map { Fmt.date($0) } ?? "–")").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         if !r.warnings.isEmpty {
             Section {
                 ForEach(r.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warn) }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
         Section("Abgelöst") {
             ForEach(r.old, id: \.id) { o in
@@ -1632,7 +1627,7 @@ private struct RefinanceSheet: View {
             }
             refiRow(name.isEmpty ? String(localized: "Umschuldung") : name, balance: r.newDebt.amount, payments: r.newPayments, interest: r.newInterest, end: r.newPlanEnd, bold: true)
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         if !r.months.isEmpty {
             let without = String(localized: "Ohne Umschuldung"), with = String(localized: "Mit Umschuldung")
             Section("Monatliche Raten mit und ohne Umschuldung") {
@@ -1651,15 +1646,15 @@ private struct RefinanceSheet: View {
                 .frame(height: 200)
                 .padding(.vertical, 6)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
     }
 
     private func stat(_ label: LocalizedStringKey, _ value: String, _ delta: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundStyle(Theme.muted)
+            Text(label).font(.footnote).foregroundStyle(Theme.muted)
             Text(value).font(.title3.weight(.bold).monospacedDigit())
-            Text(delta).font(.caption).foregroundStyle(color)
+            Text(delta).font(.footnote).foregroundStyle(color)
         }
     }
 
@@ -1668,13 +1663,13 @@ private struct RefinanceSheet: View {
             HStack {
                 Text(title).font(bold ? .subheadline.weight(.bold) : .subheadline)
                 Spacer()
-                Text(Fmt.money(balance)).font(.subheadline.monospacedDigit())
+                Text(Fmt.money(balance)).font(.callout.monospacedDigit())
             }
             let endText = end.map { Fmt.date($0) } ?? "–"
             Text(bold
                  ? "entfällt \(Fmt.money(payments)) · davon Zinsen \(Fmt.money(interest)) · fertig \(endText)"
                  : "entfällt \(Fmt.money(payments)) · davon Zinsen \(Fmt.money(interest)) · wäre fertig \(endText)" as LocalizedStringKey)
-                .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
         }
     }
 

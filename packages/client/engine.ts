@@ -21,6 +21,7 @@ import * as rules from "./src/import/rules";
 import * as statement from "./src/import/statement";
 import * as transfers from "./src/import/transfers";
 import * as debt from "./src/debt";
+import * as mood from "./src/mood";
 import * as native from "./src/native";
 import * as returns from "./src/native-returns";
 import * as clock from "./src/sync/clock";
@@ -44,6 +45,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   statement,
   transfers,
   debt,
+  mood,
   native,
   returns,
   clock,

@@ -153,12 +153,12 @@ extension ToolbarItemPlacement {
 // MARK: - Sheets and bars
 
 extension View {
-    /// Sheets on the Mac get the system form size (on iOS unchanged: full sheet / iPad default).
+    /// Sheets: glass look; on the Mac the system form size (iOS: full sheet / iPad default).
     func formSheet() -> some View {
         #if os(macOS)
-        presentationSizing(.form)
+        sheetGlass().presentationSizing(.form)
         #else
-        self
+        sheetGlass()
         #endif
     }
 
@@ -171,10 +171,19 @@ extension View {
         #endif
     }
 
-    /// Background of the navigation bar (iOS); the Mac toolbar keeps its system glass.
-    func navigationBarBackground(_ color: Color) -> some View {
+    /// iPhone: the own glass bar replaces the system's tab bar.
+    func hideTabBar(_ hidden: Bool) -> some View {
         #if os(iOS)
-        toolbarBackground(color, for: .navigationBar)
+        toolbarVisibility(hidden ? .hidden : .automatic, for: .tabBar)
+        #else
+        self
+        #endif
+    }
+
+    /// The ambient light runs behind the navigation bar (iOS); the Mac toolbar keeps its system glass.
+    func clearNavigationBar() -> some View {
+        #if os(iOS)
+        toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         #else
         self
         #endif

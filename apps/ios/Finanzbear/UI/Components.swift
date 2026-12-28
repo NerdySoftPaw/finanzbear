@@ -2,25 +2,21 @@ import SwiftUI
 
 // PACE building blocks shared by all screens.
 
-/// A dark card like the web's `.panel`/`.list-card`.
+/// Layer 1 of the glass: content cards on the ambient light.
 struct CardBackground: ViewModifier {
     var padding: CGFloat = 16
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: .rect(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.07)))
+            .background(Theme.glass, in: .rect(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.09)], startPoint: .top, endPoint: .center)))
     }
 }
 
 extension View {
     func card(padding: CGFloat = 16) -> some View { modifier(CardBackground(padding: padding)) }
 
-    /// The app's background behind scrolling pages.
-    func pageBackground() -> some View {
-        background(Theme.bg.ignoresSafeArea())
-    }
 }
 
 /// Section title with an optional count or trailing action.
@@ -29,11 +25,11 @@ struct SectionHead<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack {
-            Text(title).font(.title3.weight(.bold))
+            Text(title).font(.title3.weight(.semibold))
             Spacer()
             trailing
         }
-        .padding(.top, 8)
+        .padding(.top, 16)
     }
 }
 
@@ -53,6 +49,7 @@ struct Money: View {
         Text(value < 0 ? "−\(Fmt.money(-value))" : Fmt.money(value))
             .font(font)
             .foregroundStyle(colored ? (value < 0 ? Theme.neg : Theme.pos) : Theme.text)
+            .lineLimit(1).minimumScaleFactor(0.6)
     }
 }
 
@@ -60,7 +57,7 @@ struct Money: View {
 struct CountPill: View {
     let count: Int
     var body: some View {
-        Text(verbatim: "\(count)").font(.caption.weight(.bold)).foregroundStyle(.black)
+        Text(verbatim: "\(count)").font(.footnote.weight(.bold)).foregroundStyle(.black)
             .padding(.horizontal, 8).padding(.vertical, 2)
             .background(Theme.warn, in: .capsule)
     }
@@ -92,9 +89,9 @@ struct ToneTile: View {
     let tone: Tone
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 17, weight: .semibold))
+            .font(.system(size: 18, weight: .medium))
             .foregroundStyle(tone.color)
-            .frame(width: 42, height: 42)
+            .frame(width: 40, height: 40)
             .background(tone.color.opacity(0.15), in: .rect(cornerRadius: 12))
     }
 }
@@ -121,32 +118,37 @@ struct StackBar: View {
     }
 }
 
-/// Segmented switch like the web's person switch.
+/// Segmented switch on glass (48 pt).
 struct PillSwitch<ID: Hashable>: View {
     let items: [(id: ID, label: String)]
     @Binding var selection: ID
+    @Namespace private var ns
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(items, id: \.id) { item in
+                let on = selection == item.id
                 Button {
                     withAnimation(.snappy) { selection = item.id }
                 } label: {
-                    Text(item.label).font(.subheadline.weight(selection == item.id ? .semibold : .regular))
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity).padding(.vertical, 9)
-                        .foregroundStyle(selection == item.id ? Theme.accent : Theme.muted)
-                        .background(selection == item.id ? Theme.accent.opacity(0.14) : .clear, in: .rect(cornerRadius: 11))
+                    Text(item.label).font(.callout.weight(on ? .semibold : .medium))
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .foregroundStyle(on ? Theme.text : Theme.secondary)
+                        .background { if on { Capsule().fill(.white.opacity(0.18)).matchedGeometryEffect(id: "on", in: ns) } }
+                        .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(4)
-        .background(Theme.surface, in: .rect(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(.white.opacity(0.07)))
+        .background(Theme.glass, in: .capsule)
+        .overlay(Capsule().strokeBorder(Theme.glassStroke))
     }
 }
 
-/// Date tile ("26 / NOV") for upcoming items.
+/// Day of a row ("26 / NOV"), without a box: the number leads.
 struct DateTile: View {
     let iso: String
     var now = false
@@ -159,15 +161,14 @@ struct DateTile: View {
     var body: some View {
         VStack(spacing: 0) {
             if now {
-                Text("jetzt").font(.caption.weight(.bold))
+                Text("jetzt").font(.footnote.weight(.bold))
             } else {
-                Text(String(iso.dropFirst(8).prefix(2))).font(.headline.monospacedDigit())
+                Text(String(iso.dropFirst(8).prefix(2))).font(.title3.weight(.semibold).monospacedDigit())
                 Text(Self.months[(Int(iso.dropFirst(5).prefix(2)) ?? 1) - 1]).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
             }
         }
-        .frame(width: 46, height: 46)
-        .foregroundStyle(now ? Theme.warn : Theme.text)
-        .background(Theme.surface2, in: .rect(cornerRadius: 12))
+        .frame(minWidth: 36, minHeight: 40)
+        .foregroundStyle(now ? Theme.warnText : Theme.secondary)
     }
 }
 

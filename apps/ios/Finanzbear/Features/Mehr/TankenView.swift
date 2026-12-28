@@ -120,11 +120,11 @@ struct TankenView: View {
                     VStack(spacing: 12) {
                         Taler(pose: .coins, size: 96)
                         Text("Noch keine Tankkarte. Leg z. B. deine Hoyer Card mit Limit und Abbuchungstag an – Fahrzeuge kannst du danach zuordnen.")
-                            .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                            .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         Button("Tankkarte anlegen") {
                             sheet = .card(FuelCard(account: nil, debitDay: 10, defaultVehicle: project.vehicles.first?.id, id: TK.newId(), limit: 0, name: "", note: "", owner: project.persons.count == 1 ? project.persons[0].id : "joint", provider: ""), true)
                         }
-                        .buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(.black)
+                        .buttonStyle(.primary)
                     }
                     .frame(maxWidth: .infinity)
                     .card(padding: 20)
@@ -155,24 +155,23 @@ struct TankenView: View {
                 } onAdd: {
                     sheet = .fuelUp(newFuelUp(project, card: c), true)
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                .bareRow()
             }
         } else {
             Section {
                 HStack {
-                    Text(c.name).font(.headline)
+                    Text(c.name).font(.callout.weight(.semibold))
                     Spacer()
-                    Button("Bearbeiten") { sheet = .card(c, false) }.buttonStyle(.bordered)
-                    Button("+ Getankt") { sheet = .fuelUp(newFuelUp(project, card: c), true) }.buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(.black)
+                    Button("Bearbeiten") { sheet = .card(c, false) }.buttonStyle(.soft)
+                    Button("+ Getankt") { sheet = .fuelUp(newFuelUp(project, card: c), true) }.buttonStyle(.primary)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         Section {
             let n = derived.checks.count
             PillSwitch(items: [
-                (id: TKTab.list.rawValue, label: n > 0 ? String(localized: "Tankvorgänge · \(n)") : String(localized: "Tankvorgänge")),
+                (id: TKTab.list.rawValue, label: n > 0 ? String(localized: "Vorgänge · \(n)") : String(localized: "Vorgänge")),
                 (id: TKTab.prices.rawValue, label: String(localized: "Preise")),
                 (id: TKTab.vehicles.rawValue, label: String(localized: "Fahrzeuge")),
             ], selection: $tab)
@@ -214,16 +213,16 @@ struct TankenView: View {
                     HStack(spacing: 12) {
                         ToneTile(symbol: "exclamationmark", tone: Tone(k.tone))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(k.title).font(.subheadline.weight(.semibold))
-                            if let sub = k.sub, !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(Theme.muted) }
+                            Text(k.title).font(.callout.weight(.semibold))
+                            if let sub = k.sub, !sub.isEmpty { Text(sub).font(.footnote).foregroundStyle(Theme.muted) }
                         }
                         Spacer(minLength: 4)
                         if let f = k.fuelUps.first {
                             Button("Öffnen") { sheet = .fuelUp(f, false) }
-                                .buttonStyle(.bordered).tint(Theme.accent).controlSize(.small)
+                                .buttonStyle(.soft).controlSize(.small)
                         }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             } header: {
                 TKGroupHead(title: "Prüfen")
@@ -233,21 +232,19 @@ struct TankenView: View {
         Section {
             if current.isEmpty {
                 HStack {
-                    Text("Im \(TK.month(Int(now.suffix(2)) ?? 1)) noch nicht getankt.").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text("Im \(TK.month(Int(now.suffix(2)) ?? 1)) noch nicht getankt.").font(.callout).foregroundStyle(Theme.muted)
                     Spacer()
                     Button("+ Getankt") { sheet = .fuelUp(newFuelUp(project, card: c), true) }
-                        .buttonStyle(.bordered).tint(Theme.accent).controlSize(.small)
+                        .buttonStyle(.soft).controlSize(.small)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             } else {
                 rows(project, current)
             }
         } header: {
-            HStack {
-                Text(TK.monthName(now).uppercased()).font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(Theme.accent)
-                Spacer()
-                Text(monthSummary(cur, c, now)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
-            }
+            ListHead(TK.monthName(now), Fmt.money(cur.sum))
+        } footer: {
+            if !current.isEmpty { Text(monthSummary(cur, c, now)) }
         }
 
         if !older.isEmpty {
@@ -261,19 +258,19 @@ struct TankenView: View {
                     } label: {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(TK.monthName(m)).font(.subheadline.weight(.semibold))
+                                Text(TK.monthName(m)).font(.callout.weight(.semibold))
                                 Text("\(list.count)× getankt\(t.liters > 0 ? " · \(TK.num(t.liters, max: 1)) l" : "") · Abbuchung \(String(Fmt.date(derived.debit["\(c.id)|\(m)"]).prefix(6)))")
-                                    .font(.caption).foregroundStyle(Theme.muted)
+                                    .font(.footnote).foregroundStyle(Theme.muted)
                             }
                             Spacer()
-                            Text(Fmt.money(t.sum)).font(.subheadline.monospacedDigit().weight(.bold))
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text(Fmt.money(t.sum)).font(.callout.monospacedDigit().weight(.bold))
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                                 .rotationEffect(.degrees(open ? 90 : 0))
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     if open { rows(project, list) }
                 }
             } header: {
@@ -292,7 +289,7 @@ struct TankenView: View {
         ForEach(list, id: \.id) { f in
             Button { sheet = .fuelUp(f, false) } label: { TKFuelRow(project: project, f: f) }
                 .buttonStyle(.plain)
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) { deletingFuelUp = f } label: { Label("Löschen", systemImage: "trash") }
                 }
@@ -306,13 +303,13 @@ struct TankenView: View {
         if project.vehicles.isEmpty {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Noch kein Fahrzeug – leg eins an, dann siehst du Kosten und Verbrauch pro Auto.").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text("Noch kein Fahrzeug – leg eins an, dann siehst du Kosten und Verbrauch pro Auto.").font(.callout).foregroundStyle(Theme.muted)
                     Button("+ Fahrzeug") {
                         sheet = .vehicle(Vehicle(fuel: .e10, id: TK.newId(), name: "", note: "", plate: "", priceAlert: nil), true)
                     }
-                    .buttonStyle(.bordered).tint(Theme.accent)
+                    .buttonStyle(.soft)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         ForEach(project.vehicles, id: \.id) { v in
@@ -320,7 +317,7 @@ struct TankenView: View {
                 TKVehicleCard(project: project, vehicle: v, status: summary?.vehicles.first { $0.id == v.id }) {
                     sheet = .vehicle(v, false)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
     }
@@ -733,11 +730,12 @@ private struct TKGroupHead: View {
     let title: LocalizedStringKey
     var trailing: String?
     var body: some View {
-        HStack {
-            Text(title).textCase(.uppercase).font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted)
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.title3.weight(.semibold)).foregroundStyle(Theme.text)
             Spacer()
-            if let trailing { Text(trailing).font(.caption).foregroundStyle(Theme.muted) }
+            if let trailing { Text(trailing).font(.footnote).foregroundStyle(Theme.muted) }
         }
+        .textCase(nil)
     }
 }
 
@@ -746,19 +744,7 @@ private struct TKChip: View {
     let active: Bool
     var color: Color?
     let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let color { Circle().fill(color).frame(width: 9, height: 9) }
-                Text(label).font(.subheadline.weight(active ? .semibold : .regular)).lineLimit(1)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .foregroundStyle(active ? Theme.accent : Theme.text)
-            .background(active ? Theme.accent.opacity(0.16) : Theme.surface2, in: .capsule)
-            .overlay(Capsule().stroke(active ? Theme.accent.opacity(0.5) : .white.opacity(0.07)))
-        }
-        .buttonStyle(.plain)
-    }
+    var body: some View { GlassChip(label: label, active: active, dot: color, action: action) }
 }
 
 /// Limit bar and next debit of a fuel card (web CardTile).
@@ -773,53 +759,30 @@ private struct TKCardTile: View {
         let over = (ratio ?? 0) > 1
         let warn = (ratio ?? 0) >= 0.85
         let barColor = over ? Theme.neg : warn ? Theme.warn : Theme.accent
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(status.name).font(.headline)
-                    Text(TK.monthName(c.month)).font(.caption.weight(.bold)).tracking(1).foregroundStyle(Theme.accent)
-                }
-                Spacer()
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(Fmt.money(c.spent)).font(.system(size: 38, weight: .heavy).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
-                if status.limit > 0 { Text("von \(Fmt.money(status.limit))").font(.subheadline).foregroundStyle(Theme.muted) }
-            }
+        VStack(alignment: .leading, spacing: 16) {
+            HeroHead(label: String(localized: "\(status.name) im \(TK.monthName(c.month))"), value: c.spent,
+                     sub: status.remaining.map { over ? String(localized: "\(Fmt.money(-$0)) über dem Limit von \(Fmt.money(status.limit))") : String(localized: "noch \(Fmt.money($0)) frei von \(Fmt.money(status.limit))") })
             if let ratio {
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.surface3)
-                        Capsule().fill(barColor).frame(width: max(6, g.size.width * min(1, ratio)))
-                    }
-                }
-                .frame(height: 10)
-                .accessibilityElement()
-                .accessibilityLabel("Limit")
-                .accessibilityValue("\(Int((ratio * 100).rounded())) %")
+                KSProgress(value: ratio, color: barColor)
+                    .padding(.horizontal, 8)
+                    .accessibilityElement()
+                    .accessibilityLabel("Limit")
+                    .accessibilityValue("\(Int((ratio * 100).rounded())) %")
             }
+            HStack(spacing: 8) {
+                Button("Bearbeiten", action: onEdit).buttonStyle(.soft)
+                Button(action: onAdd) { Text("Getankt").frame(maxWidth: .infinity) }.buttonStyle(.primary)
+            }
+            VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                if let r = status.remaining {
-                    Text(over ? String(localized: "\(Fmt.money(-r)) über dem Limit") : String(localized: "noch \(Fmt.money(r)) frei"))
-                        .foregroundStyle(over ? Theme.neg : warn ? Theme.warn : Theme.text)
-                    Text("·").foregroundStyle(Theme.faint)
-                }
-                Text("\(Int(c.count)) × getankt").foregroundStyle(Theme.muted)
+                Text("\(Int(c.count)) × getankt")
                 if c.missing > 0 { Text("· \(Int(c.missing)) ohne Betrag").foregroundStyle(Theme.warn) }
             }
-            .font(.footnote)
-            Text(debitLine).font(.footnote).foregroundStyle(Theme.muted)
-            HStack(spacing: 10) {
-                Button("Bearbeiten", action: onEdit).buttonStyle(.bordered).tint(Theme.accent)
-                Button(action: onAdd) { Label("Getankt", systemImage: "plus").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(.black)
+            Text(debitLine)
             }
-            .padding(.top, 2)
+            .font(.footnote).foregroundStyle(Theme.muted)
+            .padding(.horizontal, 8)
         }
-        .card(padding: 20)
-        .background(
-            LinearGradient(colors: [Theme.accent.opacity(0.10), Theme.red.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .clipShape(.rect(cornerRadius: 18))
-        )
     }
 
     private var debitLine: String {
@@ -840,14 +803,14 @@ private struct TKFuelRow: View {
         let docs = f.documents?.count ?? 0
         HStack(spacing: 12) {
             VStack(spacing: 0) {
-                Text(String(f.date.dropFirst(8).prefix(2))).font(.headline.monospacedDigit())
+                Text(String(f.date.dropFirst(8).prefix(2))).font(.callout.weight(.semibold).monospacedDigit())
                 Text(f.time.isEmpty ? String(TK.monthName(String(f.date.prefix(7))).prefix(3)).uppercased() : f.time)
                     .font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.muted)
             }
-            .frame(width: 46, height: 46)
-            .background(Theme.surface2, in: .rect(cornerRadius: 12))
+            .frame(minWidth: 40, minHeight: 40)
+            .foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 3) {
-                Text(f.station.name.isEmpty ? "–" : f.station.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(f.station.name.isEmpty ? "–" : f.station.name).font(.callout.weight(.semibold)).lineLimit(1)
                 HStack(spacing: 5) {
                     if let v {
                         Circle().fill(TK.vehicleColor(project, v.id)).frame(width: 8, height: 8)
@@ -860,15 +823,15 @@ private struct TKFuelRow: View {
                             .foregroundStyle(Theme.pos).background(Theme.pos.opacity(0.15), in: .capsule)
                     }
                 }
-                .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {
                 if let a = f.amount, a > 0 {
-                    Text(Fmt.money(a)).font(.subheadline.monospacedDigit().weight(.bold))
-                    if let l = f.liters, l > 0 { Text(TK.price(a / l)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted) }
+                    Text(Fmt.money(a)).font(.callout.monospacedDigit().weight(.bold))
+                    if let l = f.liters, l > 0 { Text(TK.price(a / l)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted) }
                 } else {
-                    Text("Betrag fehlt").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warn)
+                    Text("Betrag fehlt").font(.callout.weight(.semibold)).foregroundStyle(Theme.warn)
                 }
             }
         }
@@ -890,13 +853,13 @@ private struct TKVehicleCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
                         Circle().fill(color).frame(width: 11, height: 11)
-                        Text(v.name).font(.headline)
+                        Text(v.name).font(.callout.weight(.semibold))
                     }
                     Text([v.plate.isEmpty ? nil : v.plate, TK.fuelLabel(v.fuel), s?.lastOdometer.map { "\(TK.num($0, max: 0)) km" }].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer()
-                Button("Bearbeiten", action: onEdit).buttonStyle(.bordered).tint(Theme.accent).controlSize(.small)
+                Button("Bearbeiten", action: onEdit).buttonStyle(.soft).controlSize(.small)
             }
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                 GridRow {
@@ -925,10 +888,10 @@ private struct TKVehicleCard: View {
                 .accessibilityLabel("Tankkosten der letzten sechs Monate")
             }
             if s?.consumption == nil {
-                Text("Für den Verbrauch beim Tanken den Kilometerstand eintragen (mindestens zweimal).").font(.caption).foregroundStyle(Theme.muted)
+                Text("Für den Verbrauch beim Tanken den Kilometerstand eintragen (mindestens zweimal).").font(.footnote).foregroundStyle(Theme.muted)
             }
             if let a = v.priceAlert, a > 0 {
-                Label("Preis-Alarm: höchstens \(TK.num(a, min: 2)) €/l", systemImage: "bell").font(.caption)
+                Label("Preis-Alarm: höchstens \(TK.num(a, min: 2)) €/l", systemImage: "bell").font(.footnote)
             }
         }
         .padding(.vertical, 6)
@@ -936,8 +899,8 @@ private struct TKVehicleCard: View {
 
     private func kv(_ label: LocalizedStringKey, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(Theme.muted)
-            Text(value).font(.subheadline.monospacedDigit().weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.footnote).foregroundStyle(Theme.muted)
+            Text(value).font(.callout.monospacedDigit().weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -960,7 +923,7 @@ private struct TKNumberField: View {
             TextField(placeholder, text: $text)
                 .keyboardType(integer ? .numberPad : .decimalPad)
                 .multilineTextAlignment(.trailing)
-                .font(.body.monospacedDigit())
+                .font(.callout.monospacedDigit())
                 .onChange(of: text) { _, t in
                     let v = TK.parse(t)
                     if v != value { value = v.map { integer ? $0.rounded() : $0 } }
@@ -1033,7 +996,7 @@ private struct TKPrices: View {
                 if enabled == false {
                     Label("Live-Preise sind auf dem Server nicht eingerichtet (Tankerkönig-Schlüssel fehlt).", systemImage: "info.circle")
                         .font(.footnote).foregroundStyle(Theme.warn)
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(Theme.glass)
                 }
             }
         }
@@ -1041,27 +1004,27 @@ private struct TKPrices: View {
         Section {
             if usual.isEmpty {
                 Text("Sobald ihr Tankstellen aus der Liste wählt (mit Live-Preis), erscheinen sie hier.").font(.footnote).foregroundStyle(Theme.muted)
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
             } else {
                 ForEach(rows, id: \.s.id) { r in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
-                                Text(r.s.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text(r.s.name).font(.callout.weight(.semibold)).lineLimit(1)
                                 if let price = r.price, price == best, rows.count > 1 { TKBadge(text: "günstigste") }
                             }
                             Text([r.s.address.isEmpty ? nil : r.s.address, r.p.map { $0.open ? nil : String(localized: "geschlossen") } ?? nil, r.avg.map { String(localized: "euer Ø \(TK.price($0))") }].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                                .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                         }
                         Spacer(minLength: 4)
                         VStack(alignment: .trailing, spacing: 3) {
-                            Text(r.price.map(TK.price) ?? (live != nil ? "–" : "…")).font(.subheadline.monospacedDigit().weight(.bold))
+                            Text(r.price.map(TK.price) ?? (live != nil ? "–" : "…")).font(.callout.monospacedDigit().weight(.bold))
                             if let price = r.price, let avg = r.avg, abs(price - avg) >= 0.005 {
-                                Text("\(TK.ct(price - avg)) zu eurem Ø").font(.caption.monospacedDigit()).foregroundStyle(price < avg ? Theme.pos : Theme.warn)
+                                Text("\(TK.ct(price - avg)) zu eurem Ø").font(.footnote.monospacedDigit()).foregroundStyle(price < avg ? Theme.pos : Theme.warn)
                             }
                         }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             }
         } header: {
@@ -1076,54 +1039,54 @@ private struct TKPrices: View {
         Section {
             if near == nil {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Die günstigsten offenen Tankstellen um deinen Standort.").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text("Die günstigsten offenen Tankstellen um deinen Standort.").font(.callout).foregroundStyle(Theme.muted)
                     if TKLocation.configured {
                         Button { Task { await findNear() } } label: {
                             Label(busy ? String(localized: "Suche …") : String(localized: "Standort nutzen"), systemImage: "location.fill")
                         }
-                        .buttonStyle(.bordered).tint(Theme.accent)
+                        .buttonStyle(.soft)
                         .disabled(busy || enabled == false)
                     } else {
                         HStack {
                             TextField("Ort oder PLZ", text: $place).textContentType(.addressCity).submitLabel(.search)
                                 .onSubmit { Task { await findNear(place: place) } }
                             Button(busy ? String(localized: "Suche …") : String(localized: "Suchen")) { Task { await findNear(place: place) } }
-                                .buttonStyle(.bordered).tint(Theme.accent)
+                                .buttonStyle(.soft)
                                 .disabled(busy || enabled == false || place.trimmingCharacters(in: .whitespaces).count < 3)
                         }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             } else if nearSorted.isEmpty {
                 Text("Keine offene Tankstelle mit \(TK.shortLabel(fuel))-Preis in der Nähe.").font(.footnote).foregroundStyle(Theme.muted)
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
             } else {
                 ForEach(Array(nearSorted.enumerated()), id: \.element.id) { i, s in
                     Button { onTanken(s) } label: {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
-                                    Text(s.label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text(s.label).font(.callout.weight(.semibold)).lineLimit(1)
                                     if i == 0 { TKBadge(text: "günstigste") }
                                 }
-                                Text("\(s.address) · \(TK.num(s.dist, max: 1)) km").font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                                Text("\(s.address) · \(TK.num(s.dist, max: 1)) km").font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                             }
                             Spacer(minLength: 4)
                             VStack(alignment: .trailing, spacing: 3) {
-                                Text(TK.price(s.price(fuel)!)).font(.subheadline.monospacedDigit().weight(.bold))
+                                Text(TK.price(s.price(fuel)!)).font(.callout.monospacedDigit().weight(.bold))
                                 if i > 0, let a = s.price(fuel), let b = nearSorted[0].price(fuel) {
-                                    Text(TK.ct(a - b)).font(.caption.monospacedDigit()).foregroundStyle(Theme.warn)
+                                    Text(TK.ct(a - b)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.warn)
                                 }
                             }
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             }
             if let error {
-                Text(error).font(.footnote).foregroundStyle(Theme.neg).listRowBackground(Theme.surface)
+                Text(error).font(.footnote).foregroundStyle(Theme.neg).listRowBackground(Theme.glass)
             }
         } header: {
             TKGroupHead(title: "Jetzt günstig in der Nähe", trailing: near != nil ? String(localized: "5 km um dich") : nil)
@@ -1140,7 +1103,7 @@ private struct TKPrices: View {
         if !project.vehicles.isEmpty {
             Section {
                 ForEach(project.vehicles, id: \.id) { v in
-                    TKPriceAlertRow(vehicle: v, onSave: onVehicle).listRowBackground(Theme.surface)
+                    TKPriceAlertRow(vehicle: v, onSave: onVehicle).listRowBackground(Theme.glass)
                 }
             } header: {
                 TKGroupHead(title: "Preis-Alarm", trailing: String(localized: "Push bei günstigem Preis"))
@@ -1188,8 +1151,8 @@ private struct TKPriceAlertRow: View {
         let dirty = value != vehicle.priceAlert
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(vehicle.name).font(.subheadline.weight(.semibold))
-                Text(vehicle.fuel == .other ? String(localized: "Kraftstoff ohne Live-Preis") : String(localized: "\(TK.shortLabel(vehicle.fuel)) höchstens")).font(.caption).foregroundStyle(Theme.muted)
+                Text(vehicle.name).font(.callout.weight(.semibold))
+                Text(vehicle.fuel == .other ? String(localized: "Kraftstoff ohne Live-Preis") : String(localized: "\(TK.shortLabel(vehicle.fuel)) höchstens")).font(.footnote).foregroundStyle(Theme.muted)
             }
             TKNumberField(value: $value, placeholder: String(localized: "z. B. \(TK.num(1.65, min: 2))"), suffix: "€/l", digits: 3)
                 .frame(maxWidth: 150)
@@ -1199,7 +1162,7 @@ private struct TKPriceAlertRow: View {
                     v.priceAlert = (value ?? 0) > 0 ? value : nil
                     onSave(v)
                 }
-                .buttonStyle(.bordered).tint(Theme.accent).controlSize(.small)
+                .buttonStyle(.soft).controlSize(.small)
             }
         }
         .onAppear { value = vehicle.priceAlert }
@@ -1327,17 +1290,17 @@ private struct TKFuelMap: View {
                     }
                     if let first = unplaced.first {
                         Button("\(unplaced.count) ohne Ort – antippen zum Korrigieren") { onFix(first) }
-                            .font(.caption).foregroundStyle(Theme.accent)
+                            .font(.footnote).foregroundStyle(Theme.accent)
                             .buttonStyle(.plain)
                     }
                     if stations.isEmpty && unplaced.isEmpty { Text("Im Zeitraum nichts getankt.") }
                 }
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         } header: {
             HStack {
-                Text("WO GETANKT").font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted)
+                Text("Wo getankt").font(.title3.weight(.semibold)).foregroundStyle(Theme.text)
                 Spacer()
                 Menu {
                     Picker("Zeitraum", selection: $period) {
@@ -1348,7 +1311,7 @@ private struct TKFuelMap: View {
                         Text(Self.periods.first { $0.0 == period }?.1 ?? "")
                         Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                     }
-                    .font(.caption.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                 }
                 .textCase(nil)
             }
@@ -1362,21 +1325,21 @@ private struct TKFuelMap: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
-                                Text(r.station.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text(r.station.name).font(.callout.weight(.semibold)).lineLimit(1)
                                 if isTop { TKBadge(text: "günstigste") }
                             }
                             Text([r.station.address.isEmpty ? nil : r.station.address, fuels.count > 1 ? TK.shortLabel(r.fuel) : nil, String(localized: "\(r.count)× getankt")].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                                .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                         }
                         Spacer(minLength: 4)
                         VStack(alignment: .trailing, spacing: 3) {
-                            Text(TK.price(r.avg)).font(.subheadline.monospacedDigit().weight(.bold))
+                            Text(TK.price(r.avg)).font(.callout.monospacedDigit().weight(.bold))
                             if top.id != r.id {
-                                Text("+\(TK.num((r.avg - top.avg) * 100, max: 1)) ct/l").font(.caption.monospacedDigit()).foregroundStyle(Theme.warn)
+                                Text("+\(TK.num((r.avg - top.avg) * 100, max: 1)) ct/l").font(.footnote.monospacedDigit()).foregroundStyle(Theme.warn)
                             }
                         }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             } header: {
                 TKGroupHead(title: "Preisvergleich", trailing: String(localized: "Ø Betrag ÷ Liter"))
@@ -1440,21 +1403,21 @@ private struct TKFuelMap: View {
         let avg = prices.filter { $0.station.key == g.key }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(g.name).font(.subheadline.weight(.bold))
-                if best { Text("★ günstigste").font(.caption.weight(.bold)).foregroundStyle(Theme.yellow) }
+                Text(g.name).font(.callout.weight(.bold))
+                if best { Text("★ günstigste").font(.footnote.weight(.bold)).foregroundStyle(Theme.yellow) }
                 Spacer()
                 Button { picked = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted) }.buttonStyle(.plain)
             }
-            if !g.address.isEmpty { Text(g.address).font(.caption).foregroundStyle(Theme.muted) }
+            if !g.address.isEmpty { Text(g.address).font(.footnote).foregroundStyle(Theme.muted) }
             if !avg.isEmpty {
-                Text(String(localized: "Ø hier: \(avg.map { "\(TK.shortLabel($0.fuel)) \(TK.price($0.avg))" }.joined(separator: " · "))")).font(.caption).foregroundStyle(Theme.muted)
+                Text(String(localized: "Ø hier: \(avg.map { "\(TK.shortLabel($0.fuel)) \(TK.price($0.avg))" }.joined(separator: " · "))")).font(.footnote).foregroundStyle(Theme.muted)
             }
             ForEach(byVehicle(g), id: \.vehicle) { e in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Circle().fill(TK.vehicleColor(project, e.vehicle)).frame(width: 8, height: 8)
-                        Text(vname(e.vehicle)).font(.caption.weight(.bold))
-                        Text("· \(e.ups.count)× getankt").font(.caption).foregroundStyle(Theme.muted)
+                        Text(vname(e.vehicle)).font(.footnote.weight(.bold))
+                        Text("· \(e.ups.count)× getankt").font(.footnote).foregroundStyle(Theme.muted)
                     }
                     ForEach(e.ups.sorted { $0.date > $1.date }.prefix(6), id: \.id) { f in
                         HStack {
@@ -1464,7 +1427,7 @@ private struct TKFuelMap: View {
                             Text(f.amount.map { Fmt.money($0) } ?? "–")
                             Text(Self.perLiter(f).map(TK.price) ?? "").foregroundStyle(Theme.muted).frame(minWidth: 76, alignment: .trailing)
                         }
-                        .font(.caption.monospacedDigit())
+                        .font(.footnote.monospacedDigit())
                         .contentShape(.rect)
                         .onTapGesture { onFix(f) }
                     }
@@ -1472,7 +1435,7 @@ private struct TKFuelMap: View {
             }
         }
         .padding(12)
-        .background(Theme.surface2, in: .rect(cornerRadius: 12))
+        .background(Theme.inset, in: .rect(cornerRadius: 16))
     }
 }
 
@@ -1572,13 +1535,12 @@ private struct TKCardSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .formGlass()
             .navigationTitle(isNew ? String(localized: "Tankkarte anlegen") : String(localized: "Tankkarte bearbeiten"))
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem {
                     Button(isNew ? "Anlegen" : "Speichern") {
                         var x = c
                         x.name = x.name.trimmingCharacters(in: .whitespaces)
@@ -1668,13 +1630,12 @@ private struct TKVehicleSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .formGlass()
             .navigationTitle(isNew ? String(localized: "Fahrzeug anlegen") : String(localized: "Fahrzeug bearbeiten"))
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem {
                     Button(isNew ? "Anlegen" : "Speichern") {
                         var x = v
                         x.name = x.name.trimmingCharacters(in: .whitespaces)
@@ -1755,6 +1716,7 @@ private struct TKFuelUpSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section { KSAmountField("Betrag laut Kasse", value: $f.amount, big: true) }
                 if project.fuelCards.count > 1 || project.vehicles.count > 1 {
                     Section {
                         if project.fuelCards.count > 1 {
@@ -1790,7 +1752,6 @@ private struct TKFuelUpSheet: View {
                 stationSection
 
                 Section {
-                    TKNumberField(title: "Betrag", value: $f.amount, placeholder: String(localized: "laut Kasse"), suffix: "€")
                     TKNumberField(title: "Liter (optional)", value: $f.liters, placeholder: "0", suffix: "l", digits: 2)
                 } footer: {
                     if let s = suggestion, (f.amount ?? 0) <= 0, let p = currentPrice {
@@ -1834,14 +1795,13 @@ private struct TKFuelUpSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .formGlass()
             .navigationTitle(isNew ? String(localized: "Getankt") : String(localized: "Tankvorgang bearbeiten"))
             .paperlessPreload()
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem {
                     Button("Speichern") {
                         onSave(f)
                         dismiss()
@@ -1919,12 +1879,12 @@ private struct TKFuelUpSheet: View {
                 }))
                 HStack {
                     Label(f.station.lat != nil ? String(localized: "auf der Karte") : String(localized: "Ort wird über die Adresse gesucht"), systemImage: f.station.lat != nil ? "mappin.circle.fill" : "mappin.slash")
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                     Spacer()
                     Button("andere Tankstelle") {
                         f.station = Station(address: "", geo: nil, id: "", lat: nil, lng: nil, name: "")
                     }
-                    .font(.caption.weight(.semibold)).buttonStyle(.borderless)
+                    .font(.footnote.weight(.semibold)).buttonStyle(.borderless)
                 }
             } else {
                 let recent = TK.recentStations(project)
@@ -1946,7 +1906,7 @@ private struct TKFuelUpSheet: View {
                 TextField(canSearch ? String(localized: "Suchen: Name und Ort, z. B. „Q1 Leipzig“") : String(localized: "Name der Tankstelle"), text: $query)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
-                if finding { HStack { ProgressView(); Text("suche …").font(.caption).foregroundStyle(Theme.muted) } }
+                if finding { HStack { ProgressView(); Text("suche …").font(.footnote).foregroundStyle(Theme.muted) } }
                 let q = query.trimmingCharacters(in: .whitespaces)
                 if q.count >= 2 && !finding {
                     Button("„\(q)“ ohne Suche übernehmen") { f.station = TK.splitStation(query) }
@@ -1967,15 +1927,15 @@ private struct TKFuelUpSheet: View {
     private func stationRow(_ s: TKStationInfo) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(s.label).font(.subheadline.weight(.semibold))
-                Text(s.address + (hits != nil ? "" : " · \(TK.num(s.dist)) km\(s.isOpen ? "" : " · " + String(localized: "geschlossen"))")).font(.caption).foregroundStyle(Theme.muted)
+                Text(s.label).font(.callout.weight(.semibold))
+                Text(s.address + (hits != nil ? "" : " · \(TK.num(s.dist)) km\(s.isOpen ? "" : " · " + String(localized: "geschlossen"))")).font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 4)
             if let p = s.price(fuel) {
-                Text("\(TK.num(p, min: 3)) €").font(.subheadline.monospacedDigit())
+                Text("\(TK.num(p, min: 3)) €").font(.callout.monospacedDigit())
             } else if fuel == nil {
                 Text([s.e10.map { "E10 \(TK.num($0, min: 3))" }, s.e5.map { "E5 \(TK.num($0, min: 3))" }, s.diesel.map { "Diesel \(TK.num($0, min: 3))" }].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                    .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
             }
         }
         .contentShape(.rect)

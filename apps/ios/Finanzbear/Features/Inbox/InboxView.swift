@@ -40,14 +40,13 @@ struct InboxBanner: View {
                             .frame(width: 36, height: 36)
                             .background(Theme.accent.opacity(0.15), in: .rect(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Neue Dokumente (\(items.count)) – zuordnen").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                            Text("Neue Dokumente (\(items.count)) – zuordnen").font(.callout.weight(.semibold)).foregroundStyle(Theme.text)
                             Text(items.map(\.title).prefix(2).joined(separator: ", ")).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
                     }
-                    .padding(12)
-                    .background(Theme.surface, in: .rect(cornerRadius: 14))
+                    .card()
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Geteilte Dokumente einem Eintrag zuordnen")
@@ -85,7 +84,7 @@ struct InboxSheet: View {
                     .swipeActions {
                         Button("Entfernen", role: .destructive) { Inbox.shared.remove(item) }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
                 if !items.isEmpty {
                     Section {} footer: {
@@ -93,16 +92,15 @@ struct InboxSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .formGlass()
             .navigationTitle("Neue Dokumente")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+                CancelItem { Button("Fertig") { dismiss() } }
             }
             .onChange(of: items.isEmpty) { _, empty in if empty { dismiss() } }
         }
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 }
 
@@ -160,7 +158,7 @@ private struct InboxAssignView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title.isEmpty ? String(localized: "Dokument \(item.docId)") : item.title).font(.headline)
+                    Text(item.title.isEmpty ? String(localized: "Dokument \(item.docId)") : item.title).font(.callout.weight(.semibold))
                     if let c = item.created { Text("Datum \(Fmt.date(c))").font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 if let url = InboxFile.fileURL(item) {
@@ -169,7 +167,7 @@ private struct InboxAssignView: View {
                 Button("Als Ausgabe erfassen", systemImage: "cart.badge.plus") { expense = true }
                     .disabled(what || store?.project == nil)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             if what {
                 Section { Label("Im Planspiel werden keine Dokumente verknüpft – bitte erst zum echten Plan wechseln.", systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.warn) }
             }
@@ -184,11 +182,10 @@ private struct InboxAssignView: View {
                         Button { Task { await link(t) } } label: { row(t) }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.bg)
+        .formGlass()
         .navigationTitle("Zuordnen")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Eintrag suchen")
@@ -215,7 +212,7 @@ private struct InboxAssignView: View {
                 Text(verbatim: "\(t.label) · \(Fmt.date(t.date))").font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 8)
-            if let a = t.amount { Text(Fmt.money(a)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted) }
+            if let a = t.amount { Text(Fmt.money(a)).font(.callout.monospacedDigit()).foregroundStyle(Theme.muted) }
         }
     }
 

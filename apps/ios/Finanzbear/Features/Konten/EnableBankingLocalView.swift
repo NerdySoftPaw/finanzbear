@@ -122,7 +122,7 @@ struct EnableBankingLocalView: View {
             }
         }
         .sheet(item: $connectFor, onDismiss: reload) { t in
-            EbConnectSheet(planAccount: t.id).presentationBackground(Theme.bg).formSheet()
+            EbConnectSheet(planAccount: t.id).sheetGlass().formSheet()
         }
         .sheet(isPresented: Binding(get: { toFints != nil }, set: { if !$0 { toFints = nil } }), onDismiss: reload) {
             if let (c, fb) = toFints {
@@ -141,17 +141,17 @@ struct EnableBankingLocalView: View {
         List {
             EbKeySection(hasKey: $hasKey)
             if let message {
-                Section { Text(message).font(.footnote).foregroundStyle(Theme.muted) }.listRowBackground(Theme.surface)
+                Section { Text(message).font(.footnote).foregroundStyle(Theme.muted) }.listRowBackground(Theme.glass)
             }
             if !connections.isEmpty {
                 Section("Verbunden") {
                     ForEach(connections) { c in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(KT.accountName(p, c.planAccount)).font(.subheadline.weight(.semibold))
-                            Text([c.bankName, c.accountName, c.isIban ? KT.maskIban(c.accountId) : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted)
+                            Text(KT.accountName(p, c.planAccount)).font(.callout.weight(.semibold))
+                            Text([c.bankName, c.accountName, c.isIban ? KT.maskIban(c.accountId) : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted)
                             Text(c.expired ? String(localized: "Bankfreigabe abgelaufen – neu verbinden") : String(localized: "Abgerufen \(KT.ago(c.lastSyncAt)) · Freigabe bis \(KT.day(c.validUntil))"))
-                                .font(.caption).foregroundStyle(c.expired || c.validUntil - Date().timeIntervalSince1970 < 14 * 86400 ? Theme.warn : Theme.muted)
-                            if let e = c.lastError { Text(e).font(.caption).foregroundStyle(Theme.warn) }
+                                .font(.footnote).foregroundStyle(c.expired || c.validUntil - Date().timeIntervalSince1970 < 14 * 86400 ? Theme.warn : Theme.muted)
+                            if let e = c.lastError { Text(e).font(.footnote).foregroundStyle(Theme.warn) }
                         }
                         .swipeActions(edge: .trailing) {
                             Button("Trennen", systemImage: "xmark", role: .destructive) { disconnecting = c }
@@ -173,7 +173,7 @@ struct EnableBankingLocalView: View {
                         }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             let free = KT.accountOptions(p).filter { !linked.contains($0.id) }
             if hasKey && !free.isEmpty {
@@ -183,7 +183,7 @@ struct EnableBankingLocalView: View {
                             HStack {
                                 Text(o.name).foregroundStyle(Theme.text)
                                 Spacer()
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.faint)
+                                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.faint)
                             }
                             .contentShape(Rectangle())
                         }
@@ -194,7 +194,7 @@ struct EnableBankingLocalView: View {
                 } footer: {
                     Text("Nur Konten, die du in deiner Enable-Banking-Anwendung verknüpft hast, lassen sich abrufen. Abgerufen wird beim Öffnen der App, höchstens alle 6 Stunden.")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         .listStyle(.insetGrouped)
@@ -241,8 +241,8 @@ private struct EbKeySection: View {
         Section {
             if hasKey && !editing {
                 VStack(alignment: .leading, spacing: 3) {
-                    Label("Eigene Enable-Banking-Anwendung hinterlegt", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.pos)
-                    if let id = EnableBankingKey.appId { Text("App-ID \(id)").font(.caption.monospaced()).foregroundStyle(Theme.muted) }
+                    Label("Eigene Enable-Banking-Anwendung hinterlegt", systemImage: "checkmark.circle.fill").font(.callout.weight(.semibold)).foregroundStyle(Theme.pos)
+                    if let id = EnableBankingKey.appId { Text("App-ID \(id)").font(.footnote.monospaced()).foregroundStyle(Theme.muted) }
                 }
                 Button("Ersetzen") { editing = true }
                 Button("Entfernen", role: .destructive) { confirmRemove = true }.foregroundStyle(Theme.neg)
@@ -251,7 +251,7 @@ private struct EbKeySection: View {
                     Text("Für den automatischen Abruf (z. B. PayPal, Revolut, Volkswagen Bank, N26) brauchst du eine eigene, kostenlose Enable-Banking-Anwendung. Sie darf nur deine eigenen Konten abrufen; der Schlüssel bleibt in der Schlüsselbund auf diesem Gerät.")
                         .font(.footnote).foregroundStyle(Theme.muted)
                     Link("Anleitung (ca. 10 Min.)", destination: BankKeySection.guide).font(.footnote)
-                    Text("Redirect-URL für deine Anwendung").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Redirect-URL für deine Anwendung").font(.footnote).foregroundStyle(Theme.muted)
                     Text(verbatim: "https://finanzbear.de/bank/return").font(.footnote.monospaced()).textSelection(.enabled)
                 }
                 .padding(.vertical, 4)
@@ -269,7 +269,7 @@ private struct EbKeySection: View {
         } header: {
             Text("Enable Banking")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "pem"), UTType(filenameExtension: "key"), .plainText, .data].compactMap { $0 }) { result in
             if case .success(let url) = result { read(url) }
         }
@@ -346,7 +346,7 @@ struct EbConnectSheet: View {
                             Button { Task { await link(choose.bank, choose.session, a) } } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(a.name).foregroundStyle(Theme.text)
-                                    Text([a.isIban ? KT.maskIban(a.id) : a.id, a.type].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted)
+                                    Text([a.isIban ? KT.maskIban(a.id) : a.id, a.type].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted)
                                 }
                                 .contentShape(Rectangle())
                             }
@@ -355,7 +355,7 @@ struct EbConnectSheet: View {
                     } header: {
                         Text("Welches Konto?")
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 } else {
                     Section {
                         Picker("Land der Bank", selection: $country) {
@@ -364,7 +364,7 @@ struct EbConnectSheet: View {
                     } footer: {
                         Text("Du meldest dich bei deiner Bank an; danach geht es automatisch zurück zu finanzbear.")
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     Section {
                         if banks == nil && error == nil { ProgressView("Lade Banken …") }
                         ForEach(shown, id: \.self) { b in
@@ -381,15 +381,15 @@ struct EbConnectSheet: View {
                         }
                         if banks != nil && shown.isEmpty { Text("Keine Bank gefunden.").foregroundStyle(Theme.muted) }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
-                if let error { Section { Text(error).font(.footnote).foregroundStyle(Theme.neg) }.listRowBackground(Theme.surface) }
+                if let error { Section { Text(error).font(.footnote).foregroundStyle(Theme.neg) }.listRowBackground(Theme.glass) }
             }
             .kontenForm()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Bank suchen, z. B. Volkswagen Bank")
             .navigationTitle("Mit Bank verbinden")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
+            .sheetTitle()
+            .toolbar { CancelItem { Button("Abbrechen") { dismiss() } } }
             .task {
                 if let preset { await connect(Bank(name: preset.name, country: preset.country)) }
             }

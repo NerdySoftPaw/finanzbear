@@ -118,7 +118,7 @@ private struct SettingsList: View {
         } footer: {
             Text("finanzbear läuft ohne Konto. Mit einem eigenen Sync-Server kannst du später einen Haushalt teilen und Geräte abgleichen.")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private var sessionSection: some View {
@@ -126,7 +126,7 @@ private struct SettingsList: View {
             LabeledContent("Angemeldet als") {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(me.name)
-                    Text(me.email).font(.caption).foregroundStyle(Theme.muted)
+                    Text(me.email).font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             LabeledContent("Server", value: model.server.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: ""))
@@ -142,7 +142,7 @@ private struct SettingsList: View {
             }
             .disabled(deletingBusy || model.offline)
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private var appSection: some View {
@@ -168,7 +168,7 @@ private struct SettingsList: View {
                 .padding(.top, 12)
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     /// App language: iOS offers a per-app language in the app's page of the Settings app.
@@ -247,7 +247,7 @@ private struct WhoAmISection: View {
         } footer: {
             Text("Bestimmt deine Startansicht, „ich“ in Listen und welche Erinnerungen du bekommst – für deinen Login auf allen Geräten.")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         .task(id: plan.id) { await load() }
     }
 
@@ -318,7 +318,7 @@ private struct StatementFolderSection: View {
                 if let message { Text(message).foregroundStyle(Theme.pos) }
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             guard case .success(let url) = result else { return }
             do {
@@ -363,7 +363,7 @@ private struct PersonsSection: View {
                     .submitLabel(.done)
                     .onSubmit(add)
                 Button("Hinzufügen", action: add)
-                    .buttonStyle(.borderedProminent).tint(Theme.accent).controlSize(.small)
+                    .buttonStyle(.primary).controlSize(.small)
                     .disabled(nameError(newName) != nil)
             }
         } header: {
@@ -371,7 +371,7 @@ private struct PersonsSection: View {
         } footer: {
             Text("„\(Self.jointLabel)“ gibt es immer – dafür zahlen alle anteilig nach Einkommen. Zum Entfernen nach links wischen.")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         .confirmationDialog(removing.map { removeQuestion($0) } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("Entfernen", role: .destructive) { if let p = removing { remove(p.id) } }
             Button("Abbrechen", role: .cancel) { removing = nil }
@@ -438,17 +438,17 @@ private struct PersonRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 TextField("Name", text: $name)
-                    .font(.body.weight(.semibold))
+                    .font(.callout.weight(.semibold))
                     .focused($focused)
                     .submitLabel(.done)
                     .onSubmit(save)
                 Spacer()
-                Text("\(entries) Einträge").font(.caption).foregroundStyle(Theme.muted)
+                Text("\(entries) Einträge").font(.footnote).foregroundStyle(Theme.muted)
             }
             if let e = error(name) {
-                Text(e).font(.caption).foregroundStyle(Theme.neg)
+                Text(e).font(.footnote).foregroundStyle(Theme.neg)
             } else if let info {
-                Text(info).font(.caption).foregroundStyle(Theme.muted)
+                Text(info).font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .onAppear { name = person.name }
@@ -514,7 +514,7 @@ private struct RemindersSection: View {
                 if let message { Text(message) }
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         .task(id: "\(plan.id)|\(store.revision)|\(store.myPersonId ?? "-")") { await refresh() }
     }
 
@@ -694,14 +694,14 @@ private struct MembersSection: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             if m.userId == me.id {
-                                Text("\(Text(m.name).font(.body.weight(.semibold))) \(Text(String(localized: "(du)")).foregroundStyle(Theme.muted))")
+                                Text("\(Text(m.name).font(.callout.weight(.semibold))) \(Text(String(localized: "(du)")).foregroundStyle(Theme.muted))")
                             } else {
-                                Text(m.name).font(.body.weight(.semibold))
+                                Text(m.name).font(.callout.weight(.semibold))
                             }
-                            Text(m.email).font(.caption).foregroundStyle(Theme.muted)
+                            Text(m.email).font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        Text(m.role == .owner ? String(localized: "Besitzer") : String(localized: "Mitglied")).font(.caption).foregroundStyle(Theme.muted)
+                        Text(m.role == .owner ? String(localized: "Besitzer") : String(localized: "Mitglied")).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     .swipeActions {
                         if isOwner && m.userId != me.id {
@@ -713,10 +713,10 @@ private struct MembersSection: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(e)
-                            Text("eingeladen – wird beim ersten Login hinzugefügt").font(.caption).foregroundStyle(Theme.muted)
+                            Text("eingeladen – wird beim ersten Login hinzugefügt").font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        Text("Einladung").font(.caption).foregroundStyle(Theme.warn)
+                        Text("Einladung").font(.footnote).foregroundStyle(Theme.warn)
                     }
                     .swipeActions {
                         if isOwner {
@@ -740,14 +740,14 @@ private struct MembersSection: View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .onSubmit { invite(email) }
                     Button("Einladen") { invite(email) }
-                        .buttonStyle(.borderedProminent).tint(Theme.accent).controlSize(.small)
+                        .buttonStyle(.primary).controlSize(.small)
                         .disabled(!email.contains("@"))
                 }
             }
             if let sent {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Schick diesen Link an \(Text(sent.email).bold()) – er ist 7 Tage gültig und nur einmal nutzbar:").font(.footnote)
-                    Text(sent.link).font(.caption.monospaced()).foregroundStyle(Theme.muted).textSelection(.enabled).lineLimit(2)
+                    Text(sent.link).font(.footnote.monospaced()).foregroundStyle(Theme.muted).textSelection(.enabled).lineLimit(2)
                     ShareLink(item: sent.link, message: Text("Du bist zu „\(plan.name)“ in finanzbear eingeladen. Leg hier deinen Zugang an:")) {
                         Label("Einladungslink teilen", systemImage: "square.and.arrow.up")
                     }
@@ -763,7 +763,7 @@ private struct MembersSection: View {
                 ErrorText(text: error)
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         .task(id: plan.id) {
             myName = me.name
             run { try await model.api.get("\(base)/members") }
@@ -786,7 +786,7 @@ private struct MembersSection: View {
             HStack {
                 TextField("Anzeigename", text: $myName).onSubmit(saveName)
                 Button("Speichern", action: saveName)
-                    .buttonStyle(.bordered).tint(Theme.accent).controlSize(.small)
+                    .buttonStyle(.soft).controlSize(.small)
                     .disabled(myName.trimmingCharacters(in: .whitespaces).isEmpty || myName.trimmingCharacters(in: .whitespaces) == (model.me?.name ?? me.name))
             }
         } header: {
@@ -794,7 +794,7 @@ private struct MembersSection: View {
         } footer: {
             Text("So sehen dich die anderen, wenn du gerade im Plan bist.")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     /// Invites (again): on passkey servers this also yields a fresh sign-up link.
@@ -876,7 +876,7 @@ private struct ConnectionsSection: View {
         let ha = tokens.filter { $0.kind == "ha" }
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Kalender-Abo", systemImage: "calendar").font(.body.weight(.semibold))
+                Label("Kalender-Abo", systemImage: "calendar").font(.callout.weight(.semibold))
                 Text("Alle anstehenden Raten, Abbuchungen, Einnahmen und Kündigungsfristen (deine und die gemeinsamen) als Kalender, z. B. in Apple- oder Google-Kalender abonnieren. Wer den Link kennt, sieht Termine und Beträge – bei Bedarf neu erzeugen, dann gilt der alte nicht mehr.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if let ical {
@@ -891,11 +891,11 @@ private struct ConnectionsSection: View {
         } header: {
             Text("Verbindungen")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
 
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Home Assistant", systemImage: "house").font(.body.weight(.semibold))
+                Label("Home Assistant", systemImage: "house").font(.callout.weight(.semibold))
                 Text("Lese-Token für Sensoren wie „Rest diesen Monat“, „nächste Abbuchung“, „Kontostände“ und „schuldenfrei am“: Abruf über `GET /api/public/ha` mit `Authorization: Bearer <Token>`.")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
@@ -903,7 +903,7 @@ private struct ConnectionsSection: View {
             ForEach(ha, id: \.id) { t in
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Token \(t.id)…").font(.footnote.monospaced())
-                    Text("erstellt \(when(t.createdAt)) · zuletzt genutzt \(when(t.lastUsed))").font(.caption).foregroundStyle(Theme.muted)
+                    Text("erstellt \(when(t.createdAt)) · zuletzt genutzt \(when(t.lastUsed))").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 .swipeActions {
                     Button("Widerrufen", systemImage: "xmark", role: .destructive) { revoke(t.id) }
@@ -916,7 +916,7 @@ private struct ConnectionsSection: View {
                 ErrorText(text: error)
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         .task(id: plan.id) { await load() }
         .sheet(item: $shown) { s in TokenSheet(shown: s).formSheet() }
     }
@@ -1008,7 +1008,7 @@ private struct SignInSection: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Label(k.name, systemImage: "person.badge.key")
                             Text("angelegt \(day(k.createdAt)) · zuletzt benutzt \(k.lastUsedAt.map(day) ?? String(localized: "noch nie"))")
-                                .font(.caption).foregroundStyle(Theme.muted)
+                                .font(.footnote).foregroundStyle(Theme.muted)
                         }
                         .swipeActions {
                             Button("Löschen", systemImage: "trash", role: .destructive) { deleting = k }
@@ -1021,7 +1021,7 @@ private struct SignInSection: View {
                     ForEach(links) { l in
                         VStack(alignment: .leading, spacing: 2) {
                             Label(l.name, systemImage: "person.crop.circle.badge.checkmark")
-                            Text(l.email).font(.caption).foregroundStyle(Theme.muted)
+                            Text(l.email).font(.footnote).foregroundStyle(Theme.muted)
                         }
                         .swipeActions {
                             Button("Lösen", systemImage: "xmark", role: .destructive) { run { try await model.api.send("/api/me/oidc/\(l.id)", method: "DELETE") as Ok } }
@@ -1041,7 +1041,7 @@ private struct SignInSection: View {
                         ErrorText(text: error)
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
         }
         .task { await load() }
         .alert("Passkey umbenennen", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -1108,7 +1108,7 @@ private struct TokenSheet: View {
                 } footer: {
                     Text("Wird nur jetzt angezeigt – kopieren und sicher aufbewahren.")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 Section {
                     Button(copied ? String(localized: "Kopiert") : String(localized: "Kopieren"), systemImage: copied ? "checkmark" : "doc.on.doc") {
                         Platform.copy(shown.value)
@@ -1119,15 +1119,14 @@ private struct TokenSheet: View {
                     }
                     ShareLink(item: shown.value) { Label("Teilen", systemImage: "square.and.arrow.up") }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg.ignoresSafeArea())
+            .formGlass()
             .navigationTitle(isCalendar ? String(localized: "Kalender-Link") : String(localized: "Home-Assistant-Token"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+                CancelItem { Button("Fertig") { dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])
@@ -1149,7 +1148,7 @@ private struct ApplePaySection: View {
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Apple Pay automatisch erfassen", systemImage: "wave.3.right.circle").font(.body.weight(.semibold))
+                Label("Apple Pay automatisch erfassen", systemImage: "wave.3.right.circle").font(.callout.weight(.semibold))
                 Text("Jede Apple-Pay-Zahlung landet als einmalige Ausgabe von heute im Plan. Kategorie und Person übernimmt finanzbear von früheren Einträgen desselben Händlers; die Mitteilung „REWE: 23,40 € erfasst“ hat „Ändern“.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 ForEach(Array(Self.steps.enumerated()), id: \.offset) { i, step in
@@ -1170,6 +1169,6 @@ private struct ApplePaySection: View {
         } header: {
             Text("Apple Pay")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 }

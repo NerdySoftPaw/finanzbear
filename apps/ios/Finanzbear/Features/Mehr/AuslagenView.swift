@@ -58,15 +58,11 @@ struct AuslagenView: View {
         let settledDates = Array(Set(settled.compactMap(\.settledOn))).sorted(by: >)
         List {
             Section {
-                Text("Wer hat was für wen ausgelegt? Wird nicht als Kosten gezählt – nur für den Ausgleich untereinander.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                 if let summary {
-                    hero(summary.ledger)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
+                    hero(summary.ledger).bareRow()
                 }
+            } footer: {
+                Text("Auslagen zählen nicht als Kosten, nur für den Ausgleich untereinander.")
             }
 
             if let summary, summary.ledger.openCount > 0, summary.ledger.balances.count > 0 {
@@ -75,19 +71,19 @@ struct AuslagenView: View {
                         HStack(spacing: 12) {
                             avatar(project, b.person, b.name)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(b.name).font(.subheadline.weight(.semibold))
-                                Text("bezahlt \(Fmt.money(b.paid)) · Anteil \(Fmt.money(b.share))").font(.caption).foregroundStyle(Theme.muted)
+                                Text(b.name).font(.callout.weight(.semibold))
+                                Text("bezahlt \(Fmt.money(b.paid)) · Anteil \(Fmt.money(b.share))").font(.footnote).foregroundStyle(Theme.muted)
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
-                                Money(value: b.net, colored: abs(b.net) >= 0.005, font: .subheadline.monospacedDigit().weight(.semibold))
-                                Text(b.net > 0.005 ? String(localized: "bekommt") : b.net < -0.005 ? String(localized: "schuldet") : String(localized: "ausgeglichen")).font(.caption).foregroundStyle(Theme.muted)
+                                Money(value: b.net, colored: abs(b.net) >= 0.005, font: .callout.monospacedDigit().weight(.semibold))
+                                Text(b.net > 0.005 ? String(localized: "bekommt") : b.net < -0.005 ? String(localized: "schuldet") : String(localized: "ausgeglichen")).font(.footnote).foregroundStyle(Theme.muted)
                             }
                         }
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(Theme.glass)
                     }
                 } header: {
-                    groupHead("Saldo pro Person", trailing: nil)
+                    groupHead(String(localized: "Saldo pro Person"), trailing: nil)
                 }
             }
 
@@ -96,7 +92,7 @@ struct AuslagenView: View {
                     ForEach(open, id: \.id) { e in
                         Button { editing = AXEditing(expense: e, isNew: false) } label: { openRow(project, summary, e) }
                             .buttonStyle(.plain)
-                            .listRowBackground(Theme.surface)
+                            .listRowBackground(Theme.glass)
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) { deleting = e } label: { Label("Löschen", systemImage: "trash") }
                             }
@@ -110,16 +106,16 @@ struct AuslagenView: View {
                             }
                     }
                 } header: {
-                    groupHead("Offen", trailing: Fmt.money(open.reduce(0) { $0 + $1.amount }))
+                    groupHead(String(localized: "Offen"), trailing: Fmt.money(open.reduce(0) { $0 + $1.amount }))
                 }
             } else if summary == nil || summary!.ledger.openCount == 0 {
                 Section {
                     Button {
                         editing = AXEditing(expense: newExpense(project, store.myPersonId), isNew: true)
                     } label: {
-                        Label("Auslage erfassen", systemImage: "plus.circle.fill").font(.subheadline.weight(.semibold))
+                        Label("Auslage erfassen", systemImage: "plus.circle.fill").font(.callout.weight(.semibold))
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             }
 
@@ -129,7 +125,7 @@ struct AuslagenView: View {
                         withAnimation(.snappy) { showSettled.toggle() }
                     } label: {
                         HStack {
-                            Text("Bereits ausgeglichen (\(settled.count))").font(.subheadline.weight(.semibold))
+                            Text("Bereits ausgeglichen (\(settled.count))").font(.callout.weight(.semibold))
                             Spacer()
                             Image(systemName: "chevron.right").rotationEffect(.degrees(showSettled ? 90 : 0)).foregroundStyle(Theme.muted)
                         }
@@ -137,7 +133,7 @@ struct AuslagenView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.accent)
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
                 if showSettled {
                     ForEach(settledDates, id: \.self) { date in
@@ -145,7 +141,7 @@ struct AuslagenView: View {
                             ForEach(settled.filter { $0.settledOn == date }, id: \.id) { e in
                                 Button { editing = AXEditing(expense: e, isNew: false) } label: { settledRow(project, e) }
                                     .buttonStyle(.plain)
-                                    .listRowBackground(Theme.surface)
+                                    .listRowBackground(Theme.glass)
                                     .swipeActions(edge: .trailing) {
                                         Button(role: .destructive) { deleting = e } label: { Label("Löschen", systemImage: "trash") }
                                     }
@@ -159,7 +155,7 @@ struct AuslagenView: View {
                                     }
                             }
                         } header: {
-                            groupHead("Ausgeglichen am \(Fmt.date(date))", trailing: nil)
+                            groupHead(String(localized: "Ausgeglichen am \(Fmt.date(date))"), trailing: nil)
                         }
                     }
                 }
@@ -187,55 +183,36 @@ struct AuslagenView: View {
         return String(localized: "Auslage „\(e.description.isEmpty ? Fmt.money(e.amount) : e.description)“ löschen?")
     }
 
-    private func groupHead(_ title: LocalizedStringKey, trailing: String?) -> some View {
-        HStack {
-            Text(title).textCase(.uppercase).font(.caption.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted)
-            Spacer()
-            if let trailing { Text(trailing).font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.text) }
-        }
-    }
+    private func groupHead(_ title: String, trailing: String?) -> some View { ListHead(title, trailing) }
 
     // ---------- hero: open balance ----------
 
     @ViewBuilder
     private func hero(_ l: LedgerSummary) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("OFFENER AUSGLEICH").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
-            if l.openCount == 0 {
-                HStack(spacing: 14) {
-                    Taler(pose: .celebrate, size: 64)
-                    Text("Alles ausgeglichen – keine offenen Auslagen.").font(.subheadline).foregroundStyle(Theme.muted)
+        let n = Int(l.openCount)
+        VStack(alignment: .leading, spacing: 16) {
+            if n == 0 {
+                HStack(spacing: 16) {
+                    Taler(pose: .celebrate, size: 96)
+                    TitleHead(title: String(localized: "Alles ausgeglichen"), sub: String(localized: "Keine offenen Auslagen."))
+                }
+            } else if let t = l.transfers.first {
+                HeroHead(label: String(localized: "\(t.fromName) schuldet \(t.toName)"), value: t.amount, sub: String(localized: "\(n) offene Auslagen · zusammen \(Fmt.money(l.openTotal))"))
+                ForEach(l.transfers.dropFirst(), id: \.self) { t in
+                    HStack {
+                        Text("\(t.fromName) schuldet \(t.toName)").font(.callout.weight(.medium))
+                        Spacer()
+                        Text(Fmt.money(t.amount)).font(.callout.monospacedDigit().weight(.semibold))
+                    }
+                    .padding(.horizontal, 8)
                 }
             } else {
-                if l.transfers.isEmpty {
-                    Text("Die offenen Auslagen gleichen sich bereits aus.").font(.subheadline)
-                } else {
-                    ForEach(l.transfers, id: \.self) { t in
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("\(Text(t.fromName).bold()) \(Text("schuldet").foregroundStyle(Theme.muted)) \(Text(t.toName).bold())")
-                                .font(.title3)
-                            Spacer(minLength: 4)
-                            Text(Fmt.money(t.amount)).font(.title3.monospacedDigit().weight(.heavy))
-                        }
-                    }
-                }
-                let n = Int(l.openCount)
-                Text("\(n) offene Auslagen · zusammen \(Fmt.money(l.openTotal))")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-                Button {
-                    confirmSettle = true
-                } label: {
-                    Label("Ausgeglichen", systemImage: "checkmark").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(.black)
-                .padding(.top, 2)
+                TitleHead(title: String(localized: "Ausgeglichen"), sub: String(localized: "Die offenen Auslagen gleichen sich bereits aus."))
+            }
+            if n > 0 {
+                Button { confirmSettle = true } label: { Text("Ausgeglichen").frame(maxWidth: .infinity) }.buttonStyle(.primary)
             }
         }
-        .card(padding: 20)
-        .background(
-            LinearGradient(colors: [Theme.accent.opacity(0.10), Theme.red.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .clipShape(.rect(cornerRadius: 18))
-        )
     }
 
     // ---------- rows ----------
@@ -255,7 +232,7 @@ struct AuslagenView: View {
     private func avatar(_ project: Project, _ id: String, _ name: String) -> some View {
         let color = personColor(project, id)
         return Text(String(name.prefix(1)))
-            .font(.headline)
+            .font(.callout.weight(.semibold))
             .foregroundStyle(color)
             .frame(width: 40, height: 40)
             .background(color.opacity(0.15), in: .circle)
@@ -266,14 +243,14 @@ struct AuslagenView: View {
             avatar(project, e.paidBy, name(project, e.paidBy))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text(e.description.isEmpty ? "–" : e.description).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text(e.description.isEmpty ? "–" : e.description).font(.callout.weight(.semibold)).lineLimit(2)
                     DocCount(docs: e.documents)
                 }
-                Text("\(name(project, e.paidBy)) · \(AXSplit.label(e.split)) · \(Fmt.date(e.date))").font(.caption).foregroundStyle(Theme.muted)
+                Text("\(name(project, e.paidBy)) · \(AXSplit.label(e.split)) · \(Fmt.date(e.date))").font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 3) {
-                Text(Fmt.money(e.amount)).font(.subheadline.monospacedDigit().weight(.bold))
+                Text(Fmt.money(e.amount)).font(.callout.monospacedDigit().weight(.bold))
                 if let shares = summary?.ledger.shares[e.id] {
                     Text(project.persons.map { "\($0.name.prefix(1)) \(Fmt.money(shares[$0.id] ?? 0))" }.joined(separator: " · "))
                         .font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
@@ -288,13 +265,13 @@ struct AuslagenView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(e.description.isEmpty ? "–" : e.description).font(.subheadline)
+                    Text(e.description.isEmpty ? "–" : e.description).font(.callout)
                     DocCount(docs: e.documents)
                 }
-                Text("\(Fmt.date(e.date)) · \(name(project, e.paidBy))").font(.caption).foregroundStyle(Theme.muted)
+                Text("\(Fmt.date(e.date)) · \(name(project, e.paidBy))").font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer()
-            Text(Fmt.money(e.amount)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted)
+            Text(Fmt.money(e.amount)).font(.callout.monospacedDigit()).foregroundStyle(Theme.muted)
         }
         .contentShape(.rect)
     }
@@ -372,16 +349,11 @@ private struct AXExpenseSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack {
-                        Text("Betrag")
-                        Spacer()
-                        TextField(AXNum.format(0), text: $amountText)
-                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                            .font(.body.monospacedDigit())
-                            .focused($focus)
-                            .onChange(of: amountText) { _, v in e.amount = AXNum.parse(v) ?? 0 }
-                        Text("€").foregroundStyle(Theme.muted)
-                    }
+                    BigAmountField(text: $amountText, autofocus: isNew)
+                        .onChange(of: amountText) { _, v in e.amount = AXNum.parse(v) ?? 0 }
+                        .bareRow()
+                }
+                Section {
                     DatePicker("Datum", selection: AXNum.dateBinding($e.date), displayedComponents: .date)
                     TextField("Wofür – z. B. Wocheneinkauf", text: $e.description)
                 }
@@ -430,14 +402,13 @@ private struct AXExpenseSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .formGlass()
             .navigationTitle(isNew ? String(localized: "Auslage erfassen") : String(localized: "Auslage bearbeiten"))
             .paperlessPreload()
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem {
                     Button("Speichern") {
                         onSave(e)
                         dismiss()

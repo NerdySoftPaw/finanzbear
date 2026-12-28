@@ -58,7 +58,7 @@ struct SparenView: View {
         }
         List {
             if !project.savings.isEmpty {
-                Section { hero(project, summary).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                Section { hero(project, summary).bareRow() }
             }
             Section {
                 PillSwitch(items: [(id: "all", label: String(localized: "Alle"))] + KS.owners(project), selection: $filter)
@@ -69,17 +69,16 @@ struct SparenView: View {
                     VStack(spacing: 12) {
                         Taler(pose: .piggy, size: 90)
                         Text("Noch keine Sparkonten. Zum Beispiel Notgroschen, Urlaub, Auto – pro Person oder gemeinsam, mit Sparrate und Ziel.")
-                            .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                            .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         Button("+ Sparkonto anlegen") { create(project) }
-                            .buttonStyle(.borderedProminent).tint(Theme.accent)
+                            .buttonStyle(.primary)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             }
             ForEach(groups) { g in
                 let total = g.accounts.reduce(0) { $0 + (byId[$1.id]?.balanceNow ?? 0) }
-                let monthly = g.accounts.reduce(0) { $0 + (byId[$1.id]?.refMonthSaving ?? 0) }
                 Section {
                     ForEach(g.accounts, id: \.id) { acc in
                         NavigationLink {
@@ -87,7 +86,7 @@ struct SparenView: View {
                         } label: {
                             SavingsRow(acc: acc, s: byId[acc.id])
                         }
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(Theme.glass)
                         .swipeActions(edge: .leading) {
                             Button("Einzahlen", systemImage: "plus") { dialog = .tx(acc, sign: 1) }.tint(Theme.pos)
                             Button("Auszahlen", systemImage: "minus") { dialog = .tx(acc, sign: -1) }.tint(Theme.warn)
@@ -105,11 +104,7 @@ struct SparenView: View {
                         }
                     }
                 } header: {
-                    HStack {
-                        Text(g.label.uppercased()).font(.caption.weight(.bold)).tracking(1).foregroundStyle(Theme.accent)
-                        Spacer()
-                        Text("\(Fmt.money(total)) · \(Fmt.money(monthly)) im Stichmonat").font(.caption).foregroundStyle(Theme.muted).textCase(nil)
-                    }
+                    ListHead(g.label, Fmt.money(total))
                 }
             }
         }
@@ -120,13 +115,7 @@ struct SparenView: View {
     private func hero(_ project: Project, _ s: Summary) -> some View {
         let total = s.savings.reduce(0) { $0 + $1.balanceNow }
         let n = project.savings.count
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("ERSPARTES GESAMT").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(SavingsColor.tone)
-            Money(value: total, font: .system(size: 40, weight: .heavy).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
-            Text("+ \(Fmt.money(s.totalSavings)) pro Monat · \(n) Sparkonten").font(.subheadline).foregroundStyle(Theme.muted)
-        }
-        .card(padding: 20)
-        .background(LinearGradient(colors: [SavingsColor.tone.opacity(0.12), Theme.accent.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing).clipShape(.rect(cornerRadius: 18)))
+        return HeroHead(label: String(localized: "Erspartes gesamt"), value: total, sub: String(localized: "\(Fmt.money(s.totalSavings)) pro Monat auf \(n) Sparkonten"))
     }
 }
 
@@ -199,14 +188,14 @@ private struct SavingsRow: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(acc.name).font(.headline).lineLimit(1)
+                        Text(acc.name).font(.callout.weight(.semibold)).lineLimit(1)
                         DocCount(docs: acc.documents)
                     }
-                    Text(rateLine(acc)).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                    Text(rateLine(acc)).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Money(value: s?.balanceNow ?? acc.balance, font: .headline.monospacedDigit())
+                    Money(value: s?.balanceNow ?? acc.balance, font: .callout.weight(.semibold).monospacedDigit())
                     Text("Stand heute").font(.caption2).foregroundStyle(Theme.muted)
                 }
             }
@@ -225,14 +214,14 @@ private struct GoalView: View {
         let color: Color = g.onTrack == false ? Theme.warn : g.reached ? Theme.pos : SavingsColor.tone
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(g.goalDate.map { String(localized: "Ziel \(Fmt.money(g.target)) bis \(Fmt.date($0))") } ?? String(localized: "Ziel \(Fmt.money(g.target))")).font(.caption)
+                Text(g.goalDate.map { String(localized: "Ziel \(Fmt.money(g.target)) bis \(Fmt.date($0))") } ?? String(localized: "Ziel \(Fmt.money(g.target))")).font(.footnote)
                 Spacer()
                 if g.reached && !compact { Taler(pose: .celebrate, size: 32) }
-                Text("\(Int((g.progress * 100).rounded())) %").font(.caption.monospacedDigit().weight(.semibold))
+                Text("\(Int((g.progress * 100).rounded())) %").font(.footnote.monospacedDigit().weight(.semibold))
             }
             KSProgress(value: g.progress, color: color)
             Text("\(status)\(g.onTrack == false ? g.neededPerMonth.map { " – " + String(localized: "nötig: \(Fmt.money($0)) pro Monat") } ?? "" : "")")
-                .font(.caption).foregroundStyle(g.onTrack == false ? Theme.neg : Theme.muted)
+                .font(.footnote).foregroundStyle(g.onTrack == false ? Theme.neg : Theme.muted)
         }
     }
 }
@@ -276,9 +265,7 @@ private struct SavingsDetailView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("STAND HEUTE").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(SavingsColor.tone)
-                    Money(value: now, font: .system(size: 36, weight: .heavy).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
-                    Text(rateLine(acc)).font(.subheadline).foregroundStyle(Theme.muted)
+                    HeroHead(label: String(localized: "Stand heute"), value: now, sub: rateLine(acc))
                     Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                         GridRow {
                             KSKeyValue(label: "Im Stichmonat", value: Fmt.money(s?.refMonthSaving ?? 0))
@@ -287,17 +274,15 @@ private struct SavingsDetailView: View {
                     }
                     if let g = s?.goal { GoalView(g: g) }
                     HStack(spacing: 8) {
-                        Button { dialog = .tx(acc, sign: 1) } label: { Label("Einzahlen", systemImage: "plus").frame(maxWidth: .infinity) }
-                            .buttonStyle(.bordered).tint(Theme.pos)
-                        Button { dialog = .tx(acc, sign: -1) } label: { Label("Auszahlen", systemImage: "minus").frame(maxWidth: .infinity) }
-                            .buttonStyle(.bordered).tint(Theme.warn)
-                        Button { dialog = .balance(acc, current: now) } label: { Label("Stand", systemImage: "equal").frame(maxWidth: .infinity) }
-                            .buttonStyle(.bordered).tint(Theme.accent)
+                        Button { dialog = .tx(acc, sign: 1) } label: { Text("Einzahlen").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
+                            .buttonStyle(.soft)
+                        Button { dialog = .tx(acc, sign: -1) } label: { Text("Auszahlen").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
+                            .buttonStyle(.soft)
+                        Button { dialog = .balance(acc, current: now) } label: { Text("Stand").frame(maxWidth: .infinity) }
+                            .buttonStyle(.soft)
                     }
-                    .controlSize(.small)
                 }
-                .card(padding: 18)
-                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                .bareRow()
             }
             if forecast.count > 1 {
                 Section("Entwicklung (Prognose)") {
@@ -316,14 +301,14 @@ private struct SavingsDetailView: View {
                     .frame(height: 170)
                     .padding(.vertical, 6)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             Section {
                 HStack {
-                    Text(Fmt.date(acc.balanceDate)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
-                    Text("Stand eingetragen").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(Fmt.date(acc.balanceDate)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
+                    Text("Stand eingetragen").font(.callout).foregroundStyle(Theme.muted)
                     Spacer()
-                    Money(value: acc.balance, font: .subheadline.monospacedDigit())
+                    Money(value: acc.balance, font: .callout.monospacedDigit())
                 }
                 if txs.isEmpty {
                     Text("Noch keine Ein- oder Auszahlungen.").font(.footnote).foregroundStyle(Theme.muted)
@@ -331,11 +316,11 @@ private struct SavingsDetailView: View {
                 ForEach(txs, id: \.key) { id, t in
                     let before = t.date < acc.balanceDate
                     HStack {
-                        Text(Fmt.date(t.date)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
-                        Text(t.note.isEmpty ? (t.amount >= 0 ? String(localized: "Einzahlung") : String(localized: "Auszahlung")) : t.note).font(.subheadline).lineLimit(1)
+                        Text(Fmt.date(t.date)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
+                        Text(t.note.isEmpty ? (t.amount >= 0 ? String(localized: "Einzahlung") : String(localized: "Auszahlung")) : t.note).font(.callout).lineLimit(1)
                         Spacer()
                         Text("\(t.amount > 0 ? "+" : "")\(t.amount < 0 ? "−\(Fmt.money(-t.amount))" : Fmt.money(t.amount))")
-                            .font(.subheadline.monospacedDigit()).foregroundStyle(t.amount < 0 ? Theme.neg : Theme.pos)
+                            .font(.callout.monospacedDigit()).foregroundStyle(t.amount < 0 ? Theme.neg : Theme.pos)
                     }
                     .opacity(before ? 0.5 : 1)
                     .accessibilityHint(before ? "Vor dem eingetragenen Stand – schon enthalten" : "" as LocalizedStringKey)
@@ -354,16 +339,16 @@ private struct SavingsDetailView: View {
                     Text("Ausgegraut: vor dem eingetragenen Stand – schon enthalten.")
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             KSContractFacts(contract: acc.contract, status: store.summary?.contracts[acc.id])
             if !acc.note.isEmpty {
-                Section("Notiz") { Text(acc.note).font(.subheadline) }.listRowBackground(Theme.surface)
+                Section("Notiz") { Text(acc.note).font(.callout) }.listRowBackground(Theme.glass)
             }
             Section {
                 Button("Bearbeiten", systemImage: "pencil") { dialog = .edit(acc, isNew: false) }
                 Button("Löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -435,7 +420,7 @@ private struct SavingsEditor: View {
                         KSDateField("Stand am (morgens)", required: $s.balanceDate)
                         KSAmountField("Zinsen % p. a. (optional)", value: Binding(get: { (s.interestRate ?? 0) > 0 ? s.interestRate : nil }, set: { s.interestRate = ($0 ?? 0) > 0 ? $0 : 0 }))
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     Section("Sparrate") {
                         KSAmountField("Betrag (leer = keine)", amount: $s.rate, placeholder: "")
                         Picker("Intervall", selection: $s.interval) {
@@ -446,26 +431,26 @@ private struct SavingsEditor: View {
                             KSDateField("Ende (optional)", iso: $s.endDate)
                         }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     Section("Sparziel (optional)") {
                         KSAmountField("Zielbetrag", value: Binding(get: { s.goalAmount }, set: { s.goalAmount = ($0 ?? 0) > 0 ? $0 : nil }))
                         KSDateField("Bis wann", iso: $s.goalDate)
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     Section {
                         TextField("Notiz", text: $s.note, axis: .vertical)
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     DocumentsSection(documents: $s.documents, suggest: s.name)
                     KSContractSection(contract: $s.contract, kind: .saving, status: model.store?.summary?.contracts[s.id])
                 }
                 .ksForm()
                 .paperlessPreload()
                 .navigationTitle(isNew ? "Sparkonto anlegen" : "Sparkonto bearbeiten" as LocalizedStringKey)
-                .navigationBarTitleDisplayMode(.inline)
+                .sheetTitle()
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
+                    CancelItem { Button("Abbrechen") { dismiss() } }
+                    SaveItem {
                         Button(isNew ? "Anlegen" : "Speichern" as LocalizedStringKey) {
                             var out = s
                             out.name = s.name.trimmingCharacters(in: .whitespaces)
@@ -480,7 +465,7 @@ private struct SavingsEditor: View {
                 .task(id: s.owner) { accounts = await KSAccounts.load(project, owner: s.owner) }
             }
         }
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 }
 
@@ -499,20 +484,22 @@ private struct TxSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    KSAmountField("Betrag", amount: $amount)
+                    KSAmountField("Betrag", amount: $amount, big: true)
+                }
+                Section {
                     KSDateField("Datum", required: $date)
                     TextField(sign > 0 ? "Notiz, z. B. Bonus, Rückzahlung" : "Notiz, z. B. Reparatur, Urlaub" as LocalizedStringKey, text: $note)
                 } footer: {
                     Text(sign > 0 ? "Zählt im Monat der Buchung wie eine Ausgabe im Budget." : "Zählt im Monat der Buchung wie eine Einnahme im Budget." as LocalizedStringKey)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             .ksForm()
-            .navigationTitle(sign > 0 ? "Einzahlung auf „\(name)“" : "Auszahlung von „\(name)“" as LocalizedStringKey)
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(sign > 0 ? "Einzahlen" : "Auszahlen" as LocalizedStringKey)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem {
                     Button(sign > 0 ? "Einzahlen" : "Auszahlen" as LocalizedStringKey) {
                         guard var acc = model.store?.project?.savings.first(where: { $0.id == savingsId }) else { return }
                         acc.transactions[KS.newId()] = SavingsTx(amount: sign * amount, date: date, note: note.trimmingCharacters(in: .whitespaces))
@@ -526,7 +513,7 @@ private struct TxSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 }
 
@@ -548,19 +535,21 @@ private struct BalanceSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    KSAmountField("Kontostand", amount: $balance)
+                    KSAmountField("Kontostand", amount: $balance, big: true)
+                }
+                Section {
                     KSDateField("am", required: $date)
                 } footer: {
                     Text("Trag den Stand laut Bank ein – so wie er am Morgen des Datums war. Ältere Buchungen gelten damit als enthalten, alles ab diesem Tag (auch Sparrate und Zinsen) kommt dazu.")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             .ksForm()
-            .navigationTitle("Stand von „\(name)“ aktualisieren")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Kontostand")
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem {
                     Button("Übernehmen") {
                         guard var acc = model.store?.project?.savings.first(where: { $0.id == savingsId }) else { return }
                         acc.balance = balance
@@ -574,6 +563,6 @@ private struct BalanceSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 }

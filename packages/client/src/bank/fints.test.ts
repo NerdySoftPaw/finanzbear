@@ -97,6 +97,80 @@ describe("FinTS flow", () => {
     });
   });
 
+  describe("bank that wants the TAN device named", () => {
+    const volksbank = {
+      ...bpd,
+      allowedTransactions: [...bpd.allowedTransactions, { transId: "HKTAB", versions: [5], tanRequired: false }],
+      supportedTanMethods: [{ ...methods[0], id: 946, name: "SecureGo plus", activeTanMedia: [], tanMediaRequirement: 2 }],
+      availableTanMethodIds: [946],
+    };
+    const info = () => structuredClone({ systemId: "SYS1", bpd: volksbank, upd, bankMessages: [] }) as unknown as BankingInformation;
+    const refused = { success: false, requiresTan: false, bankAnswers: [{ code: 9050, text: "Die Nachricht enthält Fehler." }, { code: 9210, text: "Die Gerätebezeichnung ist unbekannt." }] };
+    /** Accepts only the given device; forgets the names like lib-fints does with a new BPD. */
+    const bank = (valid: string, names: string[]) => {
+      const sent: (string | undefined)[] = [];
+      vi.spyOn(FinTSClient.prototype, "synchronize").mockImplementation(async function (this: FinTSClient) {
+        const chosen = this.config.selectedTanMethod;
+        if (chosen) {
+          sent.push(this.config.tanMediaName);
+          if (this.config.tanMediaName !== valid) return refused;
+        }
+        this.config.bankingInformation = info();
+        return { ...ok };
+      } as never);
+      const ask = vi.spyOn(FinTSClient.prototype, "getTanMedia").mockImplementation(async function (this: FinTSClient) {
+        this.config.selectedTanMethod!.activeTanMedia = names;
+        return { ...ok, tanMediaList: names };
+      } as never);
+      return { sent, ask };
+    };
+
+    it("takes the only device and never sends a made-up name", async () => {
+      const b = bank("iPhone Anna", ["iPhone Anna"]);
+      const step = await connect("s1", LOGIN);
+      expect(step).toMatchObject({ state: "ready", saved: { tanMethodId: 946, tanMediaName: "iPhone Anna" } });
+      expect(b.sent).toEqual(["iPhone Anna"]);
+    });
+
+    it("lets the user choose between several devices", async () => {
+      const b = bank("iPad", ["iPhone Anna", "iPad"]);
+      expect(await connect("s1", LOGIN)).toEqual({
+        state: "chooseTan", device: true, methods: [{ id: 0, name: "iPhone Anna", decoupled: true }, { id: 1, name: "iPad", decoupled: true }],
+      });
+      expect(await selectTanMethod("s1", 1)).toMatchObject({ state: "ready", saved: { tanMediaName: "iPad" } });
+      expect(b.sent).toEqual(["iPad"]);
+    });
+
+    it("heals a connection saved without a device, and uses a saved one without asking", async () => {
+      const b = bank("iPhone Anna", ["iPhone Anna"]);
+      const step = await connect("s1", { ...LOGIN, saved: { bankingInformation: info(), tanMethodId: 946, tanMediaName: null } });
+      if (step.state !== "ready") throw new Error("not ready");
+      expect(b.ask).toHaveBeenCalledTimes(1);
+      expect(await connect("s1", { ...LOGIN, saved: step.saved })).toMatchObject({ state: "ready" });
+      expect(b.ask).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks again when the saved device is gone, but only once", async () => {
+      const saved = { bankingInformation: info(), tanMethodId: 946, tanMediaName: "Altes iPhone" };
+      const b = bank("iPhone Neu", ["iPhone Neu"]);
+      expect(await connect("s1", { ...LOGIN, saved: structuredClone(saved) })).toMatchObject({ state: "ready", saved: { tanMediaName: "iPhone Neu" } });
+      expect(b.sent).toEqual(["Altes iPhone", "iPhone Neu"]);
+      vi.restoreAllMocks();
+      const c = bank("nie", ["iPhone Neu"]);
+      expect(await connect("s1", { ...LOGIN, saved: structuredClone(saved) })).toMatchObject({ state: "error" });
+      expect(c.sent).toHaveLength(2);
+      expect(c.ask).toHaveBeenCalledTimes(1);
+    });
+
+    it("a wrong PIN is not tried a second time", async () => {
+      const b = bank("x", ["x"]);
+      const sync = vi.spyOn(FinTSClient.prototype, "synchronize").mockResolvedValue({ success: false, requiresTan: false, bankAnswers: [{ code: 9910, text: "PIN falsch" }] } as never);
+      expect(await connect("s1", { ...LOGIN, saved: { bankingInformation: info(), tanMethodId: 946, tanMediaName: "x" } })).toEqual({ state: "error", message: "PIN falsch" });
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(b.ask).not.toHaveBeenCalled();
+    });
+  });
+
   it("passes on the bank's error messages and unknown accounts", async () => {
     vi.spyOn(FinTSClient.prototype, "synchronize").mockResolvedValue({
       success: false, requiresTan: false, bankAnswers: [{ code: 9910, text: "PIN falsch" }, { code: 3920, text: "Zugelassene TAN-Verfahren" }],

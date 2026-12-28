@@ -127,8 +127,24 @@ struct MainView: View {
     /// Whether the sidebar (with the plan switcher) is on screen right now.
     @State private var sidebarShown = false
 
+    /// Tapping the current area again goes back to its first page.
+    @State private var resets: [Area: Int] = [:]
+
     private func open(_ area: Area) {
         page = Page(area)
+    }
+
+    private func select(_ area: Area) {
+        if page.area == area { resets[area, default: 0] += 1 } else { page = Page(area) }
+    }
+
+    /// iPhone: own glass bar with the + beside it. The unfolded Duo keeps the system's rail.
+    private var showsBar: Bool {
+        #if os(macOS)
+        false
+        #else
+        sizeClass != .regular
+        #endif
     }
 
     var body: some View {
@@ -142,7 +158,7 @@ struct MainView: View {
             if sizeClass != .regular || isDuo { tabs } else { split }
             #endif
         }
-        .overlay { QuickFab(open: open) }
+        .overlay { QuickFab(open: open, bar: showsBar ? AreaBar(selection: page.area, select: select) : nil) }
         #if os(macOS)
         .modifier(MacFileCommands())
         #endif
@@ -152,6 +168,7 @@ struct MainView: View {
             model.command = nil
             page = p
         }
+        .task(id: "\(model.store?.planId ?? ""):\(model.store?.revision ?? 0)") { await model.refreshMood() }
         // Local reminders follow the plan (debounced), not only while the settings are open.
         .task(id: model.store?.revision) {
             try? await Task.sleep(for: .seconds(3))
@@ -179,11 +196,17 @@ struct MainView: View {
                             .navigationDestination(isPresented: Binding(get: { pushed?.area == a }, set: { if !$0 { pushed = nil } })) {
                                 if let pushed { pushed.view(open: open) }
                             }
-                            // Room below the last row: the floating + must not cover it.
-                            .contentMargins(.bottom, 72, for: .scrollContent)
+                            // Unfolded Duo: room below the last row for the floating +.
+                            .contentMargins(.bottom, showsBar ? 0 : 72, for: .scrollContent)
                             .toolbar { PlanToolbar() }
-                            .navigationBarBackground(Theme.bg)
+                            // The page's hero is its title.
+                            .toolbar(removing: showsBar ? .title : nil)
+                            .clearNavigationBar()
                     }
+                    .id(resets[a, default: 0])
+                    // Room for the glass bar, for pushed pages too.
+                    .safeAreaPadding(.bottom, showsBar ? 72 : 0)
+                    .hideTabBar(showsBar)
                 }
             }
         }
@@ -214,12 +237,44 @@ struct MainView: View {
                         ToolbarItem(placement: .primaryAction) { QuickAddMenu() }
                         #endif
                     }
-                    .navigationBarBackground(Theme.bg)
+                    .clearNavigationBar()
             }
             // A new sidebar selection starts with a fresh stack (drill-downs push inside it).
             .id(page)
         }
         .tint(Theme.accent)
+    }
+}
+
+/// The areas of the app as a glass capsule (iPhone); the + sits beside it (QuickFab).
+struct AreaBar: View {
+    let selection: Area
+    let select: (Area) -> Void
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Area.allCases) { a in
+                let on = a == selection
+                Button { select(a) } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: a.symbol).font(.system(size: 20, weight: .medium)).frame(height: 24)
+                        Text(a.title).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(on ? Theme.accent : Theme.text)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background { if on { Capsule().fill(Theme.accent.opacity(0.16)) } }
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(a.title)
+                .accessibilityAddTraits(on ? [.isSelected] : [])
+                .accessibilityShowsLargeContentViewer { Label(a.title, systemImage: a.symbol) }
+            }
+        }
+        .padding(4)
+        .frame(height: 64)
+        .glassEffect(.regular, in: .capsule)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Bereiche")
     }
 }
 
@@ -245,7 +300,7 @@ private struct Sidebar: View {
                     .tag(Page(a))
                 ForEach(Page.children(of: a)) { p in
                     Label(p.title, systemImage: p.symbol)
-                        .font(.subheadline)
+                        .font(.callout)
                         .padding(.leading, 18)
                         .badge(count(p))
                         .tag(p)
@@ -253,8 +308,7 @@ private struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
-        .background(Theme.bg.ignoresSafeArea())
+        .formGlass()
         .navigationTitle("finanzbear")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -298,9 +352,10 @@ struct PlanMenu: View {
             Button { model.showWizard = true } label: { Label("Neuer Plan …", systemImage: "plus") }
         } label: {
             HStack(spacing: 4) {
-                Text(model.store?.renamedTo ?? model.currentPlan?.name ?? "finanzbear").font(.headline)
+                Text(model.store?.renamedTo ?? model.currentPlan?.name ?? "finanzbear").font(.callout.weight(.semibold)).lineLimit(1)
                 Image(systemName: "chevron.down").font(.caption2)
             }
+            .foregroundStyle(Theme.text)
         }
     }
 }
@@ -314,7 +369,7 @@ struct SyncDot: View {
         HStack(spacing: 6) {
             Circle().fill(color(status)).frame(width: 9, height: 9)
             if status != .online && status != .local || pending > 0 {
-                Text(status == .online ? String(localized: "\(pending) offen") : label(status)).font(.caption).foregroundStyle(Theme.muted)
+                Text(status == .online ? String(localized: "\(pending) offen") : label(status)).font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .accessibilityLabel(label(status))

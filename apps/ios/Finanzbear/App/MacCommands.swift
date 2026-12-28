@@ -132,7 +132,7 @@ struct MacFileCommands: ViewModifier {
                 file = nil
             }
             .overlay {
-                if busy { ProgressView().controlSize(.large).padding(24).background(Theme.surface2, in: .rect(cornerRadius: 16)) }
+                if busy { ProgressView().controlSize(.large).padding(24).background(.ultraThinMaterial, in: .rect(cornerRadius: 24)) }
             }
             .alert("Fehler", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) { error = nil }
