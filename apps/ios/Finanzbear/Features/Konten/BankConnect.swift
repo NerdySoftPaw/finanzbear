@@ -101,9 +101,9 @@ struct BankConnectSheet: View {
             .kontenForm()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Bankname oder Bankleitzahl")
             .navigationTitle(pickAccount?.name ?? String(localized: "Bank verbinden"))
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                CancelItem {
                     Button(pickAccount == nil ? String(localized: "Abbrechen") : String(localized: "Zurück")) { if pickAccount == nil { dismiss() } else { pickAccount = nil } }
                 }
             }
@@ -113,9 +113,9 @@ struct BankConnectSheet: View {
                 case .fints(let b): FintsConnectSheet(preset: b).formSheet()
                 case .eb(let b, let account):
                     if model.local {
-                        EbConnectSheet(planAccount: account, preset: (b.name, b.country)).presentationBackground(Theme.bg).formSheet()
+                        EbConnectSheet(planAccount: account, preset: (b.name, b.country)).sheetGlass().formSheet()
                     } else {
-                        KontenConnectSheet(account: account, bank: bank, preset: KontenAspsp(name: b.name, country: b.country)).presentationBackground(Theme.bg).formSheet()
+                        KontenConnectSheet(account: account, bank: bank, preset: KontenAspsp(name: b.name, country: b.country)).sheetGlass().formSheet()
                     }
                 }
             }
@@ -137,7 +137,7 @@ struct BankConnectSheet: View {
             Section {
                 Text(intro).font(.footnote).foregroundStyle(Theme.muted)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
         if !fints.isEmpty {
             Section {
@@ -157,7 +157,7 @@ struct BankConnectSheet: View {
             } footer: {
                 Text("Kostenlos und ohne Umweg: finanzbear spricht direkt mit der Bank. Abgerufen wird, wenn die App offen ist.")
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
         if !eb.isEmpty {
             Section {
@@ -169,7 +169,7 @@ struct BankConnectSheet: View {
             } footer: {
                 Text(model.local ? String(localized: "Mit deiner eigenen Enable-Banking-Anwendung, beim Öffnen der App abgerufen.") : String(localized: "Mit deiner eigenen Enable-Banking-Anwendung, mehrmals täglich vom Server abgerufen."))
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
         if ebOn {
             Section {
@@ -179,12 +179,12 @@ struct BankConnectSheet: View {
                 if ebBanks == nil && ebError == nil { ProgressView("Lade Banken …") }
                 if let ebError { Text(ebError).font(.footnote).foregroundStyle(Theme.neg) }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
         if q.count >= 2 && fints.isEmpty && eb.isEmpty {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Keine Bank gefunden.").font(.subheadline.weight(.semibold))
+                    Text("Keine Bank gefunden.").font(.callout.weight(.semibold))
                     Text(ebOn
                          ? String(localized: "Probier einen anderen Namen oder die Bankleitzahl. Ohne Schnittstelle (z. B. viele Kreditkarten) bleibt der Kontoauszug-Import (CSV, CAMT, MT940).")
                          : String(localized: "Banken ohne FinTS (z. B. PayPal, Revolut, Volkswagen Bank) gehen mit einer eigenen, kostenlosen Enable-Banking-Anwendung – oder per Kontoauszug-Import."))
@@ -192,7 +192,7 @@ struct BankConnectSheet: View {
                     if !ebOn { Link("Anleitung Enable Banking", destination: BankKeySection.guide).font(.footnote) }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
     }
 
@@ -209,11 +209,11 @@ struct BankConnectSheet: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).foregroundStyle(Theme.text)
-                Text(sub).font(.caption).foregroundStyle(Theme.muted)
+                Text(sub).font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer()
             Text(way).font(.caption2).foregroundStyle(Theme.faint)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.faint)
+            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.faint)
         }
         .contentShape(Rectangle())
     }
@@ -229,7 +229,7 @@ struct BankConnectSheet: View {
                     HStack {
                         Text(o.name).foregroundStyle(Theme.text)
                         Spacer()
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.faint)
+                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.faint)
                     }
                     .contentShape(Rectangle())
                 }
@@ -241,7 +241,7 @@ struct BankConnectSheet: View {
         } footer: {
             Text("Du meldest dich gleich bei \(b.name) an; danach geht es automatisch zurück zu finanzbear.")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private var linkedAccounts: Set<String> {

@@ -35,9 +35,7 @@ struct PlanWizard: View {
                     Taler(pose: step == .plan ? .wave : .think, size: 110)
                         .padding(.top, 8)
                     Text("Schritt \(step == .plan ? 1 : 2) von 2")
-                        .font(.caption.weight(.semibold))
-                        .textCase(.uppercase)
-                        .tracking(1.2)
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                     Group {
                         switch step {
@@ -59,7 +57,7 @@ struct PlanWizard: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let onCancel {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen", action: onCancel).disabled(busy) }
+                    CancelItem { Button("Abbrechen", action: onCancel).disabled(busy) }
                 } else {
                     ToolbarItem(placement: .barTrailing) {
                         Menu {
@@ -85,18 +83,18 @@ struct PlanWizard: View {
     private var planStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Name des Plans").font(.subheadline).foregroundStyle(Theme.muted)
+                Text("Name des Plans").font(.callout).foregroundStyle(Theme.muted)
                 TextField("z. B. Haushalt, WG", text: $planName)
                     .textInputAutocapitalization(.words)
                     .submitLabel(.next)
                     .onSubmit(goNames)
                     .padding(12)
-                    .background(Theme.surface2, in: .rect(cornerRadius: 12))
+                    .background(Theme.inset, in: .rect(cornerRadius: 16))
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Wie viele Personen gehören zum Haushalt?").font(.title3.weight(.semibold))
                 Text("„Gemeinsam“ wird automatisch für geteilte Kosten angelegt.")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
+                    .font(.callout).foregroundStyle(Theme.muted)
             }
             HStack(spacing: 28) {
                 countButton("minus", enabled: count > 1) { count -= 1 }
@@ -154,7 +152,7 @@ struct PlanWizard: View {
             Text("Wie heißen die Personen?").font(.title3.weight(.semibold))
             ForEach(names.indices, id: \.self) { i in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Person \(i + 1)").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text("Person \(i + 1)").font(.callout).foregroundStyle(Theme.muted)
                     TextField("Name", text: $names[i])
                         .textInputAutocapitalization(.words)
                         .textContentType(.givenName)
@@ -162,7 +160,7 @@ struct PlanWizard: View {
                         .submitLabel(i == names.count - 1 ? .done : .next)
                         .onSubmit { if i < names.count - 1 { focused = i + 1 } else if !invalid { finish() } }
                         .padding(12)
-                        .background(Theme.surface2, in: .rect(cornerRadius: 12))
+                        .background(Theme.inset, in: .rect(cornerRadius: 16))
                 }
             }
             if hasDuplicates { Text("Jeder Name darf nur einmal vorkommen.").font(.footnote).foregroundStyle(Theme.neg) }

@@ -16,6 +16,7 @@ struct FixkostenView: View {
     @State private var editing: FixEditing?
     @State private var deleting: Entry?
     @State private var derived = FixDerived()
+    @State private var band = FixBand()
 
     var body: some View {
         Group {
@@ -33,10 +34,10 @@ struct FixkostenView: View {
                 ProgressView("Lade Plan …").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .pageBackground()
+        .background { FixBandView(band: band) }
+        .pageBackground((model.store?.summary?.balance ?? 0) < 0 ? .overdraft : .positive)
         .navigationTitle("Fixkosten")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, prompt: kind == .costs ? "Kosten durchsuchen" : "Einkommen durchsuchen" as LocalizedStringKey)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -73,7 +74,7 @@ struct FixkostenView: View {
                         onDelete: { Task { await delete(ed.entry) } }
                     )
                 }
-                .presentationBackground(Theme.bg)
+                .sheetGlass()
                 .presentationSizing(.form)
             }
         }
@@ -96,15 +97,13 @@ struct FixkostenView: View {
         let visible = visibleEntries(p, owners)
         let groups = grouped(visible, owners, s)
         let factor = perYear ? 12.0 : 1.0
-        let per = perYear ? String(localized: "/ Jahr") : String(localized: "/ Monat")
         List {
             Section {
-                FixBalanceCard(summary: s, perYear: $perYear, onDebts: { open(.planen) })
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 6, trailing: 0))
-                PillSwitch(items: [(id: FixKind.costs, label: String(localized: "Kosten · \(p.costs.count)")), (id: FixKind.incomes, label: String(localized: "Einkommen · \(p.incomes.count)"))], selection: $kind)
-                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 4, trailing: 0))
-                chips(owners)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                FixHero(summary: s, perYear: perYear, band: band) { open(.planen) }.bareRow(bottom: 8)
+                PillSwitch(items: [(id: false, label: String(localized: "Monat")), (id: true, label: String(localized: "Jahr"))], selection: $perYear).bareRow(bottom: 8)
+                PillSwitch(items: [(id: FixKind.costs, label: String(localized: "Kosten · \(p.costs.count)")), (id: FixKind.incomes, label: String(localized: "Einkommen · \(p.incomes.count)"))], selection: $kind).bareRow(bottom: 8)
+                GlassSearch(prompt: kind == .costs ? "Kosten durchsuchen" : "Einkommen durchsuchen", text: $search).bareRow(bottom: 8)
+                chips(owners).bareRow()
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
@@ -119,26 +118,22 @@ struct FixkostenView: View {
                 ForEach(groups) { g in
                     Section {
                         ForEach(g.list, id: \.id) { e in
-                            row(e, s, owners, factor: factor, per: per)
+                            row(e, s, owners, factor: factor)
                         }
                     } header: {
-                        HStack {
-                            Text(verbatim: g.name.uppercased(with: .current)).font(.caption.weight(.bold)).tracking(1).foregroundStyle(Theme.accent)
-                            Spacer()
-                            Text(verbatim: "\(Fmt.money(g.total * factor)) \(per)").font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.text)
-                        }
+                        ListHead(g.name, Fmt.money(g.total * factor))
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
                 Section {
                     HStack {
-                        Text(perYear ? "Summe / Jahr" : "Summe / Monat").font(.subheadline.weight(.semibold))
+                        Text(perYear ? "Summe / Jahr" : "Summe / Monat").font(.callout.weight(.semibold))
                         Spacer()
                         Text(Fmt.money(visible.reduce(0) { $0 + (s.entryMonthly[$1.id] ?? 0) } * factor))
-                            .font(.headline.monospacedDigit())
+                            .font(.callout.weight(.semibold).monospacedDigit())
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         .listStyle(.insetGrouped)
@@ -159,16 +154,7 @@ struct FixkostenView: View {
         }
     }
 
-    private func chip(_ label: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: { withAnimation(.snappy) { action() } }) {
-            Text(label).font(.subheadline.weight(active ? .semibold : .regular))
-                .padding(.horizontal, 13).padding(.vertical, 7)
-                .foregroundStyle(active ? Theme.accent : Theme.muted)
-                .background(active ? Theme.accent.opacity(0.14) : Theme.surface, in: .capsule)
-                .overlay(Capsule().stroke(active ? Theme.accent.opacity(0.4) : .white.opacity(0.07)))
-        }
-        .buttonStyle(.plain)
-    }
+    private func chip(_ label: String, active: Bool, action: @escaping () -> Void) -> some View { GlassChip(label: label, active: active, action: action) }
 
     @ViewBuilder
     private func empty(_ p: Project) -> some View {
@@ -180,37 +166,31 @@ struct FixkostenView: View {
                 : kind == .costs
                     ? "Noch keine Kosten. Laufende Kosten wie Miete, Strom, Versicherungen, Abos – oder einmalige wie Einkauf, Feiern, Bargeld …"
                     : "Noch kein Einkommen. Gehalt, Nebenjob, Kindergeld (→ Gemeinsam) …" as LocalizedStringKey)
-                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             if !filtered {
                 Button(kind == .costs ? "+ Laufende Kosten" : "+ Laufendes Einkommen" as LocalizedStringKey) { add(once: false) }
-                    .buttonStyle(.borderedProminent).tint(Theme.accent)
+                    .buttonStyle(.primary)
             }
         }
         .frame(maxWidth: .infinity)
         .card(padding: 24)
     }
 
-    private func row(_ e: Entry, _ s: Summary, _ owners: [FixOption], factor: Double, per: String) -> some View {
+    private func row(_ e: Entry, _ s: Summary, _ owners: [FixOption], factor: Double) -> some View {
         let isCost = kind == .costs
         let m = s.entryMonthly[e.id]
         let once = e.interval == .once
         let inactive = m == 0
         let ended = !once && (e.endDate.map { $0 < todayISO() } ?? false)
         let details = [ownerLabel(e.owner, owners), once ? Fmt.date(e.startDate) : fixIntervalLabel(e.interval), !isCost && !e.category.isEmpty ? e.category : nil].compactMap { $0 }
-        let color = once ? Theme.muted : isCost ? Theme.accent : Theme.pos
         let docs = e.documents?.count ?? 0
         return Button {
             editing = FixEditing(entry: e, isNew: false, kind: kind)
         } label: {
-            HStack(spacing: 12) {
-                Text(String((e.name.isEmpty ? "?" : e.name).prefix(1)).uppercased())
-                    .font(.headline)
-                    .foregroundStyle(color)
-                    .frame(width: 38, height: 38)
-                    .background(color.opacity(0.15), in: .rect(cornerRadius: 11))
+            AdaptiveRow(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
-                        Text(verbatim: e.name.isEmpty ? String(localized: "(ohne Bezeichnung)") : e.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(verbatim: e.name.isEmpty ? String(localized: "(ohne Bezeichnung)") : e.name).font(.callout.weight(.semibold)).lineLimit(1)
                         if docs > 0 {
                             Label(docs > 1 ? "\(docs)" : "" as String, systemImage: "paperclip").labelStyle(.titleAndIcon).font(.caption2).foregroundStyle(Theme.muted)
                         }
@@ -219,7 +199,7 @@ struct FixkostenView: View {
                         }
                     }
                     HStack(spacing: 6) {
-                        Text(details.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(details.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                         if ended {
                             Text("beendet").font(.caption2.weight(.semibold)).foregroundStyle(Theme.warn)
                                 .padding(.horizontal, 6).padding(.vertical, 1)
@@ -230,10 +210,12 @@ struct FixkostenView: View {
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(once ? Fmt.money(e.amount) : m.map { Fmt.money($0 * factor) } ?? "…")
-                        .font(.subheadline.monospacedDigit().weight(.bold))
-                        .foregroundStyle(inactive ? Theme.muted : Theme.text)
-                    Text(verbatim: once ? String(localized: "einmalig") : inactive ? String(localized: "nicht aktiv") : e.interval == .monthly && !perYear ? per : "\(Fmt.money(e.amount)) \(fixIntervalLabel(e.interval))")
-                        .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                        .font(.callout.monospacedDigit().weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+                        .foregroundStyle(inactive ? Theme.muted : isCost ? Theme.text : Theme.pos)
+                    if once || inactive || e.interval != .monthly || perYear {
+                        Text(verbatim: once ? String(localized: "einmalig") : inactive ? String(localized: "nicht aktiv") : "\(Fmt.money(e.amount)) \(fixIntervalLabel(e.interval))")
+                            .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
                 }
             }
             .opacity(inactive ? 0.6 : 1)
@@ -413,51 +395,100 @@ private enum FixAmount {
     }
 }
 
-// ---------- balance card ----------
+// ---------- hero ----------
 
-private struct FixBalanceCard: View {
+/// Rows of a list are clipped to its margins; the band therefore lives behind the list and
+/// follows the place the hero reports.
+@MainActor @Observable
+private final class FixBand {
+    struct Part: Identifiable, Equatable {
+        let id: String
+        let label: String
+        let amount: Double
+        let color: Color
+    }
+    var parts: [Part] = []
+    var y: CGFloat = 0
+    var shown = false
+}
+
+/// Full bleed: the widths are the shares of the income.
+private struct FixBandView: View {
+    let band: FixBand
+    var body: some View {
+        GeometryReader { g in
+            let total = max(band.parts.reduce(0) { $0 + $1.amount }, 0.01)
+            HStack(spacing: 2) {
+                ForEach(band.parts) { p in
+                    Rectangle().fill(p.color.opacity(0.72))
+                        .frame(width: max(2, (g.size.width - CGFloat(band.parts.count - 1) * 2) * p.amount / total))
+                }
+            }
+            .frame(height: 136)
+            .mask(LinearGradient(colors: [.black, .black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom))
+            .offset(y: band.y - g.frame(in: .global).minY)
+            .opacity(band.shown ? 1 : 0)
+        }
+        .ignoresSafeArea(edges: .horizontal)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// What stays per month/year, and below it full bleed how the income is split up.
+private struct FixHero: View {
     let summary: Summary
-    @Binding var perYear: Bool
+    let perYear: Bool
+    let band: FixBand
     var onDebts: () -> Void
+
+    typealias Part = FixBand.Part
 
     var body: some View {
         let s = summary
         let k = perYear ? 12.0 : 1.0
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("ÜBERSICHT").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
-                Spacer()
-                PillSwitch(items: [(id: false, label: String(localized: "Monat")), (id: true, label: String(localized: "Jahr"))], selection: $perYear)
-                    .frame(width: 150)
-            }
-            line("Einkommen", "+\(Fmt.money(s.totalIncome * k))", color: Theme.pos)
-            line("Kosten", "−\(Fmt.money(s.totalCosts * k))")
-            HStack {
-                Text("Raten & Kredite").font(.subheadline).foregroundStyle(Theme.muted)
-                Button("ansehen ›", action: onDebts).font(.caption.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Theme.accent)
-                Spacer()
-                Text("−\(Fmt.money(s.totalDebt * k))").font(.subheadline.monospacedDigit().weight(.semibold))
-            }
-            if s.totalSavings > 0 { line("Sparen", "−\(Fmt.money(s.totalSavings * k))") }
-            Divider().overlay(.white.opacity(0.08))
-            HStack(alignment: .firstTextBaseline) {
-                Text(perYear ? "Bleibt pro Jahr" : "Bleibt pro Monat").font(.headline)
-                Spacer()
-                Text(Fmt.money(s.balance * k))
-                    .font(.system(size: 30, weight: .heavy).monospacedDigit())
-                    .foregroundStyle(s.balance < 0 ? Theme.neg : Theme.pos)
-                    .minimumScaleFactor(0.6).lineLimit(1)
+        let parts = [
+            Part(id: "costs", label: String(localized: "Kosten"), amount: s.totalCosts, color: Theme.yellow),
+            Part(id: "debt", label: String(localized: "Raten"), amount: s.totalDebt, color: Theme.orange),
+            Part(id: "savings", label: String(localized: "Sparen"), amount: s.totalSavings, color: Theme.ice),
+            Part(id: "rest", label: s.balance < 0 ? String(localized: "Fehlt") : String(localized: "Bleibt"), amount: abs(s.balance), color: s.balance < 0 ? Theme.neg : Theme.green),
+        ].filter { $0.amount >= 0.005 }
+        VStack(alignment: .leading, spacing: 0) {
+            HeroHead(label: perYear ? String(localized: "Bleibt pro Jahr") : String(localized: "Bleibt pro Monat"), value: s.balance * k, color: s.balance < 0 ? Theme.neg : Theme.posText,
+                     sub: String(localized: "von \(Fmt.money(s.totalIncome * k)) Einkommen"))
+            if !parts.isEmpty {
+                legend(parts, k)
+                    .padding(.top, 40)
+                    .padding(.top, 8)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY + 8 } action: { band.y = $0 }
+                    .onChange(of: parts, initial: true) { band.parts = parts }
+                    .onAppear { band.shown = true }
+                    .onDisappear { band.shown = false }
             }
         }
-        .card(padding: 18)
     }
 
-    private func line(_ label: LocalizedStringKey, _ value: String, color: Color = Theme.text) -> some View {
-        HStack {
-            Text(label).font(.subheadline).foregroundStyle(Theme.muted)
-            Spacer()
-            Text(value).font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(color)
+    private func legend(_ parts: [Part], _ k: Double) -> some View {
+        AdaptiveColumns(count: 4) {
+            ForEach(parts) { p in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Circle().fill(p.color).frame(width: 8, height: 8)
+                        Text(p.label).font(.footnote).foregroundStyle(Theme.text.opacity(0.85)).lineLimit(1)
+                    }
+                    Text(Fmt.money(p.amount * k)).font(.footnote.weight(.semibold).monospacedDigit()).lineLimit(1)
+                }
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+                .onTapGesture { if p.id == "debt" { onDebts() } }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(p.id == "debt" ? .isButton : [])
+            }
         }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(.ultraThinMaterial.opacity(0.85), in: .rect(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.18)))
     }
 }
 
@@ -519,13 +550,14 @@ private struct FixEntryEditor: View {
 
     var body: some View {
         Form {
+            amountHead
             basics
             assignment
             dates
             Section("Notiz") {
                 TextField("Notiz", text: $e.note, axis: .vertical).lineLimit(1...4)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             DocumentsSection(documents: $e.documents, suggest: e.name, extract: { id in try await extract(id) })
             contract
             if contractOpen { bankRows }
@@ -534,19 +566,18 @@ private struct FixEntryEditor: View {
                     Button("Löschen", role: .destructive) { confirmDelete = true }
                         .frame(maxWidth: .infinity)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.bg)
+        .formGlass()
         .navigationTitle(isNew ? String(localized: "Neu: \(what)") : what)
-        .navigationBarTitleDisplayMode(.inline)
+        .sheetTitle()
         .interactiveDismissDisabled(e != initial)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
+            CancelItem {
                 Button("Abbrechen") { if e != initial { confirmDiscard = true } else { dismiss() } }
             }
-            ToolbarItem(placement: .confirmationAction) {
+            SaveItem {
                 Button(isNew ? "Hinzufügen" : "Speichern" as LocalizedStringKey) {
                     commitAmount()
                     guard valid else { return }
@@ -582,22 +613,20 @@ private struct FixEntryEditor: View {
 
     // ---------- sections ----------
 
+    private var amountHead: some View {
+        Section {
+            BigAmountField(text: $amountText, autofocus: isNew)
+                .focused($amountFocused)
+                .onChange(of: amountText) { commitAmount() }
+                .onChange(of: amountFocused) { _, f in if !f { amountText = e.amount == 0 ? "" : FixAmount.format(e.amount) } }
+                .bareRow()
+        }
+    }
+
     private var basics: some View {
         Section {
             TextField("Bezeichnung", text: $e.name, prompt: Text(once ? (isCost ? "z. B. Einkauf, Bargeld" : "z. B. Bonus") : isCost ? "z. B. Miete" : "z. B. Gehalt" as LocalizedStringKey))
-                .font(.headline)
-            LabeledContent("Betrag") {
-                HStack(spacing: 4) {
-                    TextField(Fmt.number(0), text: $amountText)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .monospacedDigit()
-                        .focused($amountFocused)
-                        .onChange(of: amountText) { commitAmount() }
-                        .onChange(of: amountFocused) { _, f in if !f { amountText = e.amount == 0 ? "" : FixAmount.format(e.amount) } }
-                    Text("€").foregroundStyle(Theme.muted)
-                }
-            }
+                .font(.callout.weight(.semibold))
             Picker("Intervall", selection: $e.interval) {
                 ForEach(EngineLabels.intervals, id: \.value) { i in Text(i.label).tag(i.value) }
             }
@@ -610,7 +639,7 @@ private struct FixEntryEditor: View {
                     .foregroundStyle(Theme.muted)
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private var assignment: some View {
@@ -644,7 +673,7 @@ private struct FixEntryEditor: View {
         } footer: {
             if isCost, let hint = budgetHint { Text(verbatim: hint).foregroundStyle(Theme.muted) }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private var dates: some View {
@@ -654,7 +683,7 @@ private struct FixEntryEditor: View {
                 FixOptionalDate(label: "Ende (optional)", value: $e.endDate, defaultValue: todayISO())
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private var budgetHint: String? {
@@ -698,9 +727,9 @@ private struct FixEntryEditor: View {
             } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Vertrag & Fristen").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                        Text("Vertrag & Fristen").font(.callout.weight(.semibold)).foregroundStyle(Theme.text)
                         if let by = contractStatus?.noticeBy {
-                            Text("kündbar bis \(Fmt.date(by))").font(.caption).foregroundStyle(Theme.warn)
+                            Text("kündbar bis \(Fmt.date(by))").font(.footnote).foregroundStyle(Theme.warn)
                         }
                     }
                     Spacer()
@@ -749,7 +778,7 @@ private struct FixEntryEditor: View {
                 Text("Laufzeit, Kündigungsfrist und Angaben für den Bankabgleich.").foregroundStyle(Theme.muted)
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     @ViewBuilder
@@ -760,11 +789,11 @@ private struct FixEntryEditor: View {
             textRow("Gläubiger-ID", \.creditorId)
             textRow("IBAN Empfänger", \.iban)
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         Section("Zusammenfassung") {
             TextField("Zusammenfassung", text: cText(\.summary), axis: .vertical).lineLimit(2...6)
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private func textRow(_ label: LocalizedStringKey, _ kp: WritableKeyPath<Contract, String?>) -> some View {
@@ -876,10 +905,10 @@ private struct FixExtractSheet: View {
                     ForEach(review.rows, id: \.key) { r in
                         Toggle(isOn: Binding(get: { chosen.contains(r.key) }, set: { on in if on { chosen.insert(r.key) } else { chosen.remove(r.key) } })) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(r.label).font(.caption).foregroundStyle(Theme.muted)
-                                Text(r.next).font(.subheadline).foregroundStyle(r.changed ? Theme.text : Theme.muted)
+                                Text(r.label).font(.footnote).foregroundStyle(Theme.muted)
+                                Text(r.next).font(.callout).foregroundStyle(r.changed ? Theme.text : Theme.muted)
                                 if r.changed && r.current != "–" {
-                                    Text("bisher \(r.current)").font(.caption).foregroundStyle(Theme.muted)
+                                    Text("bisher \(r.current)").font(.footnote).foregroundStyle(Theme.muted)
                                 }
                             }
                         }
@@ -887,15 +916,14 @@ private struct FixExtractSheet: View {
                 } footer: {
                     Text("Bitte prüfen – übernommen wird nur, was angehakt ist. Gespeichert wird erst mit „Speichern“ im Eintrag.")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .formGlass()
             .navigationTitle("Aus dem Vertrag gelesen")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Verwerfen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Verwerfen") { dismiss() } }
+                SaveItem {
                     Button("\(chosen.count) übernehmen") {
                         onApply(review.rows.map(\.key).filter { chosen.contains($0) })
                         dismiss()
@@ -904,7 +932,7 @@ private struct FixExtractSheet: View {
                 }
             }
         }
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 }
 
@@ -927,7 +955,7 @@ private struct FixOptionalDate: View {
             }
         } else {
             LabeledContent(label) {
-                Button("+ festlegen") { value = defaultValue }.font(.subheadline).foregroundStyle(Theme.accent).buttonStyle(.plain)
+                Button("+ festlegen") { value = defaultValue }.font(.callout).foregroundStyle(Theme.accent).buttonStyle(.plain)
             }
         }
     }

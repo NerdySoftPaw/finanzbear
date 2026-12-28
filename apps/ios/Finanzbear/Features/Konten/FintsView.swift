@@ -206,16 +206,16 @@ struct FintsRunnerView: View {
             HStack { ProgressView(); Text(text).foregroundStyle(Theme.muted) }
         case .chooseTan(let methods, let device):
             VStack(alignment: .leading, spacing: 8) {
-                Text(device ? "Gerät für die Freigabe wählen" : "TAN-Verfahren wählen" as LocalizedStringKey).font(.headline)
+                Text(device ? "Gerät für die Freigabe wählen" : "TAN-Verfahren wählen" as LocalizedStringKey).font(.callout.weight(.semibold))
                 ForEach(methods) { m in
                     Button { runner.choose(m.id) } label: {
                         HStack {
                             Text(m.name)
                             Spacer()
-                            if m.decoupled { Text("Freigabe in der App").font(.caption).foregroundStyle(Theme.muted) }
+                            if m.decoupled { Text("Freigabe in der App").font(.footnote).foregroundStyle(Theme.muted) }
                         }
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.soft)
                 }
             }
         case .tan(let challenge, let decoupled, let photo):
@@ -229,7 +229,7 @@ struct FintsRunnerView: View {
                 } else {
                     TextField("TAN", text: $tan).textContentType(.oneTimeCode).monospacedDigit()
                     Button("TAN senden") { runner.submit(tan.trimmingCharacters(in: .whitespaces)); tan = "" }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.primary)
                         .disabled(tan.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 Button("Abbrechen", role: .cancel) { runner.cancel() }
@@ -330,14 +330,14 @@ struct FintsView: View {
                     if let message { Text(message).foregroundStyle(Theme.pos) }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             let others = remote.filter { r in !connections.contains { $0.id == r.id } }
             if !others.isEmpty {
                 Section {
                     ForEach(others, id: \.id) { r in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(r.bankName).font(.headline)
-                            Text(r.links.compactMap { $0.planAccount == nil ? nil : $0.name }.joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted)
+                            Text(r.bankName).font(.callout.weight(.semibold))
+                            Text(r.links.compactMap { $0.planAccount == nil ? nil : $0.name }.joined(separator: ", ")).font(.footnote).foregroundStyle(Theme.muted)
                             serverStatus(r)
                             Button { Task { await syncRemote(r.id) } } label: { Label("Jetzt abrufen", systemImage: "arrow.clockwise") }
                         }
@@ -350,10 +350,10 @@ struct FintsView: View {
                 } footer: {
                     Text("Auf einem anderen Gerät eingerichtet. Neu einrichten oder ändern geht dort oder per „Bank hinzufügen“.")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             if case .idle = runner.phase {} else {
-                Section { FintsRunnerView(runner: runner) }.listRowBackground(Theme.surface)
+                Section { FintsRunnerView(runner: runner) }.listRowBackground(Theme.glass)
             }
         }
         .listStyle(.insetGrouped)
@@ -382,10 +382,10 @@ struct FintsView: View {
     private func connectionRow(_ c: FintsConnection) -> some View {
         let r = remote.first { $0.id == c.id }
         VStack(alignment: .leading, spacing: 4) {
-            Text(c.bankName).font(.headline)
-            Text(c.links.filter { $0.planAccount != nil }.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted)
+            Text(c.bankName).font(.callout.weight(.semibold))
+            Text(c.links.filter { $0.planAccount != nil }.map(\.name).joined(separator: ", ")).font(.footnote).foregroundStyle(Theme.muted)
             if c.onServer == true {
-                if let r { serverStatus(r) } else { Text("Server ruft ab").font(.caption).foregroundStyle(Theme.muted) }
+                if let r { serverStatus(r) } else { Text("Server ruft ab").font(.footnote).foregroundStyle(Theme.muted) }
                 Button { Task { await syncRemote(c.id) } } label: {
                     HStack { Label("Jetzt abrufen (Server)", systemImage: "arrow.clockwise"); if busy == c.id { Spacer(); ProgressView() } }
                 }
@@ -393,7 +393,7 @@ struct FintsView: View {
                 Button { Task { await backToDevice(c) } } label: { Label("Zurück auf dieses Gerät", systemImage: "iphone") }
                     .disabled(busy != nil)
             } else {
-                Text(c.lastSync.map { String(localized: "zuletzt abgerufen \(Fmt.date($0))") } ?? String(localized: "noch nie abgerufen")).font(.caption).foregroundStyle(Theme.muted)
+                Text(c.lastSync.map { String(localized: "zuletzt abgerufen \(Fmt.date($0))") } ?? String(localized: "noch nie abgerufen")).font(.footnote).foregroundStyle(Theme.muted)
                 Button {
                     if c.savePin, let saved = Keychain.get(c.pinKey) { run(c, pin: saved) } else { askPin = (c, .fetch) }
                 } label: {
@@ -419,8 +419,8 @@ struct FintsView: View {
 
     @ViewBuilder
     private func serverStatus(_ r: FintsServer.Remote) -> some View {
-        Text("Server ruft stündlich ab · zuletzt \(KT.ago(r.lastSync))").font(.caption).foregroundStyle(Theme.muted)
-        if let e = r.lastError { Text(e).font(.caption).foregroundStyle(r.needsTan ? Theme.neg : Theme.warn) }
+        Text("Server ruft stündlich ab · zuletzt \(KT.ago(r.lastSync))").font(.footnote).foregroundStyle(Theme.muted)
+        if let e = r.lastError { Text(e).font(.footnote).foregroundStyle(r.needsTan ? Theme.neg : Theme.warn) }
     }
 
     private func reload() {
@@ -583,7 +583,7 @@ struct FintsConnectSheet: View {
                             } label: {
                                 VStack(alignment: .leading) {
                                     Text(l.name)
-                                    Text(l.iban ?? l.accountNumber).font(.caption).foregroundStyle(Theme.muted)
+                                    Text(l.iban ?? l.accountNumber).font(.footnote).foregroundStyle(Theme.muted)
                                 }
                             }
                         }
@@ -592,13 +592,13 @@ struct FintsConnectSheet: View {
                     } footer: {
                         Text("Konten mit passender IBAN sind schon zugeordnet. Trag die IBAN beim Konto ein, damit es auch beim Auszugs-Import erkannt wird.")
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 } else {
                     Section {
                         TextField("Bankleitzahl", text: $blz).keyboardType(.numberPad)
                             .onChange(of: blz) { _, v in fill(FintsBanks.byBlz(v)) }
                         if let known = FintsBanks.byBlz(blz) {
-                            Text(verbatim: "\(known.name) · \(known.city)").font(.caption).foregroundStyle(Theme.muted)
+                            Text(verbatim: "\(known.name) · \(known.city)").font(.footnote).foregroundStyle(Theme.muted)
                         }
                         TextField("FinTS-Adresse (https://…)", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         TextField("Anmeldename / Legitimations-ID", text: $userId).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -610,12 +610,12 @@ struct FintsConnectSheet: View {
                              ? String(localized: "Die FinTS-Adresse kommt aus der Bankenliste der Deutschen Kreditwirtschaft. Fehlt sie, nennt sie dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“).")
                              : String(localized: "Die FinTS-Adresse nennt dir deine Bank (oft im Online-Banking unter „Software“ oder „HBCI/FinTS“)."))
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
                 if case .idle = runner.phase {} else {
-                    Section { FintsRunnerView(runner: runner) }.listRowBackground(Theme.surface)
+                    Section { FintsRunnerView(runner: runner) }.listRowBackground(Theme.glass)
                 }
-                if let error { Section { Text(error).foregroundStyle(Theme.neg) }.listRowBackground(Theme.surface) }
+                if let error { Section { Text(error).foregroundStyle(Theme.neg) }.listRowBackground(Theme.glass) }
             }
             .scrollContentBackground(.hidden)
             .pageBackground()
@@ -623,10 +623,10 @@ struct FintsConnectSheet: View {
             .onAppear {
                 if let preset, blz.isEmpty { blz = preset.blz; fill(preset) }
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { runner.cancel(); dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { runner.cancel(); dismiss() } }
+                SaveItem {
                     if ready == nil {
                         Button("Verbinden") { Task { await connect() } }.disabled(busy || blz.count != 8 || !url.hasPrefix("https://") || userId.isEmpty || pin.isEmpty)
                     } else {

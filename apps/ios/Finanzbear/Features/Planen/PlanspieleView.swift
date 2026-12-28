@@ -41,8 +41,9 @@ struct PlanspieleView: View {
                 ProgressView("Lade Plan …").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .pageBackground()
+        .pageBackground(.plan)
         .navigationTitle("Planspiele")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .barTrailing) {
                 Button { name = ""; prompt = .new } label: { Image(systemName: "plus") }
@@ -92,15 +93,16 @@ struct PlanspieleView: View {
     private func content(_ store: PlanStore) -> some View {
         let active = store.scenarios.first { $0.id == store.scenarioId }
         List {
+            Section { TitleHead(title: String(localized: "Was wäre, wenn …"), sub: String(localized: "Änderungen ausprobieren, ohne die echten Daten anzufassen.")).bareRow() }
             if let active {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Planspiel: \(active.name)").font(.headline).foregroundStyle(Theme.plan)
+                        Text("Planspiel: \(active.name)").font(.callout.weight(.semibold)).foregroundStyle(Theme.plan)
                         let n = applicable.count
                         Text(n > 0 ? "Echte Daten bleiben unverändert · \(n) Änderungen" : "Echte Daten bleiben unverändert" as LocalizedStringKey)
                             .font(.footnote).foregroundStyle(Theme.muted)
                         Button("Planmodus beenden (echte Daten)") { Task { await store.setScenario(nil) } }
-                            .buttonStyle(.bordered).tint(Theme.plan).controlSize(.small)
+                            .buttonStyle(.soft(Theme.plan)).controlSize(.small)
                     }
                     .padding(.vertical, 4)
                 }
@@ -112,7 +114,7 @@ struct PlanspieleView: View {
                         Button("Planmodus beenden") { Task { await store.setScenario(nil) } }.controlSize(.small)
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
 
             Section {
@@ -120,9 +122,9 @@ struct PlanspieleView: View {
                     HStack(spacing: 14) {
                         Taler(pose: .think, size: 64)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Noch kein Planspiel").font(.subheadline.weight(.semibold))
+                            Text("Noch kein Planspiel").font(.callout.weight(.semibold))
                             Text("Probiere Änderungen aus, ohne die echten Daten anzufassen.").font(.footnote).foregroundStyle(Theme.muted)
-                            Button("Neues Planspiel …") { name = ""; prompt = .new }.font(.subheadline.weight(.semibold)).tint(Theme.plan)
+                            Button("Neues Planspiel …") { name = ""; prompt = .new }.font(.callout.weight(.semibold)).tint(Theme.plan)
                         }
                     }
                     .padding(.vertical, 6)
@@ -135,7 +137,7 @@ struct PlanspieleView: View {
             } footer: {
                 Text("Antippen schaltet das Planspiel ein oder aus. Planspiele gelten für alle im Plan, der Planmodus nur auf diesem Gerät.")
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             if active != nil {
                 changesSection(store)
@@ -153,13 +155,13 @@ struct PlanspieleView: View {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .font(.title3).foregroundStyle(on ? Theme.plan : Theme.faint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(sc.name).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Theme.plan : Theme.text)
+                    Text(sc.name).font(.callout.weight(.semibold)).foregroundStyle(on ? Theme.plan : Theme.text)
                     Text(sc.changes == 0 ? "keine Änderungen" : "\(Int(sc.changes)) Änderungen" as LocalizedStringKey)
                         .font(.footnote).foregroundStyle(Theme.muted)
-                    if !sc.note.isEmpty { Text(sc.note).font(.caption).foregroundStyle(Theme.faint).lineLimit(2) }
+                    if !sc.note.isEmpty { Text(sc.note).font(.footnote).foregroundStyle(Theme.faint).lineLimit(2) }
                 }
                 Spacer()
-                if on { Text("aktiv").font(.caption.weight(.bold)).foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 2).background(Theme.plan, in: .capsule) }
+                if on { Text("aktiv").font(.footnote.weight(.bold)).foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 2).background(Theme.plan, in: .capsule) }
             }
             .contentShape(.rect)
         }
@@ -196,14 +198,14 @@ struct PlanspieleView: View {
                     Spacer()
                     Button("Keine") { picked = [] }
                 }
-                .buttonStyle(.borderless).font(.subheadline)
+                .buttonStyle(.borderless).font(.callout)
                 ForEach(changes, id: \.key) { c in changeRow(c) }
                 Button {
                     confirming = true
                 } label: {
                     Text(picked.isEmpty ? "Übernehmen …" : "\(picked.count) übernehmen …" as LocalizedStringKey).frame(maxWidth: .infinity).fontWeight(.semibold)
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.plan).foregroundStyle(.black)
+                .buttonStyle(.primary(Theme.plan))
                 .disabled(picked.isEmpty)
             }
             if !stale.isEmpty {
@@ -221,7 +223,7 @@ struct PlanspieleView: View {
         } footer: {
             if !changes.isEmpty { Text("Wähle aus, was aus „\(activeName)“ in die echten Daten soll.") }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private func changeRow(_ c: ScenarioChange) -> some View {
@@ -235,17 +237,17 @@ struct PlanspieleView: View {
                     .font(.title3).foregroundStyle(isStale ? Theme.faint : on ? Theme.plan : Theme.muted)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(c.label).font(.subheadline.weight(.semibold)).foregroundStyle(isStale ? Theme.muted : Theme.text)
-                        Text(Self.kindLabel(c.kind)).font(.caption).foregroundStyle(Theme.muted)
+                        Text(c.label).font(.callout.weight(.semibold)).foregroundStyle(isStale ? Theme.muted : Theme.text)
+                        Text(Self.kindLabel(c.kind)).font(.footnote).foregroundStyle(Theme.muted)
                         Badge(type: c.type)
                     }
                     if c.type == .changed {
                         ForEach(c.fields, id: \.field) { f in
                             Text("\(Self.fieldLabel(f.field)): \(Text(Self.fmtValue(f.field, f.before)).foregroundStyle(Theme.muted)) → \(Self.fmtValue(f.field, f.after))")
-                                .font(.caption)
+                                .font(.footnote)
                         }
                     }
-                    if isStale { Text("Gibt es in den echten Daten nicht mehr.").font(.caption) }
+                    if isStale { Text("Gibt es in den echten Daten nicht mehr.").font(.footnote) }
                 }
                 Spacer(minLength: 0)
             }

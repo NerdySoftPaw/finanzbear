@@ -44,7 +44,7 @@ struct MehrView: View {
         .pageBackground()
         .navigationTitle("Mehr")
         .navigationBarTitleDisplayMode(.inline)
-        .overlay { if busy { ProgressView().controlSize(.large).padding(24).background(Theme.surface2, in: .rect(cornerRadius: 16)) } }
+        .overlay { if busy { ProgressView().controlSize(.large).padding(24).background(.ultraThinMaterial, in: .rect(cornerRadius: 24)) } }
         .disabled(busy)
         .alert(String(localized: "Plan umbenennen"), isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
             TextField("Name", text: $promptText)
@@ -87,16 +87,12 @@ struct MehrView: View {
 
     private var header: some View {
         Section {
-            HStack(spacing: 14) {
-                Taler(pose: .wave, size: 64)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.me.map { String(localized: "Hallo, \($0.name)!") } ?? "finanzbear").font(.headline)
-                    Text(model.store?.renamedTo ?? model.currentPlan?.name ?? String(localized: "Kein Plan")).font(.subheadline).foregroundStyle(Theme.muted)
-                    if model.offline { Text("Offline – letzter Stand auf diesem Gerät").font(.caption).foregroundStyle(Theme.warn) }
-                }
+            HStack(spacing: 8) {
+                TitleHead(title: model.me.map { String(localized: "Hallo, \($0.name)!") } ?? "finanzbear",
+                          sub: model.offline ? String(localized: "Offline – letzter Stand auf diesem Gerät") : model.local ? String(localized: "Alles bleibt auf diesem Gerät.") : model.store?.status == .online ? String(localized: "Alles ist synchronisiert.") : nil)
+                Taler(pose: .wave, size: 88)
             }
-            .padding(.vertical, 4)
-            .listRowBackground(Theme.surface)
+            .bareRow()
         }
     }
 
@@ -112,7 +108,7 @@ struct MehrView: View {
                 row("gearshape", .accent, "Einstellungen", "Ich bin, Personen, Erinnerungen, Verbindungen")
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private var plansSection: some View {
@@ -124,7 +120,7 @@ struct MehrView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.id == model.selectedPlanId ? (model.store?.renamedTo ?? p.name) : p.name).foregroundStyle(Theme.text)
-                            Text(p.role == .owner ? String(localized: "Besitzer") : String(localized: "Mitglied")).font(.caption).foregroundStyle(Theme.muted)
+                            Text(p.role == .owner ? String(localized: "Besitzer") : String(localized: "Mitglied")).font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer()
                         if p.id == model.selectedPlanId { Image(systemName: "checkmark").foregroundStyle(Theme.accent).fontWeight(.semibold) }
@@ -151,7 +147,7 @@ struct MehrView: View {
         } footer: {
             Text("Tippen wechselt den Plan. Zum Umbenennen oder Löschen nach links wischen.")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     @ViewBuilder
@@ -174,7 +170,7 @@ struct MehrView: View {
                 }
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private var sessionSection: some View {
@@ -184,14 +180,14 @@ struct MehrView: View {
                     .foregroundStyle(Theme.neg)
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private func row(_ symbol: String, _ tone: Tone, _ title: LocalizedStringKey, _ sub: LocalizedStringKey, count: Int = 0) -> some View {
         HStack(spacing: 14) {
             ToneTile(symbol: symbol, tone: tone)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                Text(title).font(.callout.weight(.semibold)).foregroundStyle(Theme.text)
                 Text(sub).font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 4)
@@ -325,11 +321,11 @@ private struct HelpVideo: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.bg.ignoresSafeArea())
+            .formGlass()
             .navigationTitle("Erklärvideo")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+                CancelItem { Button("Fertig") { dismiss() } }
             }
         }
         .task {

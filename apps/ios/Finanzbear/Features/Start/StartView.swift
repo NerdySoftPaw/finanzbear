@@ -54,25 +54,23 @@ struct StartView: View {
         let me = store.myPersonId
         let view = currentView(project, me)
         VStack(alignment: .leading, spacing: 16) {
-            // Documents shared from other apps, waiting to be assigned.
-            InboxBanner()
-            // What is really there: Girokonten | last bookings.
-            TwoColumns {
-                if let l = derived.liquidity { LiquidCard(l: l) { open(.konten) } }
-            } trailing: {
-                if let l = derived.liquidity { recentSection(l) }
+            if let l = derived.liquidity {
+                StartHero(l: l, mood: model.mood) { open(.konten) }
             }
-            SectionHead(title: "Haushalt") { EmptyView() }
             TwoColumns {
+                todoSection(store, project, s, me)
+                if let l = derived.liquidity { recentSection(l) }
+            } trailing: {
+                upcomingSection()
+                SectionHead("Haushalt")
                 HeroCard(hero: Hero.make(view: Self.all, s: s, month: project.referenceMonth, me: me), details: $householdDetails)
                 debtsSavingsSection(s)
-            } trailing: {
-                todoSection(store, project, s, me)
-                upcomingSection()
             }
+            SectionHead(title: "Dein Plan im \(MONTHS_LONG[(Int(project.referenceMonth.suffix(2)) ?? 1) - 1])") { EmptyView() }
             PillSwitch(items: views(project, me), selection: Binding(get: { view }, set: { chosen = $0 }))
-                .padding(.top, 8)
-            HeroCard(hero: Hero.make(view: view, s: s, month: project.referenceMonth, me: me), details: $details)
+            HeroCard(hero: Hero.make(view: view, s: s, month: project.referenceMonth, me: me), details: .constant(true), foldable: false)
+            // Documents shared from other apps, waiting to be assigned.
+            InboxBanner()
         }
     }
 
@@ -133,20 +131,20 @@ struct StartView: View {
         if items.isEmpty {
             Label("Alles erledigt – nichts offen.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.pos).card()
         } else {
-            VStack(spacing: 10) {
+            VStack(spacing: 8) {
                 ForEach(items) { t in
                     HStack(alignment: .center, spacing: 14) {
                         ToneTile(symbol: t.symbol, tone: t.tone)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(t.title).font(.subheadline.weight(.semibold))
+                            Text(t.title).font(.callout.weight(.semibold))
                             if let sub = t.sub { Text(sub).font(.footnote).foregroundStyle(Theme.muted) }
                         }
                         Spacer(minLength: 4)
                         if let a = t.action {
-                            Button(a.label) { open(a.area) }.buttonStyle(.bordered).tint(Theme.accent).controlSize(.small)
+                            Button(a.label) { open(a.area) }.buttonStyle(.soft).controlSize(.small)
                         }
                     }
-                    .card(padding: 14)
+                    .card()
                 }
             }
         }
@@ -164,7 +162,7 @@ struct StartView: View {
                     HStack(spacing: 14) {
                         DateTile(iso: r.date, now: r.kind == "transfer" || r.kind == "goal")
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(r.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                            Text(r.title).font(.callout.weight(.semibold)).lineLimit(2)
                             Text(r.body).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                         }
                         Spacer(minLength: 0)
@@ -173,7 +171,7 @@ struct StartView: View {
                     if i < items.count - 1 { Divider().overlay(.white.opacity(0.06)) }
                 }
             }
-            .card(padding: 14)
+            .card()
         }
     }
 
@@ -182,30 +180,30 @@ struct StartView: View {
     @ViewBuilder
     private func recentSection(_ l: Liquidity) -> some View {
         SectionHead(title: "Letzte Buchungen") {
-            Button("Alle") { open(.konten) }.font(.subheadline)
+            Button("Alle") { open(.konten) }.font(.callout)
         }
         if l.recent.isEmpty {
             Text("Noch keine Buchungen – Bank verbinden oder Kontoauszug importieren.")
-                .font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).card(padding: 14)
+                .font(.callout).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).card()
         } else {
             VStack(spacing: 0) {
                 ForEach(Array(l.recent.enumerated()), id: \.element.id) { i, r in
                     HStack(spacing: 14) {
                         DateTile(iso: r.date, now: false)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: r.name.isEmpty ? String(localized: "Buchung") : r.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(verbatim: r.name.isEmpty ? String(localized: "Buchung") : r.name).font(.callout.weight(.semibold)).lineLimit(1)
                             Text([r.accountName, r.detail].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                         Spacer(minLength: 0)
                         Text(r.amount < 0 ? "−\(Fmt.money(-r.amount))" : "+\(Fmt.money(r.amount))")
-                            .font(.subheadline.monospacedDigit().weight(.semibold))
+                            .font(.callout.monospacedDigit().weight(.semibold))
                             .foregroundStyle(r.amount < 0 ? Theme.text : Theme.pos)
                     }
                     .padding(.vertical, 10)
                     if i < l.recent.count - 1 { Divider().overlay(.white.opacity(0.06)) }
                 }
             }
-            .card(padding: 14)
+            .card()
         }
     }
 
@@ -220,11 +218,11 @@ struct StartView: View {
             Button { open(.planen) } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Restschuld").font(.subheadline.weight(.semibold))
-                        Text(verbatim: debt > 0.005 ? (s.debtFreeOn.map { String(localized: "schuldenfrei \(Fmt.date($0))") } ?? String(localized: "laut Plan")) : String(localized: "keine Schulden")).font(.caption).foregroundStyle(Theme.muted)
+                        Text("Restschuld").font(.callout.weight(.semibold))
+                        Text(verbatim: debt > 0.005 ? (s.debtFreeOn.map { String(localized: "schuldenfrei \(Fmt.date($0))") } ?? String(localized: "laut Plan")) : String(localized: "keine Schulden")).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer()
-                    Money(value: debt, font: .subheadline.monospacedDigit().weight(.semibold))
+                    Money(value: debt, font: .callout.monospacedDigit().weight(.semibold))
                 }
                 .padding(.vertical, 10)
             }
@@ -233,17 +231,17 @@ struct StartView: View {
             Button { open(.planen) } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Gespart").font(.subheadline.weight(.semibold))
-                        Text("\(s.savings.count) Sparziele").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Gespart").font(.callout.weight(.semibold))
+                        Text("\(s.savings.count) Sparziele").font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer()
-                    Money(value: saved, colored: true, font: .subheadline.monospacedDigit().weight(.semibold))
+                    Money(value: saved, colored: true, font: .callout.monospacedDigit().weight(.semibold))
                 }
                 .padding(.vertical, 10)
             }
             .buttonStyle(.plain)
         }
-        .card(padding: 14)
+        .card()
     }
 
     // ---------- derived data (engine) ----------
@@ -274,7 +272,7 @@ struct StartView: View {
 
     private func widgetSnapshot(_ store: PlanStore, _ p: Project, _ s: Summary, _ l: Liquidity, _ upcoming: [Reminder]) -> WidgetSnapshot {
         let me = store.myPersonId
-        let sub = LiquidCard.sub
+        let sub = StartHero.sub
         let accounts = l.giro.map { WidgetSnapshot.Account(name: $0.name, sub: sub($0), balance: $0.balance, separate: false) }
             + l.other.map { WidgetSnapshot.Account(name: $0.name, sub: sub($0), balance: $0.balance, separate: true) }
         let recent = l.recent.map { WidgetSnapshot.Booking(date: $0.date, name: $0.name.isEmpty ? String(localized: "Buchung") : $0.name, sub: [$0.accountName, $0.detail].filter { !$0.isEmpty }.joined(separator: " · "), amount: $0.amount) }
@@ -349,117 +347,120 @@ struct Hero {
 struct HeroCard: View {
     let hero: Hero
     @Binding var details: Bool
+    var foldable = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: hero.eyebrow.uppercased(with: .current)).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
-            Money(value: hero.value, colored: hero.colored, font: .system(size: 46, weight: .heavy, design: .default).monospacedDigit())
-                .minimumScaleFactor(0.6).lineLimit(1)
-            Text(hero.sub).font(.subheadline).foregroundStyle(Theme.muted)
-            if !hero.segments.isEmpty {
-                StackBar(segments: hero.segments).padding(.top, 4)
-                VStack(spacing: 8) {
-                    ForEach(hero.segments) { g in
-                        HStack(spacing: 10) {
-                            RoundedRectangle(cornerRadius: 3).fill(g.color).frame(width: 11, height: 11)
-                            Text(g.label).font(.subheadline).foregroundStyle(Theme.muted)
-                            Spacer()
-                            Money(value: g.amount, font: .subheadline.monospacedDigit().weight(.semibold))
-                        }
-                    }
-                }
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: hero.eyebrow).font(.footnote).foregroundStyle(Theme.secondary)
+                Money(value: hero.value, colored: hero.colored, font: .title.weight(.bold).monospacedDigit())
+                    .minimumScaleFactor(0.6).lineLimit(1)
+                Text(hero.sub).font(.footnote).foregroundStyle(Theme.secondary)
             }
-            Button(details ? "Weniger anzeigen" : "So setzt sich das zusammen" as LocalizedStringKey) { withAnimation(.snappy) { details.toggle() } }
-                .font(.subheadline.weight(.semibold)).padding(.top, 4)
             if details {
-                VStack(spacing: 8) {
+                VStack(spacing: 16) {
+                    if hero.segments.count > 1 { StackBar(segments: hero.segments) }
                     ForEach(hero.details, id: \.label) { d in
-                        HStack {
-                            Text(d.label).font(d.total ? .subheadline.weight(.bold) : .subheadline)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            if let c = hero.segments.first(where: { abs($0.amount - abs(d.amount)) < 0.005 && !d.total })?.color {
+                                Circle().fill(c).frame(width: 8, height: 8)
+                            }
+                            Text(d.label).font(.callout.weight(d.total ? .semibold : .regular))
                             Spacer()
                             if d.total {
-                                Money(value: d.amount, colored: true, font: .subheadline.monospacedDigit().weight(.bold))
+                                Money(value: d.amount, colored: true, font: .callout.monospacedDigit().weight(.semibold))
                             } else {
-                                Text(verbatim: "\(d.amount > 0 ? "+" : "−")\(Fmt.money(abs(d.amount)))").font(.subheadline.monospacedDigit()).foregroundStyle(d.amount > 0 ? Theme.pos : Theme.text)
+                                Text(verbatim: "\(d.amount > 0 ? "+" : "−")\(Fmt.money(abs(d.amount)))").font(.callout.monospacedDigit().weight(.semibold)).foregroundStyle(d.amount > 0 ? Theme.pos : Theme.text)
                             }
                         }
                     }
                     if let note = hero.note { Text(note).font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading) }
                 }
-                .padding(.top, 4)
+            }
+            if foldable {
+                Button(details ? "Weniger anzeigen" : "So setzt sich das zusammen" as LocalizedStringKey) { withAnimation(.snappy) { details.toggle() } }
+                    .font(.callout.weight(.medium)).foregroundStyle(Theme.accent).buttonStyle(.plain)
             }
         }
-        .card(padding: 20)
-        .background(
-            LinearGradient(colors: [Theme.accent.opacity(0.10), Theme.red.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .clipShape(.rect(cornerRadius: 18))
-        )
+        .card()
     }
 }
 
 // ---------- what is really there ----------
 
-/// Girokonten (sum = available now), PayPal / credit cards / cash separately.
-struct LiquidCard: View {
+/// Full-bleed head of the start page: available now, the curve (past solid, forecast dashed) and
+/// the accounts on glass over its lower edge.
+struct StartHero: View {
     let l: Liquidity
+    let mood: AccountMood?
     var openAccounts: () -> Void = {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("JETZT VERFÜGBAR · GIROKONTEN").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
-            HStack(alignment: .lastTextBaseline, spacing: 18) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Money(value: l.available, font: .system(size: 42, weight: .heavy, design: .default).monospacedDigit())
-                        .minimumScaleFactor(0.5).lineLimit(1)
-                    Text(l.withOverdraft != nil ? "ohne Dispo" : "Guthaben" as LocalizedStringKey).font(.caption).foregroundStyle(Theme.muted)
-                }
-                if let w = l.withOverdraft {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(w < 0 ? "−\(Fmt.money(-w))" : Fmt.money(w))
-                            .font(.system(size: 26, weight: .heavy).monospacedDigit())
-                            .foregroundStyle(w < 0 ? Theme.neg : Theme.muted)
-                            .minimumScaleFactor(0.5).lineLimit(1)
-                        Text("mit Dispo").font(.caption).foregroundStyle(Theme.muted)
-                    }
-                }
+        let light = Ambient(mood?.level ?? .plus)
+        let points = (mood?.past.count ?? 0) + (mood?.future.count ?? 0)
+        VStack(alignment: .leading, spacing: 0) {
+            head
+            if points > 2, let mood {
+                BalanceCurve(past: mood.past, future: mood.future, color: light.accent)
+                    .frame(height: 136)
+                    .padding(.horizontal, -16)
+                    .padding(.bottom, -24)
+            } else {
+                Color.clear.frame(height: 16)
             }
-            Text(l.complete ? "echter Kontostand inkl. aller Buchungen bis heute" : "ohne Konten, deren Stand noch fehlt" as LocalizedStringKey)
-                .font(.subheadline).foregroundStyle(Theme.muted)
-            rows(l.giro)
-            if !l.other.isEmpty { rows(l.other) }
+            rows(l.giro + l.other)
         }
-        .card(padding: 20)
-        .background(
-            LinearGradient(colors: [Theme.accent.opacity(0.10), Theme.red.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .clipShape(.rect(cornerRadius: 18))
-        )
+    }
+
+    private var head: some View {
+        // Everything below zero: "available 0 €" would hide the minus.
+        let minus = l.giro.compactMap(\.balance).filter { $0 < 0 }.reduce(0, +)
+        let unknown = l.giro.allSatisfy { $0.balance == nil }
+        let onlyMinus = l.available < 0.005 && minus < 0
+        return HeroHead(label: onlyMinus ? String(localized: "Im Dispo") : String(localized: "Jetzt verfügbar"), value: unknown ? nil : onlyMinus ? minus : l.available, missing: String(localized: "Stand fehlt"),
+                        sub: unknown ? String(localized: "Trag den Kontostand aus der Banking-App ein – ab dann rechnet finanzbear alle Buchungen mit.") : sub)
+    }
+
+    private var sub: String {
+        var lines: [String] = []
+        switch mood?.level {
+        case .tight: if let d = mood?.date { lines.append(String(localized: "Wird knapp: \(mood?.account ?? "") ab \(Fmt.dayMonth(d)) im Minus")) }
+        case .overdraft: if let a = mood?.account, l.available >= 0.005 { lines.append(String(localized: "\(a) ist im Dispo")) }
+        default: break
+        }
+        // Everything below zero: there is no credit to speak of, only what the overdraft still allows.
+        if lines.isEmpty, l.available >= 0.005 || l.giro.allSatisfy({ ($0.balance ?? 0) >= 0 }) { lines.append(l.complete ? String(localized: "Guthaben auf \(l.giro.count) Girokonten") : String(localized: "ohne Konten, deren Stand noch fehlt")) }
+        if let w = l.withOverdraft { lines.append(String(localized: "mit Dispo \(w < 0 ? "−\(Fmt.money(-w))" : Fmt.money(w))")) }
+        return lines.joined(separator: "\n")
     }
 
     private func rows(_ xs: [LiquidAccount]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(xs.enumerated()), id: \.element.id) { i, a in
                 Button(action: openAccounts) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(a.name).font(.subheadline.weight(.semibold))
-                            Text(Self.sub(a)).font(.caption).foregroundStyle(Theme.muted)
+                    AdaptiveRow {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(a.name).font(.callout.weight(.medium)).lineLimit(1)
+                            Text(Self.sub(a)).font(.footnote).foregroundStyle(Theme.muted)
                         }
-                        Spacer()
+                        Spacer(minLength: 0)
                         if let b = a.balance {
-                            Money(value: b, font: .subheadline.monospacedDigit().weight(.semibold))
+                            Money(value: b, font: .callout.monospacedDigit().weight(.semibold))
                         } else {
                             Text("Stand fehlt").font(.footnote).foregroundStyle(Theme.accent)
                         }
                     }
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 12)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 if i < xs.count - 1 { Divider().overlay(.white.opacity(0.06)) }
             }
         }
-        .padding(.horizontal, 12)
-        .background(.black.opacity(0.18), in: .rect(cornerRadius: 12))
+        .padding(.horizontal, 16).padding(.vertical, 4)
+        // Denser than other cards: the curve runs behind it.
+        .background(.ultraThinMaterial.opacity(0.6), in: .rect(cornerRadius: 24))
+        .card(padding: 0)
     }
 
     /// "im Dispo · Dispo 1.000,00 € · noch 500,00 € verfügbar" / "Stand 05.12.2026" (also for the widgets).
@@ -474,5 +475,48 @@ struct LiquidCard: View {
             return parts.compactMap { $0 }.joined(separator: " · ")
         }
         return a.balanceDate.map { String(localized: "Stand \(Fmt.date($0))") } ?? String(localized: "Stand fehlt")
+    }
+}
+
+/// Sum of the Girokonten as a full-bleed curve: past solid, forecast dashed, a dot for today.
+struct BalanceCurve: View {
+    let past: [AccountMood.Point]
+    let future: [AccountMood.Point]
+    var color: Color = Theme.accent
+
+    var body: some View {
+        let xs = past.map { (balance: $0.balance, ahead: false) } + future.dropFirst(past.isEmpty ? 0 : 1).map { (balance: $0.balance, ahead: true) }
+        let today = max(0, past.count - 1)
+        let low = xs.map(\.balance).min() ?? 0, high = xs.map(\.balance).max() ?? 1
+        let span = max(high - low, 1)
+        Canvas { ctx, size in
+            guard xs.count > 1 else { return }
+            let points = xs.enumerated().map { i, p in
+                CGPoint(x: size.width * CGFloat(i) / CGFloat(xs.count - 1), y: 16 + (size.height - 56) * (1 - (p.balance - low) / span))
+            }
+            func path(_ r: ClosedRange<Int>) -> Path {
+                var p = Path()
+                p.move(to: points[r.lowerBound])
+                for i in r.dropFirst() {
+                    let a = points[i - 1], b = points[i], mid = (a.x + b.x) / 2
+                    p.addCurve(to: b, control1: CGPoint(x: mid, y: a.y), control2: CGPoint(x: mid, y: b.y))
+                }
+                return p
+            }
+            var area = path(0...points.count - 1)
+            area.addLine(to: CGPoint(x: size.width, y: size.height))
+            area.addLine(to: CGPoint(x: 0, y: size.height))
+            area.closeSubpath()
+            ctx.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.50), color.opacity(0)]), startPoint: CGPoint(x: 0, y: 8), endPoint: CGPoint(x: 0, y: size.height)))
+            if today > 0 { ctx.stroke(path(0...today), with: .color(color), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)) }
+            if today < points.count - 1 { ctx.stroke(path(today...points.count - 1), with: .color(color), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round, dash: [1, 6])) }
+            guard !past.isEmpty else { return }
+            let dot = points[today]
+            ctx.fill(Path(ellipseIn: CGRect(x: dot.x - 12, y: dot.y - 12, width: 24, height: 24)), with: .color(color.opacity(0.35)))
+            ctx.fill(Path(ellipseIn: CGRect(x: dot.x - 6, y: dot.y - 6, width: 12, height: 12)), with: .color(.white))
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Verlauf und Vorhersage der Girokonten")
+        .accessibilityValue(future.last.map { "\(Fmt.date($0.date)): \(Fmt.money($0.balance))" } ?? "")
     }
 }

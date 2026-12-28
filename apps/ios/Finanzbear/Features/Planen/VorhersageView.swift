@@ -54,6 +54,7 @@ struct VorhersageView: View {
         }
         .pageBackground()
         .navigationTitle("Vorhersage")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .barTrailing) {
                 Button(table ? "Diagramme" : "Als Tabelle" as LocalizedStringKey) { withAnimation(.snappy) { table.toggle() } }
@@ -91,9 +92,8 @@ struct VorhersageView: View {
         let firstDiff = st.firstDiff
 
         VStack(alignment: .leading, spacing: 16) {
-            if compare {
-                Text(other != nil ? "Planspiel gegen \(baseShort)" : "Planspiel gegen echte Planung" as LocalizedStringKey).font(.title3.weight(.bold)).foregroundStyle(Theme.plan)
-            }
+            HeroHead(label: compare ? String(localized: "Rest pro Monat im Planspiel") : String(localized: "Rest pro Monat"), value: restAvg, color: restAvg < 0 ? Theme.neg : Theme.text,
+                     sub: restDelta.flatMap { abs($0) >= 0.5 ? String(localized: "\(signed($0)) gegenüber \(baseShort)") : nil } ?? String(localized: "im Schnitt über \(months) Monate"))
             if !d.others.isEmpty {
                 Picker("Vergleichen mit", selection: $compareWith) {
                     Text("echter Planung").tag("real")
@@ -122,13 +122,11 @@ struct VorhersageView: View {
                     case (false, false): Text("Ab \(month) bleiben im Planspiel \(amount) pro Monat übrig als in der echten Planung.")
                     }
                 }
-                    .font(.subheadline)
+                    .font(.callout)
                     .card(padding: 14)
             }
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                StatTile(label: "Ø Rest pro Monat (\(months) Monate)", value: Fmt.money(restAvg),
-                         delta: restDelta.flatMap { abs($0) >= 0.5 ? String(localized: "\(signed($0)) gegenüber \(baseShort)") : nil }, good: restDelta.map { $0 > 0 })
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 StatTile(label: "Schuldenfrei am",
                          value: plan.debtFreeOn.map { Fmt.date($0) } ?? (hasDebt ? String(localized: "nach dem Zeitraum") : String(localized: "keine Schulden")),
                          delta: freeDelta.flatMap { $0 != 0 ? ($0 > 0 ? String(localized: "\(abs($0)) Monate früher") : String(localized: "\(abs($0)) Monate später")) : nil },
@@ -147,7 +145,7 @@ struct VorhersageView: View {
 
             if let n = firstNegative {
                 Label(compare ? "Im \(PlanFmt.monthLabel(n.month)) fehlen \(Fmt.money(-n.rest)) im Planspiel." : "Im \(PlanFmt.monthLabel(n.month)) fehlen \(Fmt.money(-n.rest))." as LocalizedStringKey, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline).foregroundStyle(Theme.neg)
+                    .font(.callout).foregroundStyle(Theme.neg)
                     .card(padding: 14)
             }
 
@@ -170,11 +168,11 @@ struct VorhersageView: View {
                     }
                     if hasDebt {
                         chartCard("Restschuld", "Offene Tilgung aller Kredite und Ratenzahlungen am Monatsende",
-                                  PlanMonthChart(months: labels, series: two(\.debtValue)))
+                                  PlanMonthChart(months: labels, series: two(\.debtValue), tint: Theme.orange))
                     }
                     if hasSavings {
                         chartCard("Erspartes", "Guthaben aller Sparkonten am Monatsende",
-                                  PlanMonthChart(months: labels, series: two(\.savingsValue)))
+                                  PlanMonthChart(months: labels, series: two(\.savingsValue), tint: Theme.ice))
                     }
                 }
                 if !plan.debts.isEmpty { debtsCard(plan, base, compare: compare, baseShort: other != nil ? baseShort : String(localized: "Echt")) }
@@ -185,7 +183,7 @@ struct VorhersageView: View {
 
     private func chartCard(_ title: LocalizedStringKey, _ sub: LocalizedStringKey, _ chart: PlanMonthChart) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
+            Text(title).font(.callout.weight(.semibold))
             Text(sub).font(.footnote).foregroundStyle(Theme.muted)
             chart.padding(.top, 6)
         }
@@ -199,9 +197,9 @@ struct VorhersageView: View {
             ForEach(Array(plan.months.enumerated()), id: \.element.month) { i, m in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(PlanFmt.monthLabel(m.month)).font(.subheadline.weight(.semibold))
+                        Text(PlanFmt.monthLabel(m.month)).font(.callout.weight(.semibold))
                         Spacer()
-                        Money(value: m.rest, font: .subheadline.monospacedDigit().weight(.semibold))
+                        Money(value: m.rest, font: .callout.monospacedDigit().weight(.semibold))
                             .foregroundStyle(m.rest < 0 ? Theme.neg : Theme.text)
                     }
                     let cells: [(String, Double?)] = [
@@ -215,7 +213,7 @@ struct VorhersageView: View {
                             ForEach(cells, id: \.0) { c in
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(c.0).font(.caption2).foregroundStyle(Theme.faint)
-                                    Text(c.1.map { Fmt.money($0) } ?? "–").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                                    Text(c.1.map { Fmt.money($0) } ?? "–").font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -235,16 +233,16 @@ struct VorhersageView: View {
         let sorted = plan.debts.sorted { ($0.endDate ?? "9999") < ($1.endDate ?? "9999") }
         let removed = base?.debts.filter { b in !plan.debts.contains { $0.id == b.id } } ?? []
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Kredite & Raten").font(.headline).padding(.bottom, 6)
+            Text("Kredite & Raten").font(.callout.weight(.semibold)).padding(.bottom, 6)
             ForEach(sorted, id: \.id) { d in
                 let b = base?.debts.first { $0.id == d.id }
                 let moved = b != nil && b?.endDate != d.endDate
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(d.name).font(.subheadline.weight(.semibold))
+                        Text(d.name).font(.callout.weight(.semibold))
                         Spacer()
                         Text(d.remaining > 0.005 && d.endDate != nil ? "letzte Rate \(Fmt.date(d.endDate))" : "erledigt" as LocalizedStringKey)
-                            .font(.caption).foregroundStyle(Theme.muted)
+                            .font(.footnote).foregroundStyle(Theme.muted)
                     }
                     HStack(spacing: 12) {
                         kv("Rate", Fmt.money(d.monthlyRate))
@@ -253,7 +251,7 @@ struct VorhersageView: View {
                     }
                     if compare {
                         Text("\(baseShort): \(b.map { $0.endDate.map { Fmt.date($0) } ?? "–" } ?? String(localized: "neu im Planspiel"))")
-                            .font(.caption).foregroundStyle(moved || b == nil ? Theme.plan : Theme.faint)
+                            .font(.footnote).foregroundStyle(moved || b == nil ? Theme.plan : Theme.faint)
                     }
                 }
                 .padding(.vertical, 8)
@@ -261,9 +259,9 @@ struct VorhersageView: View {
             }
             ForEach(removed, id: \.id) { b in
                 HStack {
-                    Text(b.name).font(.subheadline).strikethrough()
+                    Text(b.name).font(.callout).strikethrough()
                     Spacer()
-                    Text("im Planspiel entfernt · \(b.endDate.map { Fmt.date($0) } ?? "–")").font(.caption)
+                    Text("im Planspiel entfernt · \(b.endDate.map { Fmt.date($0) } ?? "–")").font(.footnote)
                 }
                 .foregroundStyle(Theme.muted)
                 .padding(.vertical, 8)
@@ -275,7 +273,7 @@ struct VorhersageView: View {
     private func kv(_ label: LocalizedStringKey, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.caption2).foregroundStyle(Theme.faint)
-            Text(value).font(.caption.monospacedDigit())
+            Text(value).font(.footnote.monospacedDigit())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -290,9 +288,9 @@ struct VorhersageView: View {
                 ForEach(list, id: \.account) { f in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(f.name).font(.subheadline.weight(.semibold))
+                            Text(f.name).font(.callout.weight(.semibold))
                             Spacer()
-                            if let last = f.points.last { Money(value: last.balance, font: .subheadline.monospacedDigit().weight(.semibold)) }
+                            if let last = f.points.last { Money(value: last.balance, font: .callout.monospacedDigit().weight(.semibold)) }
                         }
                         Chart {
                             ForEach(f.points, id: \.date) { p in
@@ -321,7 +319,7 @@ struct VorhersageView: View {
                         Text(abs(f.variablePerMonth) >= 1
                              ? "Tiefster Stand \(Fmt.money(f.min)) am \(Fmt.date(f.minDate)) · übliche Abweichung vom Plan \(Fmt.money(f.variablePerMonth)) / Monat"
                              : "Tiefster Stand \(Fmt.money(f.min)) am \(Fmt.date(f.minDate))" as LocalizedStringKey)
-                            .font(.caption).foregroundStyle(Theme.muted)
+                            .font(.footnote).foregroundStyle(Theme.muted)
                     }
                     .card(padding: 14)
                 }
@@ -380,10 +378,10 @@ private struct StatTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.caption).foregroundStyle(Theme.muted).lineLimit(2, reservesSpace: true)
-            Text(value).font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
+            Text(value).font(.title3.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
             if let delta {
-                Text(delta).font(.caption.weight(.semibold))
+                Text(delta).font(.footnote.weight(.semibold))
                     .foregroundStyle(good == true ? Theme.pos : good == false ? Theme.neg : Theme.faint)
             }
         }
@@ -464,6 +462,10 @@ struct PlanMonthChart: View {
     let series: [Series]
     var detail: ((Int) -> [String])?
     var height: CGFloat = 190
+    /// Color of a single curve (comparisons keep the colors of their series).
+    var tint: Color?
+
+    private func color(_ s: Series) -> Color { series.count == 1 ? tint ?? s.color : s.color }
 
     @State private var selected: Date?
 
@@ -485,14 +487,14 @@ struct PlanMonthChart: View {
         let hasData = series.contains { $0.values.contains { $0 != nil } }
         if hasData {
             VStack(alignment: .leading, spacing: 6) {
-                if same { Text("Im Planspiel genauso wie in der echten Planung.").font(.caption).foregroundStyle(Theme.muted) }
+                if same { Text("Im Planspiel genauso wie in der echten Planung.").font(.footnote).foregroundStyle(Theme.muted) }
                 chart
                 if series.count > 1 {
                     HStack(spacing: 14) {
                         ForEach(series) { s in
                             HStack(spacing: 5) {
                                 RoundedRectangle(cornerRadius: 2).fill(s.color).frame(width: 12, height: 4)
-                                Text(s.label).font(.caption).foregroundStyle(Theme.muted)
+                                Text(s.label).font(.footnote).foregroundStyle(Theme.muted)
                             }
                         }
                     }
@@ -509,14 +511,19 @@ struct PlanMonthChart: View {
             ForEach(series) { s in
                 ForEach(Array(months.enumerated()), id: \.offset) { i, m in
                     if let v = s.values[planSafe: i].flatMap({ $0 }) {
+                        if s.id == series.first?.id {
+                            AreaMark(x: .value("Monat", PlanFmt.monthDate(m)), y: .value("Betrag", v))
+                                .foregroundStyle(LinearGradient(colors: [color(s).opacity(0.35), color(s).opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                                .interpolationMethod(.monotone)
+                        }
                         LineMark(x: .value("Monat", PlanFmt.monthDate(m)), y: .value("Betrag", v), series: .value("Reihe", s.label))
-                            .foregroundStyle(s.color)
+                            .foregroundStyle(color(s))
                             .lineStyle(.init(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                             .interpolationMethod(.monotone)
                     }
                 }
                 if let i = s.values.lastIndex(where: { $0 != nil }), let v = s.values[i] {
-                    PointMark(x: .value("Monat", PlanFmt.monthDate(months[i])), y: .value("Betrag", v)).foregroundStyle(s.color).symbolSize(40)
+                    PointMark(x: .value("Monat", PlanFmt.monthDate(months[i])), y: .value("Betrag", v)).foregroundStyle(color(s)).symbolSize(40)
                 }
             }
             if let i = idx {
@@ -527,7 +534,7 @@ struct PlanMonthChart: View {
                     }
                 ForEach(series) { s in
                     if let v = s.values[planSafe: i].flatMap({ $0 }) {
-                        PointMark(x: .value("Monat", PlanFmt.monthDate(months[i])), y: .value("Betrag", v)).foregroundStyle(s.color).symbolSize(55)
+                        PointMark(x: .value("Monat", PlanFmt.monthDate(months[i])), y: .value("Betrag", v)).foregroundStyle(color(s)).symbolSize(55)
                     }
                 }
             }
@@ -557,12 +564,12 @@ struct PlanMonthChart: View {
 
     private func tooltip(_ i: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(PlanFmt.monthLabel(months[i])).font(.caption.weight(.bold))
+            Text(PlanFmt.monthLabel(months[i])).font(.footnote.weight(.bold))
             ForEach(series) { s in
                 HStack(spacing: 4) {
                     if series.count > 1 { Circle().fill(s.color).frame(width: 6, height: 6) }
                     Text("\(series.count > 1 ? "\(s.label) " : "")\(s.values[planSafe: i].flatMap { $0 }.map { Fmt.money($0) } ?? "–")")
-                        .font(.caption.monospacedDigit())
+                        .font(.footnote.monospacedDigit())
                 }
             }
             if let detail {

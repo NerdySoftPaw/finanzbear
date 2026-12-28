@@ -20,6 +20,7 @@ struct KontenView: View {
     @State private var connectingBank = false
     @State private var sheet: KontenSheet?
     @State private var toast: String?
+    @State private var route: KontenRoute?
 
     init(open: @escaping (Area) -> Void = { _ in }) {
         self.open = open
@@ -44,26 +45,30 @@ struct KontenView: View {
         .pageBackground()
         .navigationTitle("Konten")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(for: KontenRoute.self) { route in
-            switch route {
-            case .ledger(let id): KontenLedgerView(accountId: id, bank: bank)
-            case .open: KontenOpenView(bank: bank)
-            case .rules: KontenRulesView()
-            case .receipts: KontenReceiptsView()
-            case .bank: KontenBankView(bank: bank)
-            case .fints: FintsView()
-            case .ebLocal: EnableBankingLocalView()
-            }
-        }
+        .navigationDestination(for: KontenRoute.self) { destination($0) }
+        .navigationDestination(item: $route) { destination($0) }
         .kontenSheets($sheet, bank: bank, toast: $toast)
         .sheet(isPresented: $connectingBank, onDismiss: { Task { await loadBank() } }) {
-            BankConnectSheet(bank: bank).presentationBackground(Theme.bg).formSheet()
+            BankConnectSheet(bank: bank).sheetGlass().formSheet()
         }
         .kontenToast($toast)
         .task(id: model.store?.planId) { await loadBank() }
         .onChange(of: scenePhase) { _, phase in
             // Back in the app (e.g. after a bank consent elsewhere): show the current connections.
             if phase == .active { Task { await loadBank() } }
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ route: KontenRoute) -> some View {
+        switch route {
+        case .ledger(let id): KontenLedgerView(accountId: id, bank: bank)
+        case .open: KontenOpenView(bank: bank)
+        case .rules: KontenRulesView()
+        case .receipts: KontenReceiptsView()
+        case .bank: KontenBankView(bank: bank)
+        case .fints: FintsView()
+        case .ebLocal: EnableBankingLocalView()
         }
     }
 
@@ -83,35 +88,58 @@ struct KontenView: View {
         let groups = KT.groups(p, derived.accounts, me: store.myPersonId)
         let known = derived.accounts.filter { $0.balance != nil }
         List {
-            if !known.isEmpty {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("ALLE KONTEN · SUMME HEUTE").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
-                        KontenAmount(value: known.reduce(0) { $0 + ($1.balance ?? 0) }, font: .system(size: 36, weight: .heavy).monospacedDigit())
-                            .minimumScaleFactor(0.6).lineLimit(1)
-                    }
-                    .padding(.vertical, 6)
-                }
-                .listRowBackground(Theme.surface)
-            }
             Section {
-                NavigationLink(value: KontenRoute.ledger(nil)) {
-                    KontenNavRow(symbol: "list.bullet.rectangle", tone: .accent, title: String(localized: "Alle Buchungen"), sub: String(localized: "Monatsweise mit Status und Kontostand"))
-                }
-                if !planning {
-                    NavigationLink(value: KontenRoute.open) {
-                        KontenNavRow(symbol: "link", tone: derived.openCount > 0 ? .warn : .pos, title: String(localized: "Offene Buchungen"),
-                                     sub: derived.openCount == 0 ? String(localized: "Alles zugeordnet") : String(localized: "Zuordnen – von Hand, mit Taler oder nach Empfänger"), count: derived.openCount)
+                HeroHead(label: String(localized: "Alle Konten"), value: known.isEmpty ? nil : known.reduce(0) { $0 + ($1.balance ?? 0) }, missing: String(localized: "Stand fehlt"),
+                         sub: known.count < derived.accounts.count ? String(localized: "Summe heute, \(derived.accounts.count - known.count) ohne Stand") : String(localized: "heute, fällige Planzahlungen eingerechnet"))
+                    .bareRow(bottom: 16)
+                AdaptiveColumns(count: planning ? 1 : 3) {
+                    Button { route = .ledger(nil) } label: {
+                        ActionTile(symbol: "list.bullet", tone: .accent, title: String(localized: "Buchungen"), sub: String(localized: "nach Monat"))
                     }
+                    if !planning {
+                        Button { route = .open } label: {
+                            ActionTile(symbol: "link", tone: derived.openCount > 0 ? .warn : .pos, title: String(localized: "Offen"), sub: derived.openCount > 0 ? String(localized: "\(derived.openCount) zuordnen") : String(localized: "erledigt"))
+                        }
+                        Button { route = .rules } label: {
+                            ActionTile(symbol: "arrow.triangle.branch", tone: .accent, title: String(localized: "Regeln"), sub: p.rules.isEmpty ? String(localized: "noch keine") : String(localized: "\(p.rules.count) aktiv"))
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .bareRow()
+            }
+            // One account per person: a single list says the same with less.
+            let flat = groups.allSatisfy { $0.accounts.count == 1 }
+            ForEach(flat ? Array(groups.prefix(1)) : groups) { g in
+                Section {
+                    ForEach(flat ? groups.flatMap(\.accounts) : g.accounts, id: \.id) { a in
+                        NavigationLink(value: KontenRoute.ledger(a.id)) {
+                            KontenAccountRow(a: a, kind: KT.kind(p, a.id), parts: KT.detail(a, link: bank.link(a.id), forecast: derived.forecasts.first { $0.account == a.id }))
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button("Bearbeiten", systemImage: "pencil") { sheet = .account(KT.stored(p, a.id), name: a.name) }.tint(Theme.accent)
+                        }
+                        .swipeActions(edge: .leading) {
+                            Button("Kontostand", systemImage: "eurosign") { sheet = .balance(a.id) }.tint(Theme.pos)
+                        }
+                        .contextMenu {
+                            Button("Kontostand eintragen", systemImage: "eurosign") { sheet = .balance(a.id) }
+                            Button("Konto bearbeiten", systemImage: "pencil") { sheet = .account(KT.stored(p, a.id), name: a.name) }
+                        }
+                    }
+                } header: {
+                    if flat { ListHead(String(localized: "Konten")) } else { ListHead(g.name, g.total.map { Fmt.money($0) }) }
+                }
+                .listRowBackground(Theme.glass)
+            }
+            if !planning {
+                Section {
                     if derived.receipts > 0 {
                         NavigationLink(value: KontenRoute.receipts) {
                             KontenNavRow(symbol: "doc.text.magnifyingglass", tone: .warn, title: String(localized: "Belege fehlen"), sub: String(localized: "\(derived.receipts) Käufe ab 100 € ohne Beleg (Garantie, Steuer)"), count: derived.receipts)
                         }
                     }
-                    NavigationLink(value: KontenRoute.rules) {
-                        KontenNavRow(symbol: "arrow.triangle.branch", tone: .accent, title: String(localized: "Zuordnungsregeln"), sub: p.rules.isEmpty ? String(localized: "noch keine") : String(localized: "\(p.rules.count) aktiv"))
-                    }
-                    if !planning && (Fints.available || bank.enabled || model.local) {
+                    if (Fints.available || bank.enabled || model.local) {
                         Button { connectingBank = true } label: {
                             KontenNavRow(symbol: "plus.circle", tone: .accent, title: String(localized: "Bank verbinden"), sub: String(localized: "Suchen – finanzbear wählt den Weg (FinTS oder Enable Banking)"))
                         }
@@ -134,41 +162,15 @@ struct KontenView: View {
                                          sub: bank.links.isEmpty ? (bank.ownKey ? String(localized: "Kontostand und Buchungen automatisch abrufen") : String(localized: "Eigene Enable-Banking-Anwendung hinterlegen")) : String(localized: "\(bank.links.count) verbunden · \(KT.ago(bank.links.compactMap(\.lastSync).max()))"))
                         }
                     }
-                }
-            }
-            .listRowBackground(Theme.surface)
-            ForEach(groups) { g in
-                Section {
-                    ForEach(g.accounts, id: \.id) { a in
-                        NavigationLink(value: KontenRoute.ledger(a.id)) {
-                            KontenAccountRow(a: a, kind: KT.kind(p, a.id), parts: KT.detail(a, link: bank.link(a.id), forecast: derived.forecasts.first { $0.account == a.id }))
-                        }
-                        .swipeActions(edge: .trailing) {
-                            Button("Bearbeiten", systemImage: "pencil") { sheet = .account(KT.stored(p, a.id), name: a.name) }.tint(Theme.accent)
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button("Kontostand", systemImage: "eurosign") { sheet = .balance(a.id) }.tint(Theme.pos)
-                        }
-                        .contextMenu {
-                            Button("Kontostand eintragen", systemImage: "eurosign") { sheet = .balance(a.id) }
-                            Button("Konto bearbeiten", systemImage: "pencil") { sheet = .account(KT.stored(p, a.id), name: a.name) }
-                        }
-                    }
-                } header: {
-                    HStack {
-                        Text(g.name)
-                        Spacer()
-                        if let t = g.total { Text(Fmt.money(t)).monospacedDigit().foregroundStyle(t < 0 ? Theme.neg : Theme.text) }
-                    }
-                }
-                .listRowBackground(Theme.surface)
+                } header: { ListHead(String(localized: "Bank")) }
+                .listRowBackground(Theme.glass)
             }
             if planning {
                 Section {
                     Text("Buchungen, Zuordnungen und Kontostände sind Tatsachen: Sie werden auch im Planspiel in den echten Daten gespeichert.")
                         .font(.footnote).foregroundStyle(Theme.muted)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             } else {
                 Section {
                     Button { sheet = .account(KT.newAccount(p, me: store.myPersonId), name: "") } label: {
@@ -177,7 +179,7 @@ struct KontenView: View {
                 } footer: {
                     Text("Weiteres Konto: Girokonto, Kreditkarte, PayPal, Tagesgeld, Depot, Bargeld")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         .listStyle(.insetGrouped)
@@ -270,7 +272,7 @@ struct KontenSheets: ViewModifier {
                 }
             }
             .environment(model)
-            .presentationBackground(Theme.bg)
+            .sheetGlass()
             .presentationSizing(.form)
         }
     }
@@ -304,7 +306,7 @@ extension View {
     }
     func kontenToast(_ text: Binding<String?>) -> some View { modifier(KontenToast(text: text)) }
     /// Form/List inside a sheet in the PACE look.
-    func kontenForm() -> some View { scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea()) }
+    func kontenForm() -> some View { formGlass() }
 }
 
 // MARK: - Small views
@@ -313,7 +315,7 @@ struct KontenAmount: View {
     let value: Double
     var font: Font = .subheadline.monospacedDigit().weight(.semibold)
     var body: some View {
-        Text(Fmt.money(value)).font(font).foregroundStyle(value < 0 ? Theme.neg : Theme.text)
+        Text(Fmt.money(value)).font(font).foregroundStyle(value < 0 ? Theme.neg : Theme.text).lineLimit(1).minimumScaleFactor(0.6)
     }
 }
 
@@ -327,8 +329,8 @@ struct KontenNavRow: View {
         HStack(spacing: 12) {
             ToneTile(symbol: symbol, tone: tone)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold))
-                if let sub { Text(sub).font(.caption).foregroundStyle(Theme.muted).lineLimit(2) }
+                Text(title).font(.callout.weight(.semibold))
+                if let sub { Text(sub).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2) }
             }
             Spacer(minLength: 4)
             if count > 0 { CountPill(count: count) }
@@ -357,23 +359,18 @@ struct KontenAccountRow: View {
     let parts: [(text: String, warn: Bool)]
 
     var body: some View {
-        let color = KT.kindColor(kind)
-        HStack(spacing: 12) {
-            Text(String(a.name.prefix(1)).uppercased())
-                .font(.headline)
-                .foregroundStyle(color)
-                .frame(width: 42, height: 42)
-                .background(color.opacity(0.15), in: .rect(cornerRadius: 12))
+        AdaptiveRow {
             VStack(alignment: .leading, spacing: 2) {
-                Text(a.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(line).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                Text(a.name).font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                Text(line).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
             }
-            Spacer(minLength: 6)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 2) {
                 if let b = a.balance {
                     KontenAmount(value: b)
                     if let m = a.monthEnd {
-                        Text("Monatsende \(Fmt.money(m))").font(.caption.monospacedDigit()).foregroundStyle(m < 0 ? Theme.neg : Theme.muted)
+                        Text("Monatsende \(Fmt.money(m))").font(.footnote.monospacedDigit()).foregroundStyle(m < 0 ? Theme.neg : Theme.muted).lineLimit(1).minimumScaleFactor(0.75)
                     }
                 } else {
                     Text("Stand fehlt").font(.footnote).foregroundStyle(Theme.accent)
@@ -384,7 +381,7 @@ struct KontenAccountRow: View {
     }
 
     private var line: AttributedString {
-        var s = AttributedString([KT.kindLabel(kind), a.bank].filter { !$0.isEmpty }.joined(separator: " · "))
+        var s = AttributedString([kind == .giro && !a.bank.isEmpty ? "" : KT.kindLabel(kind), a.bank].filter { !$0.isEmpty }.joined(separator: " · "))
         for p in parts {
             var x = AttributedString(" · \(p.text)")
             if p.warn { x.foregroundColor = Theme.warn }
@@ -421,15 +418,15 @@ struct KontenLedgerRowView: View {
             if let date { DateTile(iso: date) }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text(r.name.isEmpty ? "–" : r.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(r.name.isEmpty ? "–" : r.name).font(.callout.weight(.semibold)).lineLimit(1)
                     DocCount(docs: docs)
                 }
-                Text(sub).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                Text(sub).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 4) {
                 Text(KT.signed(r.amount))
-                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .font(.callout.monospacedDigit().weight(.semibold))
                     .foregroundStyle(r.amount >= 0 ? Theme.pos : Theme.neg)
                 HStack(spacing: 6) {
                     if showBalance, let b = r.balance { Text(Fmt.money(b)).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted) }
@@ -465,14 +462,14 @@ struct KontenBookingRow: View {
             DateTile(iso: b.date)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text(KT.title(b)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(KT.title(b)).font(.callout.weight(.semibold)).lineLimit(1)
                     DocCount(docs: b.documents)
                 }
                 Text([accountName, b.payee.isEmpty ? "" : b.purpose].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                    .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
             }
             Spacer(minLength: 6)
-            Text(KT.signed(b.amount)).font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(b.amount >= 0 ? Theme.pos : Theme.neg)
+            Text(KT.signed(b.amount)).font(.callout.monospacedDigit().weight(.semibold)).foregroundStyle(b.amount >= 0 ? Theme.pos : Theme.neg)
         }
         .contentShape(Rectangle())
     }
@@ -491,8 +488,8 @@ struct KontenRadio: View {
                     .font(.title3)
                     .foregroundStyle(on ? Theme.accent : Theme.faint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                    if let sub { Text(sub).font(.caption).foregroundStyle(Theme.muted) }
+                    Text(title).font(.callout.weight(.semibold)).foregroundStyle(Theme.text)
+                    if let sub { Text(sub).font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 Spacer(minLength: 0)
             }
@@ -516,8 +513,8 @@ struct KontenCheck: View {
                     .font(.title3)
                     .foregroundStyle(on ? Theme.accent : Theme.faint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.subheadline).foregroundStyle(Theme.text)
-                    if let sub { Text(sub).font(.caption).foregroundStyle(subColor) }
+                    Text(title).font(.callout).foregroundStyle(Theme.text)
+                    if let sub { Text(sub).font(.footnote).foregroundStyle(subColor) }
                 }
                 Spacer(minLength: 0)
             }
@@ -554,7 +551,7 @@ struct KontenLedgerView: View {
         .pageBackground()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: "Suchen …")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Suchen …")
         .kontenSheets($sheet, bank: bank, toast: $toast)
         .kontenToast($toast)
         .confirmationDialog(deleting.map { String(localized: "Buchung „\(KT.title($0))“ löschen?") } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { b in
@@ -593,7 +590,11 @@ struct KontenLedgerView: View {
         let today = todayISO()
         List {
             if let accountId, let status = shown.first {
-                Section { header(p, accountId, status) }.listRowBackground(Theme.surface)
+                Section { header(p, accountId, status).bareRow() }
+            } else if accountId == nil {
+                Section {
+                    HeroHead(label: KT.monthTitle(month), value: shown.reduce(0) { $0 + $1.incoming + $1.outgoing }, sub: String(localized: "Eingänge minus Ausgänge")).bareRow()
+                }
             }
             Section {
                 monthNav
@@ -612,13 +613,13 @@ struct KontenLedgerView: View {
             } footer: {
                 if accountId == nil { Text("Überweisungen aufs Gemeinschaftskonto zählen auf beiden Seiten") }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             if !upcoming.isEmpty {
                 Section("Anstehend in diesem Monat (\(upcoming.count))") {
                     ForEach(upcoming.reversed(), id: \.ktId) { r in rowView(p, r, date: r.date) }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             if days.isEmpty && upcoming.isEmpty {
                 Section {
@@ -627,13 +628,13 @@ struct KontenLedgerView: View {
                         Text(q.isEmpty ? "In diesem Monat gibt es noch keine Buchungen." : "Keine Buchung gefunden." as LocalizedStringKey).foregroundStyle(Theme.muted)
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             } else {
                 ForEach(days, id: \.day) { d in
                     Section(d.day == today ? String(localized: "Heute") : Fmt.date(d.day)) {
                         ForEach(d.rows, id: \.ktId) { r in rowView(p, r, date: nil) }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
             }
             if planning {
@@ -641,7 +642,7 @@ struct KontenLedgerView: View {
                     Text("Buchungen, Zuordnungen und Kontostände sind Tatsachen: Sie werden auch im Planspiel in den echten Daten gespeichert.")
                         .font(.footnote).foregroundStyle(Theme.muted)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             Section {
                 VStack(alignment: .leading, spacing: 6) {
@@ -684,7 +685,7 @@ struct KontenLedgerView: View {
     private func legend(_ s: RowStatus, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             KontenStatusBadge(status: s)
-            Text(text).font(.caption).foregroundStyle(Theme.muted)
+            Text(text).font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 
@@ -694,7 +695,7 @@ struct KontenLedgerView: View {
                 .buttonStyle(.borderless).accessibilityLabel("Vormonat")
             Spacer()
             Button { month = String(todayISO().prefix(7)) } label: {
-                Text(verbatim: KT.monthTitle(month)).font(.headline).foregroundStyle(Theme.text)
+                Text(verbatim: KT.monthTitle(month)).font(.callout.weight(.semibold)).foregroundStyle(Theme.text)
             }
             .buttonStyle(.borderless)
             Spacer()
@@ -706,28 +707,21 @@ struct KontenLedgerView: View {
     @ViewBuilder
     private func header(_ p: Project, _ id: String, _ a: AccountStatus) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("KONTOSTAND HEUTE").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.accent)
-            if let b = a.balance {
-                KontenAmount(value: b, font: .system(size: 36, weight: .heavy).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
-            } else {
-                Text("Stand fehlt").font(.title2.weight(.bold)).foregroundStyle(Theme.accent)
-                Text("Trag den Kontostand aus der Banking-App ein – ab dann rechnet finanzbear alle Buchungen mit.").font(.footnote).foregroundStyle(Theme.muted)
-            }
-            if let m = a.monthEnd, a.balance != nil {
-                Text("Monatsende \(Fmt.money(m))").font(.subheadline.monospacedDigit()).foregroundStyle(m < 0 ? Theme.neg : Theme.muted)
-            }
+            HeroHead(label: String(localized: "Kontostand heute"), value: a.balance, color: (a.balance ?? 0) < 0 ? Theme.neg : Theme.text, missing: String(localized: "Stand fehlt"),
+                     sub: a.balance == nil ? String(localized: "Trag den Kontostand aus der Banking-App ein – ab dann rechnet finanzbear alle Buchungen mit.") : a.monthEnd.map { String(localized: "Monatsende \(Fmt.money($0))") })
             let parts = KT.detail(a, link: bank.link(id), forecast: forecast)
             if !parts.isEmpty || a.balanceDate != nil {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let d = a.balanceDate { Text("Stand eingetragen zum \(Fmt.date(d))").font(.caption).foregroundStyle(Theme.muted) }
+                VStack(alignment: .leading, spacing: 4) {
+                    if let d = a.balanceDate { Text("Stand eingetragen zum \(Fmt.date(d))").font(.footnote).foregroundStyle(Theme.muted) }
                     ForEach(Array(parts.enumerated()), id: \.offset) { _, x in
-                        Text(x.text).font(.caption).foregroundStyle(x.warn ? Theme.warn : Theme.muted)
+                        Text(x.text).font(.footnote).foregroundStyle(x.warn ? Theme.warn : Theme.muted)
                     }
                 }
+                .padding(.horizontal, 8)
             }
-            HStack(spacing: 10) {
-                Button("Kontostand eintragen") { sheet = .balance(id) }.buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(.black)
-                Button("Bearbeiten") { sheet = .account(KT.stored(p, id), name: a.name) }.buttonStyle(.bordered).tint(Theme.accent)
+            HStack(spacing: 8) {
+                Button("Kontostand eintragen") { sheet = .balance(id) }.buttonStyle(.primary)
+                Button("Bearbeiten") { sheet = .account(KT.stored(p, id), name: a.name) }.buttonStyle(.soft)
             }
             .controlSize(.small)
             .padding(.top, 4)
@@ -849,10 +843,10 @@ struct KontenBookingSheet: View {
                 }
             }
             .navigationTitle(isNew ? "Buchung eintragen" : "Buchung" as LocalizedStringKey)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem {
                     Button("Speichern") { Task { await submit() } }.disabled(!valid || busy)
                 }
             }
@@ -865,18 +859,13 @@ struct KontenBookingSheet: View {
     @ViewBuilder
     private func form(_ p: Project) -> some View {
         Form {
+            Section { BigAmountField(text: $amountText, autofocus: isNew).bareRow() }
             Section {
                 Picker("Richtung", selection: $out) {
                     Text("Ausgang").tag(true)
                     Text("Eingang").tag(false)
                 }
                 .pickerStyle(.segmented)
-                LabeledContent("Betrag") {
-                    TextField("0,00", text: $amountText)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .monospacedDigit()
-                }
                 DatePicker("Datum", selection: KT.dateBinding($b.date), displayedComponents: .date)
                 Picker("Konto", selection: $b.account) {
                     ForEach(KT.accountOptions(p, keep: b.account), id: \.id) { o in Text(o.name).tag(o.id) }
@@ -884,7 +873,7 @@ struct KontenBookingSheet: View {
                 TextField(out ? "Empfänger" : "Von" as LocalizedStringKey, text: $b.payee)
                 TextField("Verwendungszweck", text: $b.purpose, axis: .vertical)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             if KT.isReturnPair(initial.matched) {
                 returnSection(p)
@@ -906,7 +895,7 @@ struct KontenBookingSheet: View {
                         Text("finanzbear merkt sich den Absender – künftige Überweisungen von dort werden automatisch erkannt.")
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
 
             if out {
@@ -925,7 +914,7 @@ struct KontenBookingSheet: View {
                         ForEach(Self.taxes, id: \.self) { t in Text(Self.taxLabel(t)).tag(t) }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
 
             Section {
@@ -941,7 +930,7 @@ struct KontenBookingSheet: View {
                     }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             DocumentsSection(documents: $b.documents, suggest: KT.title(b), header: String(localized: "Belege"))
 
@@ -949,7 +938,7 @@ struct KontenBookingSheet: View {
                 Section {
                     Button("Buchung löschen", role: .destructive) { confirmDelete = true }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         .kontenForm()
@@ -986,7 +975,7 @@ struct KontenBookingSheet: View {
         } header: {
             Text("Rücklastschrift")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     @ViewBuilder
@@ -1028,7 +1017,7 @@ struct KontenBookingSheet: View {
         } header: {
             Text("Gehört zu")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     @ViewBuilder
@@ -1051,7 +1040,7 @@ struct KontenBookingSheet: View {
             Text("Summe \(Fmt.money(sum)) von \(Fmt.money(absAmount))")
                 .foregroundStyle(abs(sum - absAmount) < 0.01 ? Theme.muted : Theme.warn)
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     // ---------- engine ----------
@@ -1180,13 +1169,13 @@ struct KontenAccountSheet: View {
                 }
             }
             .navigationTitle(isNew ? String(localized: "Neues Konto") : (name.isEmpty ? String(localized: "Konto") : name))
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Speichern") { Task { await save(a) } } }
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem { Button("Speichern") { Task { await save(a) } } }
             }
             .sheet(isPresented: $connecting) {
-                KontenConnectSheet(account: a.id, bank: bank).presentationBackground(Theme.bg).formSheet()
+                KontenConnectSheet(account: a.id, bank: bank).sheetGlass().formSheet()
             }
         }
     }
@@ -1220,7 +1209,7 @@ struct KontenAccountSheet: View {
             } footer: {
                 Text("Ab diesem Stand rechnet finanzbear alle Buchungen mit: laut Plan fällige Zahlungen, Kontoauszüge und deine eigenen Buchungen.")
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             Section {
                 TextField(name.isEmpty ? String(localized: "Name, z. B. ING Girokonto, Visa, PayPal Kevin") : name, text: $a.name)
@@ -1250,7 +1239,7 @@ struct KontenAccountSheet: View {
                     }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             Section {
                 TextField("Bank, z. B. Sparkasse", text: $a.bank)
@@ -1260,21 +1249,21 @@ struct KontenAccountSheet: View {
             } footer: {
                 Text("Mit der IBAN wird ein Kontoauszug beim Import automatisch diesem Konto zugeordnet.")
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             Section {
                 DisclosureGroup("Umbuchungen erkennen") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Weitere Kennungen (Kartennummer, PayPal-Kennung …)").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Weitere Kennungen (Kartennummer, PayPal-Kennung …)").font(.footnote).foregroundStyle(Theme.muted)
                         TextField("durch Komma getrennt", text: $identifiers).autocorrectionDisabled()
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Buchungen anderer Konten mit diesem Text sind Umbuchungen hierher").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Buchungen anderer Konten mit diesem Text sind Umbuchungen hierher").font(.footnote).foregroundStyle(Theme.muted)
                         TextField("z. B. PayPal Europe, Kreditkartenabrechnung", text: $patterns).autocorrectionDisabled()
                     }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             if main && a.id != KT.joint {
                 Section {
@@ -1285,7 +1274,7 @@ struct KontenAccountSheet: View {
                 } footer: {
                     Text("Überweisungen aufs Gemeinschaftskonto zählen für den Folgemonat ab diesem Tag.")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
 
             if bank.enabled && !planning { bankSection }
@@ -1295,21 +1284,21 @@ struct KontenAccountSheet: View {
                 Section("Importierte Kontoauszüge (\(periods.count))") {
                     ForEach(periods, id: \.key) { f, t in
                         HStack {
-                            Text(verbatim: "\(Fmt.date(f)) – \(Fmt.date(t))").font(.subheadline.monospacedDigit())
+                            Text(verbatim: "\(Fmt.date(f)) – \(Fmt.date(t))").font(.callout.monospacedDigit())
                             Spacer()
                             Button("Zeitraum entfernen", systemImage: "xmark.circle.fill") { a.statements.removeValue(forKey: f) }
                                 .labelStyle(.iconOnly).foregroundStyle(Theme.neg).buttonStyle(.borderless)
                         }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
 
             if !main && !isNew {
                 Section {
                     Button("Konto archivieren (Buchungen bleiben erhalten)", role: .destructive) { confirmArchive = true }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 .confirmationDialog("Konto archivieren?", isPresented: $confirmArchive, titleVisibility: .visible) {
                     Button("Archivieren", role: .destructive) {
                         Task {
@@ -1332,9 +1321,9 @@ struct KontenAccountSheet: View {
         Section {
             if let link = bank.link(initial.id) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text([link.aspspName, link.iban.isEmpty ? "" : KT.maskIban(link.iban)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline.weight(.semibold))
-                    Text("Abgerufen \(KT.ago(link.lastSync)) · Freigabe bis \(KT.day(link.validUntil))").font(.caption).foregroundStyle(Theme.muted)
-                    if let e = link.lastError { Text(e).font(.caption).foregroundStyle(Theme.warn) }
+                    Text([link.aspspName, link.iban.isEmpty ? "" : KT.maskIban(link.iban)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.callout.weight(.semibold))
+                    Text("Abgerufen \(KT.ago(link.lastSync)) · Freigabe bis \(KT.day(link.validUntil))").font(.footnote).foregroundStyle(Theme.muted)
+                    if let e = link.lastError { Text(e).font(.footnote).foregroundStyle(Theme.warn) }
                 }
                 Button("Neu verbinden") { connecting = true }.disabled(!bank.ownKey)
                 Button("Trennen", role: .destructive) { confirmDisconnect = true }
@@ -1351,7 +1340,7 @@ struct KontenAccountSheet: View {
         } header: {
             Text("Bankverbindung")
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private func setKind(_ p: Project, _ k: AccountKind) {
@@ -1388,25 +1377,20 @@ struct KontenBalanceSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section { BigAmountField(label: "Kontostand", text: $text, autofocus: true, signed: true).bareRow() }
                 Section {
-                    LabeledContent("Kontostand") {
-                        TextField("aus der Banking-App", text: $text)
-                            .keyboardType(.numbersAndPunctuation)
-                            .multilineTextAlignment(.trailing)
-                            .monospacedDigit()
-                    }
                     DatePicker("am Ende von", selection: KT.dateBinding($date), displayedComponents: .date)
                 } footer: {
                     Text("Ab diesem Stand rechnet finanzbear alle Buchungen mit: laut Plan fällige Zahlungen, Kontoauszüge und deine eigenen Buchungen.")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             .kontenForm()
             .navigationTitle(model.store?.project.map { KT.accountName($0, accountId) } ?? String(localized: "Kontostand"))
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Speichern") { Task { await save() } } }
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem { Button("Speichern") { Task { await save() } } }
             }
             .onAppear {
                 guard !loaded, let p = model.store?.project else { return }
@@ -1476,7 +1460,7 @@ struct KontenOpenView: View {
                     }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             if open.isEmpty {
                 Section {
                     HStack(spacing: 14) {
@@ -1484,7 +1468,7 @@ struct KontenOpenView: View {
                         Text("Keine offenen Buchungen – alles zugeordnet.").foregroundStyle(Theme.muted)
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             ForEach(months, id: \.month) { m in
                 Section("\(KT.monthTitle(m.month)) (\(m.list.count))") {
@@ -1496,7 +1480,7 @@ struct KontenOpenView: View {
                             }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         .listStyle(.insetGrouped)
@@ -1565,10 +1549,10 @@ struct KontenTalerSheet: View {
                 }
             }
             .navigationTitle("Taler ordnet zu")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem {
                     Button("\(picks.count) übernehmen") { Task { await apply() } }.disabled(picks.isEmpty || busy)
                 }
             }
@@ -1580,7 +1564,7 @@ struct KontenTalerSheet: View {
     private func content(_ p: Project) -> some View {
         List {
             if !loaded {
-                Section { ProgressView("Suche offene Zahlungen …") }.listRowBackground(Theme.surface)
+                Section { ProgressView("Suche offene Zahlungen …") }.listRowBackground(Theme.glass)
             } else if rows.isEmpty && suggestions != nil {
                 Section {
                     HStack(alignment: .top, spacing: 14) {
@@ -1591,7 +1575,7 @@ struct KontenTalerSheet: View {
                             .font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             } else {
                 Section {
                     Text("Offene geplante Zahlungen mit möglichen Buchungen (ähnlicher Betrag und Datum, gleiches Konto). Wähle die passende Buchung – ★ ist Talers Vorschlag. Was du bestätigst, erkennt finanzbear künftig von selbst.")
@@ -1605,25 +1589,25 @@ struct KontenTalerSheet: View {
                         Text("Taler ist gerade nicht erreichbar (\(error)) – du kannst selbst auswählen.").font(.footnote).foregroundStyle(Theme.warn)
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 ForEach(rows) { r in rowSection(p, r) }
             }
             if !without.isEmpty {
                 Section {
                     DisclosureGroup("Ohne passende Buchung (\(without.count))") {
                         Text("Keine offene Buchung auf dem Konto innerhalb von ±45 Tagen (andere Person bzw. anderes Konto im Plan?):")
-                            .font(.caption).foregroundStyle(Theme.muted)
+                            .font(.footnote).foregroundStyle(Theme.muted)
                         ForEach(without, id: \.ktKey) { e in
                             HStack {
-                                Text(Fmt.date(e.date)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
-                                Text(e.name).font(.subheadline)
+                                Text(Fmt.date(e.date)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
+                                Text(e.name).font(.callout)
                                 Spacer()
-                                Text(Fmt.money(e.amount)).font(.subheadline.monospacedDigit())
+                                Text(Fmt.money(e.amount)).font(.callout.monospacedDigit())
                             }
                         }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         .kontenForm()
@@ -1654,31 +1638,31 @@ struct KontenTalerSheet: View {
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(chosen.map { bookingLabel(p, $0) } ?? String(localized: "Buchung wählen")).font(.subheadline)
+                    Text(chosen.map { bookingLabel(p, $0) } ?? String(localized: "Buchung wählen")).font(.callout)
                 }
             }
             .pickerStyle(.navigationLink)
             if let s {
-                Text("★ Taler: \(s.sure ? String(localized: "sicher") : String(localized: "vermutlich")) · \(s.reason)").font(.caption).foregroundStyle(Theme.accent)
+                Text("★ Taler: \(s.sure ? String(localized: "sicher") : String(localized: "vermutlich")) · \(s.reason)").font(.footnote).foregroundStyle(Theme.accent)
             }
             if let chosen {
                 if let rule = rules[k] {
-                    Toggle(rule.iban.isEmpty ? String(localized: "Künftig immer so zuordnen („\(rule.payee)“)") : String(localized: "Künftig immer so zuordnen (gleiche IBAN)"), isOn: KT.member($always, k)).font(.subheadline)
+                    Toggle(rule.iban.isEmpty ? String(localized: "Künftig immer so zuordnen („\(rule.payee)“)") : String(localized: "Künftig immer so zuordnen (gleiche IBAN)"), isOn: KT.member($always, k)).font(.callout)
                 }
                 if chosen.account != r.e.account && !r.e.entity.hasPrefix("fuel:") {
-                    Toggle("läuft über \(KT.accountName(p, chosen.account)) – im Plan umstellen (statt \(KT.accountName(p, r.e.account)))", isOn: KT.member($moves, k)).font(.subheadline)
+                    Toggle("läuft über \(KT.accountName(p, chosen.account)) – im Plan umstellen (statt \(KT.accountName(p, r.e.account)))", isOn: KT.member($moves, k)).font(.callout)
                 }
                 if r.e.kind != .debt && abs(abs(chosen.amount) - r.e.amount) > max(r.e.amount * 0.05, 1) {
-                    Toggle("Neuen Betrag \(Fmt.money(abs(chosen.amount))) im Plan übernehmen (statt \(Fmt.money(r.e.amount)))", isOn: KT.member($adopt, k)).font(.subheadline)
+                    Toggle("Neuen Betrag \(Fmt.money(abs(chosen.amount))) im Plan übernehmen (statt \(Fmt.money(r.e.amount)))", isOn: KT.member($adopt, k)).font(.callout)
                 }
             }
         } header: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(r.e.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).textCase(nil)
-                Text("fällig \(Fmt.date(r.e.date)) · \(Fmt.money(r.e.amount))").font(.caption).textCase(nil)
+                Text(r.e.name).font(.callout.weight(.semibold)).foregroundStyle(Theme.text).textCase(nil)
+                Text("fällig \(Fmt.date(r.e.date)) · \(Fmt.money(r.e.amount))").font(.footnote).textCase(nil)
             }
         }
-        .listRowBackground(picks[k] != nil ? Theme.surface2 : Theme.surface)
+        .listRowBackground(picks[k] != nil ? Color.white.opacity(0.14) : Theme.glass)
     }
 
     private func bookingLabel(_ p: Project, _ b: Booking) -> String {
@@ -1809,22 +1793,22 @@ struct KontenBulkSheet: View {
                     Text("Offene Buchungen der letzten vier Monate, gruppiert nach Empfänger. Eine Entscheidung gilt für die ganze Gruppe; mit „als Regel merken“ werden künftige Buchungen automatisch so behandelt.")
                         .font(.footnote).foregroundStyle(Theme.muted)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 if let groups, let p = model.store?.project {
                     if groups.isEmpty {
                         Section { Label("Keine offenen Buchungen – alles zugeordnet.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.pos) }
-                            .listRowBackground(Theme.surface)
+                            .listRowBackground(Theme.glass)
                     }
                     ForEach(groups.prefix(40)) { g in groupSection(p, g) }
                 } else {
-                    Section { ProgressView("Gruppiere Buchungen …") }.listRowBackground(Theme.surface)
+                    Section { ProgressView("Gruppiere Buchungen …") }.listRowBackground(Theme.glass)
                 }
             }
             .kontenForm()
             .navigationTitle("Nach Empfänger zuordnen")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+                CancelItem { Button("Fertig") { dismiss() } }
             }
             .task { await load() }
         }
@@ -1837,11 +1821,11 @@ struct KontenBulkSheet: View {
         Section {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(g.label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(g.label).font(.callout.weight(.semibold)).lineLimit(1)
                     Spacer()
-                    Text("\(g.ids.count)× · \(Fmt.money(g.total))").font(.subheadline.monospacedDigit()).foregroundStyle(g.total >= 0 ? Theme.pos : Theme.text)
+                    Text("\(g.ids.count)× · \(Fmt.money(g.total))").font(.callout.monospacedDigit()).foregroundStyle(g.total >= 0 ? Theme.pos : Theme.text)
                 }
-                Text(g.accounts.map { KT.accountName(p, $0) }.joined(separator: ", ")).font(.caption).foregroundStyle(Theme.muted)
+                Text(g.accounts.map { KT.accountName(p, $0) }.joined(separator: ", ")).font(.footnote).foregroundStyle(Theme.muted)
             }
             if let msg = done[k] {
                 Label(msg, systemImage: "checkmark").font(.footnote).foregroundStyle(Theme.pos)
@@ -1866,7 +1850,7 @@ struct KontenBulkSheet: View {
                     .disabled(a.isEmpty || busy)
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private func load() async {
@@ -1951,15 +1935,15 @@ struct KontenRulesView: View {
                 Text("Buchungen eines Empfängers gehören immer zu einem Planeintrag. Neue Bankbuchungen werden damit sofort beim Abruf zugeordnet – auch wenn niemand die App offen hat. Regeln entstehen beim Zuordnen über „Künftig immer so zuordnen“.")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             Section(rules.isEmpty ? "noch keine" : "\(rules.count) aktiv" as LocalizedStringKey) {
                 ForEach(rules, id: \.id) { r in
                     Button { sheet = .rule(r, isNew: false) } label: {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(title(r) + " → " + KT.targetName(p, r.target)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                            Text(title(r) + " → " + KT.targetName(p, r.target)).font(.callout.weight(.semibold)).foregroundStyle(Theme.text)
                             Text([r.account.isEmpty ? String(localized: "alle Konten") : KT.accountName(p, r.account), "±\(Int((r.tolerance * 100).rounded())) %", hits[r.id].map { String(localized: "\($0) Buchungen") }]
                                 .compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Theme.muted)
+                                .font(.footnote).foregroundStyle(Theme.muted)
                         }
                         .contentShape(Rectangle())
                     }
@@ -1969,14 +1953,14 @@ struct KontenRulesView: View {
                     }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             Section {
                 Button("Regel hinzufügen", systemImage: "plus") { sheet = .rule(KT.rule("", payee: ""), isNew: true) }
                 if !rules.isEmpty {
                     Button("Jetzt anwenden", systemImage: "play") { Task { await applyNow() } }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -2034,10 +2018,10 @@ struct KontenRuleSheet: View {
                 if let p = model.store?.project { form(p) } else { ProgressView() }
             }
             .navigationTitle(isNew ? "Neue Zuordnungsregel" : "Zuordnungsregel" as LocalizedStringKey)
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Speichern") { Task { await save() } }.disabled(!valid) }
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem { Button("Speichern") { Task { await save() } }.disabled(!valid) }
             }
         }
     }
@@ -2053,7 +2037,7 @@ struct KontenRuleSheet: View {
                 }
                 .pickerStyle(.navigationLink)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             Section {
                 LabeledContent("Empfänger enthält") { TextField("z. B. Hausverwaltung", text: $r.payee).multilineTextAlignment(.trailing) }
                 LabeledContent("oder IBAN") {
@@ -2061,7 +2045,7 @@ struct KontenRuleSheet: View {
                 }
                 LabeledContent("Verwendungszweck enthält") { TextField("optional", text: $r.purpose).multilineTextAlignment(.trailing) }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             Section {
                 Picker("Konto", selection: $r.account) {
                     Text("alle Konten").tag("")
@@ -2071,12 +2055,12 @@ struct KontenRuleSheet: View {
                     ForEach([0.05, 0.1, 0.3, 0.5, 1], id: \.self) { t in Text("±\(Int((t * 100).rounded())) %").tag(t) }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             if !isNew {
                 Section {
                     Button("Regel löschen", role: .destructive) { Task { await remove() } }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         .kontenForm()
@@ -2138,20 +2122,20 @@ struct KontenReceiptsView: View {
             Section {
                 Text("\(list.count) Käufe ab 100 € ohne Beleg (Garantie, Steuer)").font(.footnote).foregroundStyle(Theme.muted)
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             if list.isEmpty {
                 Section {
                     Label("Für alle größeren Käufe liegt ein Beleg vor.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.pos)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             Section {
                 ForEach(list, id: \.id) { b in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(b.payee.isEmpty ? (b.purpose.isEmpty ? "–" : b.purpose) : b.payee).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text("\(Fmt.date(b.date)) · \(KT.accountName(p, b.account))").font(.caption).foregroundStyle(Theme.muted)
+                                Text(b.payee.isEmpty ? (b.purpose.isEmpty ? "–" : b.purpose) : b.payee).font(.callout.weight(.semibold)).lineLimit(1)
+                                Text("\(Fmt.date(b.date)) · \(KT.accountName(p, b.account))").font(.footnote).foregroundStyle(Theme.muted)
                             }
                             Spacer()
                             KontenAmount(value: b.amount)
@@ -2166,10 +2150,10 @@ struct KontenReceiptsView: View {
                                 ) { busy in
                                     Text(busy ? "Lädt …" : "Beleg hinzufügen" as LocalizedStringKey)
                                 }
-                                .buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(.black)
+                                .buttonStyle(.primary)
                             }
                             Button("Kein Beleg nötig") { Task { await dismissReceipt(b) } }
-                                .buttonStyle(.bordered).tint(Theme.accent)
+                                .buttonStyle(.soft)
                         }
                         .controlSize(.small)
                     }
@@ -2179,7 +2163,7 @@ struct KontenReceiptsView: View {
                     }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -2339,7 +2323,7 @@ struct KontenBankView: View {
             }
         }
         .sheet(item: $connectFor) { t in
-            KontenConnectSheet(account: t.id, bank: bank).presentationBackground(Theme.bg).formSheet()
+            KontenConnectSheet(account: t.id, bank: bank).sheetGlass().formSheet()
         }
         .sheet(isPresented: Binding(get: { toFints != nil }, set: { if !$0 { toFints = nil } }), onDismiss: { Task { await bank.reload() } }) {
             if let (l, fb) = toFints {
@@ -2365,16 +2349,16 @@ struct KontenBankView: View {
                 }
                 if let e = bank.error { Text(e).font(.footnote).foregroundStyle(Theme.neg) }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
             if !bank.links.isEmpty {
                 Section("Verbunden") {
                     ForEach(bank.links, id: \.account) { l in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(KT.accountName(p, l.account)).font(.subheadline.weight(.semibold))
-                            Text([l.aspspName, l.iban.isEmpty ? "" : KT.maskIban(l.iban)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted)
+                            Text(KT.accountName(p, l.account)).font(.callout.weight(.semibold))
+                            Text([l.aspspName, l.iban.isEmpty ? "" : KT.maskIban(l.iban)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(Theme.muted)
                             Text(l.daysLeft < 0 ? "Bankfreigabe abgelaufen – neu verbinden" : "Abgerufen \(KT.ago(l.lastSync)) · Freigabe bis \(KT.day(l.validUntil))" as LocalizedStringKey)
-                                .font(.caption).foregroundStyle(l.daysLeft <= 14 ? Theme.warn : Theme.muted)
-                            if let e = l.lastError { Text(e).font(.caption).foregroundStyle(Theme.warn) }
+                                .font(.footnote).foregroundStyle(l.daysLeft <= 14 ? Theme.warn : Theme.muted)
+                            if let e = l.lastError { Text(e).font(.footnote).foregroundStyle(Theme.warn) }
                         }
                         .swipeActions(edge: .trailing) {
                             Button("Trennen", systemImage: "link.badge.plus", role: .destructive) { disconnecting = l }
@@ -2398,7 +2382,7 @@ struct KontenBankView: View {
                         }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             let free = KT.accountOptions(p).filter { !linked.contains($0.id) }
             if !free.isEmpty && bank.ownKey {
@@ -2408,14 +2392,14 @@ struct KontenBankView: View {
                             HStack {
                                 Text(o.name).foregroundStyle(Theme.text)
                                 Spacer()
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.faint)
+                                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.faint)
                             }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
         }
         .listStyle(.insetGrouped)
@@ -2462,7 +2446,7 @@ struct KontenConnectSheet: View {
                 } footer: {
                     Text("Du meldest dich in Safari bei deiner Bank an. Danach zurück zu finanzbear – die Verbindung erscheint hier.")
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 Section {
                     if banks == nil && error == nil {
                         ProgressView("Lade Banken …")
@@ -2486,14 +2470,14 @@ struct KontenConnectSheet: View {
                     }
                     if let error { Text(error).font(.footnote).foregroundStyle(Theme.neg) }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             .kontenForm()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Bank suchen, z. B. Sparkasse")
             .navigationTitle("Mit Bank verbinden")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                CancelItem { Button("Abbrechen") { dismiss() } }
             }
             .task {
                 if let preset { await connect(preset) }
@@ -2587,10 +2571,10 @@ struct KontenImportSheet: View {
                 if let p = model.store?.project { form(p) } else { ProgressView() }
             }
             .navigationTitle("Kontoauszug")
-            .navigationBarTitleDisplayMode(.inline)
+            .sheetTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                CancelItem { Button("Abbrechen") { dismiss() } }
+                SaveItem {
                     Button("Abgleich übernehmen") { Task { await apply() } }
                         .disabled(result == nil || busy || (chosen.isEmpty && markOpen.isEmpty && !keep))
                 }
@@ -2614,7 +2598,7 @@ struct KontenImportSheet: View {
                 if busy { ProgressView() }
                 if let error { Text(error).font(.footnote).foregroundStyle(Theme.neg) }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
 
             if let result {
                 Section {
@@ -2628,17 +2612,17 @@ struct KontenImportSheet: View {
                         }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
 
                 let sure = result.matches.filter { $0.confidence == "sure" }
                 let check = result.matches.filter { $0.confidence != "sure" }
                 if !sure.isEmpty {
                     Section("Sicher zugeordnet (\(sure.count))") { ForEach(sure, id: \.expected.ktKey) { candidateRow($0) } }
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(Theme.glass)
                 }
                 if !check.isEmpty {
                     Section("Bitte prüfen (\(check.count))") { ForEach(check, id: \.expected.ktKey) { candidateRow($0) } }
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(Theme.glass)
                 }
                 if !result.missing.isEmpty {
                     Section("Nicht im Kontoauszug (\(result.missing.count))") {
@@ -2646,21 +2630,21 @@ struct KontenImportSheet: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 6) {
                                     Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.warn)
-                                    Text(e.name).font(.subheadline.weight(.semibold))
+                                    Text(e.name).font(.callout.weight(.semibold))
                                     Text(Self.kindLabel[e.kind] ?? "").font(.caption2).foregroundStyle(Theme.muted)
                                 }
-                                Text("fällig \(Fmt.date(e.date)) · \(Fmt.money(e.amount)) – evtl. anderes Konto?").font(.caption).foregroundStyle(Theme.muted)
+                                Text("fällig \(Fmt.date(e.date)) · \(Fmt.money(e.amount)) – evtl. anderes Konto?").font(.footnote).foregroundStyle(Theme.muted)
                                 if e.kind == .debt {
-                                    Toggle("Rate als offen markieren", isOn: KT.member($markOpen, e.ktKey)).font(.subheadline)
+                                    Toggle("Rate als offen markieren", isOn: KT.member($markOpen, e.ktKey)).font(.callout)
                                 }
                             }
                         }
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
                 if result.matches.isEmpty && result.missing.isEmpty {
                     Section { Text("In diesem Zeitraum erwartet der Plan keine (weiteren) Zahlungen.").foregroundStyle(Theme.muted) }
-                        .listRowBackground(Theme.surface)
+                        .listRowBackground(Theme.glass)
                 }
             }
         }
@@ -2677,9 +2661,9 @@ struct KontenImportSheet: View {
                 KT.toggle(&chosen, k)
             }
             if m.amountDiffers {
-                Text("Betrag weicht ab (\(Fmt.money(abs(m.tx.amount))) statt \(Fmt.money(e.amount)))").font(.caption).foregroundStyle(Theme.warn)
+                Text("Betrag weicht ab (\(Fmt.money(abs(m.tx.amount))) statt \(Fmt.money(e.amount)))").font(.footnote).foregroundStyle(Theme.warn)
                 if e.kind != .debt && chosen.contains(k) {
-                    Toggle("im Plan übernehmen", isOn: KT.member($adopt, k)).font(.subheadline)
+                    Toggle("im Plan übernehmen", isOn: KT.member($adopt, k)).font(.callout)
                 }
             }
         }

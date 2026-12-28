@@ -13,6 +13,8 @@ final class AppModel {
     private(set) var plans: [PlanInfo] = []
     private(set) var offline = false
     private(set) var store: PlanStore?
+    /// State of the Girokonten: the ambient light of the pages and the curve on the start page.
+    private(set) var mood: AccountMood?
 
     /// Local mode: no account, no server – everything stays on this device.
     private(set) var local: Bool = UserDefaults.standard.bool(forKey: AppModel.localKey) {
@@ -65,6 +67,13 @@ final class AppModel {
             Self.launchCostId = nil
         }
         Self.live = self
+    }
+
+    /// Called whenever the plan changed (MainView).
+    func refreshMood() async {
+        guard let store, let project = store.project else { mood = nil; return }
+        let new: AccountMood? = try? await Engine.shared.call("mood.accountMood", [project, todayISO()])
+        if !Task.isCancelled { mood = new }
     }
 
     // ---------- deep links ----------

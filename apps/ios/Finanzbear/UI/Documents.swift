@@ -171,8 +171,8 @@ struct DocumentsSection: View {
                     HStack(spacing: 12) {
                         DocThumb(planId: planId, id: id)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: d.title.isEmpty ? String(localized: "Dokument \(id)") : d.title).font(.subheadline).foregroundStyle(Theme.text).lineLimit(2)
-                            if let added = d.added { Text("verknüpft am \(Fmt.date(added))").font(.caption).foregroundStyle(Theme.muted) }
+                            Text(verbatim: d.title.isEmpty ? String(localized: "Dokument \(id)") : d.title).font(.callout).foregroundStyle(Theme.text).lineLimit(2)
+                            if let added = d.added { Text("verknüpft am \(Fmt.date(added))").font(.footnote).foregroundStyle(Theme.muted) }
                         }
                         Spacer()
                         if loadingDoc == id || reading == id { ProgressView() } else { Image(systemName: "eye").foregroundStyle(Theme.muted) }
@@ -210,7 +210,7 @@ struct DocumentsSection: View {
         } footer: {
             if let footer { Text(footer) }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
     }
 
     private func link(_ d: PaperlessDoc) {
@@ -353,7 +353,7 @@ struct DocumentAddMenu<MenuLabel: View>: View {
                     searching = false
                 }
             }
-            .presentationBackground(Theme.bg)
+            .sheetGlass()
             .formSheet()
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image]) { result in
@@ -431,7 +431,7 @@ struct PaperlessSearch: View {
     var body: some View {
         List {
             if let error {
-                Section { Text(error).font(.footnote).foregroundStyle(Theme.neg) }.listRowBackground(Theme.surface)
+                Section { Text(error).font(.footnote).foregroundStyle(Theme.neg) }.listRowBackground(Theme.glass)
             }
             Section(q.isEmpty ? "Neueste Dokumente" : "Treffer" as LocalizedStringKey) {
                 if let hits {
@@ -442,7 +442,7 @@ struct PaperlessSearch: View {
                             HStack {
                                 Text(d.title).foregroundStyle(isLinked ? Theme.muted : Theme.text).lineLimit(2)
                                 Spacer()
-                                if isLinked { Image(systemName: "checkmark").foregroundStyle(Theme.accent) } else if let c = d.created { Text(Fmt.date(c)).font(.caption).foregroundStyle(Theme.muted) }
+                                if isLinked { Image(systemName: "checkmark").foregroundStyle(Theme.accent) } else if let c = d.created { Text(Fmt.date(c)).font(.footnote).foregroundStyle(Theme.muted) }
                             }
                         }
                         .disabled(isLinked)
@@ -451,15 +451,14 @@ struct PaperlessSearch: View {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 }
             }
-            .listRowBackground(Theme.surface)
+            .listRowBackground(Theme.glass)
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.bg)
+        .formGlass()
         .navigationTitle("Dokument verknüpfen")
-        .navigationBarTitleDisplayMode(.inline)
+        .sheetTitle()
         .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: "In Paperless suchen …")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } }
+            CancelItem { Button("Schließen") { dismiss() } }
         }
         .task(id: q) {
             try? await Task.sleep(for: .milliseconds(300))

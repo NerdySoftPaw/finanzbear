@@ -90,6 +90,8 @@ struct QuickFab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     var open: (Area) -> Void
+    /// iPhone: the area bar left of the + (nil: only the floating +).
+    var bar: AreaBar?
     @State private var sheet: QuickSheet?
     @State private var picking = false
     @State private var photo: PhotosPickerItem?
@@ -97,32 +99,29 @@ struct QuickFab: View {
     @State private var toast: String?
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Color.clear.allowsHitTesting(false)
-            // Mac: no floating button – the toolbar "+" menu and the menu bar send `model.command`.
-            if !Platform.isMac, model.store?.project != nil {
-                Image(systemName: "plus")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Theme.bg)
-                    .frame(width: 58, height: 58)
-                    .background(Theme.accent, in: .circle)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
-                    .contentShape(.circle)
-                    .onLongPressGesture(minimumDuration: 0.45) {
-                        Haptics.impact(.medium)
-                        start(last)
-                    }
-                    .onTapGesture { sheet = .menu }
-                    .accessibilityLabel("Schnell erfassen")
-                    .accessibilityHint("Lang drücken: zuletzt genutzt")
-                    .accessibilityAddTraits(.isButton)
+        Group {
+            if let bar {
+                HStack(spacing: 8) {
+                    bar
+                    if model.store?.project != nil { plus }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .background(alignment: .bottom) {
+                    // Rows fade out behind the bar.
+                    LinearGradient(colors: [.clear, Theme.bg.opacity(0.9)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 128).allowsHitTesting(false)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+            } else if !Platform.isMac, model.store?.project != nil {
+                // iPad and unfolded Duo. Mac: the toolbar "+" menu and the menu bar send `model.command`.
+                plus.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            } else {
+                Color.clear.allowsHitTesting(false)
             }
         }
-        .padding(.trailing, 18)
-        // Above the tab bar on iPhone; on iPad/unfolded Duo (sidebar) there is no tab bar.
-        .padding(.bottom, sizeClass == .regular ? 24 : 74)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.keyboard)
         .sheet(item: $sheet) { s in
             sheetView(s).environment(model).formSheet()
         }
@@ -145,7 +144,7 @@ struct QuickFab: View {
         .overlay(alignment: .bottom) {
             if let toast {
                 Text(toast)
-                    .font(.subheadline.weight(.medium))
+                    .font(.callout.weight(.medium))
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .glassEffect(.regular, in: .capsule)
                     .padding(.bottom, 150)
@@ -157,6 +156,26 @@ struct QuickFab: View {
                     }
             }
         }
+    }
+
+    private var plus: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 24, weight: .medium))
+            .foregroundStyle(Theme.onAccent)
+            .frame(width: 64, height: 64)
+            .background(Theme.accent, in: .circle)
+            .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .clear], startPoint: .top, endPoint: .center)))
+            .shadow(color: Theme.accent.opacity(0.35), radius: 16, y: 8)
+            .contentShape(.circle)
+            .onLongPressGesture(minimumDuration: 0.45) {
+                Haptics.impact(.medium)
+                start(last)
+            }
+            .onTapGesture { sheet = .menu }
+            .accessibilityLabel("Schnell erfassen")
+            .accessibilityHint("Lang drücken: zuletzt genutzt")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { sheet = .menu }
     }
 
     private var last: QuickAction {
@@ -296,7 +315,7 @@ private struct ReadingOverlay: View {
             Color.black.opacity(0.45).ignoresSafeArea()
             VStack(spacing: 10) {
                 Taler(pose: .think, size: 110)
-                Text("Taler liest den Beleg …").font(.headline)
+                Text("Taler liest den Beleg …").font(.callout.weight(.semibold))
                 Text("und legt ihn in Paperless ab. Das dauert ein paar Sekunden.")
                     .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 ProgressView().padding(.top, 4)
@@ -321,20 +340,19 @@ private struct QuickMenu: View {
                     HStack(spacing: 14) {
                         ToneTile(symbol: a.symbol, tone: a.tone)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(a.label).font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                            Text(a.label).font(.callout.weight(.semibold)).foregroundStyle(Theme.text)
                             Text(a.hint).font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .formGlass()
             .navigationTitle("Schnell erfassen")
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 }
 
@@ -361,22 +379,10 @@ private func dateFrom(_ iso: String) -> Date {
     return f.date(from: iso) ?? Date()
 }
 
-/// Big amount field (like the web's quick-amount).
+/// The amount on top of the quick forms, focused right away.
 private struct AmountField: View {
     @Binding var text: String
-    @FocusState private var focused: Bool
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            TextField(Fmt.number(0), text: $text)
-                .keyboardType(.decimalPad)
-                .font(.system(size: 44, weight: .bold, design: .rounded))
-                .multilineTextAlignment(.trailing)
-                .focused($focused)
-            Text("€").font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(Theme.muted)
-        }
-        .frame(maxWidth: .infinity)
-        .onAppear { focused = true }
-    }
+    var body: some View { BigAmountField(text: $text, autofocus: true) }
 }
 
 /// Wrapping row of chips.
@@ -416,10 +422,10 @@ private struct Chip: View {
     var body: some View {
         Button(action: tap) {
             Text(label)
-                .font(.subheadline.weight(.medium))
+                .font(.callout.weight(.medium))
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .foregroundStyle(active ? Theme.bg : Theme.text)
-                .background(active ? Theme.accent : Theme.surface2, in: .capsule)
+                .foregroundStyle(active ? Theme.accent : Theme.text)
+                .background(active ? Theme.accent.opacity(0.16) : Theme.inset, in: .capsule)
         }
         .buttonStyle(.plain)
     }
@@ -437,19 +443,18 @@ private struct QuickForm<Content: View>: View {
     var body: some View {
         NavigationStack {
             Form { content }
-                .scrollContentBackground(.hidden)
-                .background(Theme.bg)
+                .formGlass()
                 .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
+                .sheetTitle()
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
+                    CancelItem { Button("Abbrechen") { dismiss() } }
+                    SaveItem {
                         Button(submit, action: onSubmit).disabled(!valid).buttonStyle(.glassProminent)
                     }
                 }
         }
         .presentationDetents([.large])
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
         .paperlessPreload()
     }
 }
@@ -513,14 +518,14 @@ private struct EntrySheet: View {
                         Text(verbatim: hint).font(.footnote).foregroundStyle(Theme.warn)
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 Section {
                     TextField(text: $name) {
                         if category.isEmpty { Text(cost ? "z. B. Wochenmarkt" : "z. B. Steuererstattung" as LocalizedStringKey) } else { Text(verbatim: category) }
                     }
                     OwnerPicker(project: project, owner: $owner)
                 } header: { Text("Wofür (optional)") }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 let other = prefill.date.map { $0 != todayISO() } ?? false
                 DocumentsSection(
                     documents: $documents,
@@ -614,7 +619,7 @@ private struct AuslageSheet: View {
                         }
                         DatePicker("Datum", selection: $date, displayedComponents: .date)
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     DocumentsSection(documents: $documents, suggest: description.isEmpty ? String(localized: "Auslage") : description, header: String(localized: "Beleg"))
                 }
                 .onAppear { if paidBy.isEmpty { paidBy = store.myPersonId ?? project.persons.first?.id ?? "" } }
@@ -657,7 +662,7 @@ private struct TankenSheet: View {
                         }
                         DatePicker("Datum", selection: $date)
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                     Section {
                         LabeledContent("Liter") { TextField(Fmt.number(0), text: $liters).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
                         LabeledContent("Betrag (€)") { TextField("optional", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
@@ -666,7 +671,7 @@ private struct TankenSheet: View {
                     } footer: {
                         Text("Mehr Details (Tankstellensuche, Beleg) im Bereich „Tanken“.")
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
                 .onAppear { setup(project) }
             }
@@ -749,7 +754,7 @@ private struct SparenSheet: View {
                         DatePicker("Datum", selection: $date, displayedComponents: .date)
                         TextField(deposit ? "Notiz, z. B. Bonus" : "Notiz, z. B. Reparatur" as LocalizedStringKey, text: $note)
                     }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Theme.glass)
                 }
                 .onAppear { if account.isEmpty { account = accounts.first?.id ?? "" } }
             }
@@ -794,7 +799,7 @@ private struct TransferSheet: View {
                         month != project.referenceMonth ? String(localized: "Hinweis: Die Übersicht zeigt gerade \(label(project.referenceMonth)).") : nil,
                     ].compactMap { $0 }.joined(separator: " "))
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
                 Section {
                     LabeledContent("Betrag (€)") {
                         TextField(Fmt.number(due), text: Binding(get: { edited ? text : Fmt.number(due) }, set: { text = $0; edited = true }))
@@ -802,7 +807,7 @@ private struct TransferSheet: View {
                     }
                     DatePicker("Datum", selection: $date, displayedComponents: .date)
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(Theme.glass)
             }
             .onAppear { if person.isEmpty { person = store.myPersonId ?? project.persons.first?.id ?? "" } }
             .task(id: "\(month)|\(person)") { await loadDue(project, store.summary) }
@@ -849,7 +854,7 @@ private struct Message: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium])
-        .presentationBackground(Theme.bg)
+        .sheetGlass()
     }
 }
 

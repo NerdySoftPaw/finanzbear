@@ -13,8 +13,8 @@ enum Theme {
     static let surface2 = Color(hex: 0x242C33)
     static let surface3 = Color(hex: 0x2B343C)
     static let text = Color(hex: 0xF0F1F2)
-    static let muted = Color(hex: 0xA2ACB4)
-    static let faint = Color(hex: 0x7B8893)
+    static let muted = Color(hex: 0xB4BDC4)
+    static let faint = Color(hex: 0x8D99A3)
 
     static let pos = Color(hex: 0x86CB28)
     static let neg = Color(hex: 0xFF4F6D)

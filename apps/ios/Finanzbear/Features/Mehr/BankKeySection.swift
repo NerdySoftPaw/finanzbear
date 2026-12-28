@@ -50,7 +50,7 @@ struct BankKeySection: View {
             }
             .padding(.vertical, 4)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Redirect-URL für deine Anwendung").font(.caption).foregroundStyle(Theme.muted)
+                Text("Redirect-URL für deine Anwendung").font(.footnote).foregroundStyle(Theme.muted)
                 Text(info.redirectUrl).font(.footnote.monospaced()).textSelection(.enabled)
             }
             .contextMenu {
@@ -62,10 +62,10 @@ struct BankKeySection: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Label(info.readable ? String(localized: "Hinterlegt") : String(localized: "Hinterlegt, aber nicht mehr lesbar – bitte neu eingeben"),
                           systemImage: info.readable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(info.readable ? Theme.pos : Theme.warn)
-                    if let id = info.appId { Text("App-ID \(id)").font(.caption.monospaced()).foregroundStyle(Theme.muted) }
-                    if let t = info.updatedAt { Text("seit \(Fmt.date(todayISO(Date(timeIntervalSince1970: t))))").font(.caption).foregroundStyle(Theme.muted) }
+                    if let id = info.appId { Text("App-ID \(id)").font(.footnote.monospaced()).foregroundStyle(Theme.muted) }
+                    if let t = info.updatedAt { Text("seit \(Fmt.date(todayISO(Date(timeIntervalSince1970: t))))").font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 Button("Ersetzen") { editing = true }
                 Button("Entfernen", role: .destructive) { confirmRemove = true }.foregroundStyle(Theme.neg)
@@ -94,7 +94,7 @@ struct BankKeySection: View {
                 ErrorText(text: error)
             }
         }
-        .listRowBackground(Theme.surface)
+        .listRowBackground(Theme.glass)
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.keyTypes) { result in
             if case .success(let url) = result { readKey(url) }
         }
