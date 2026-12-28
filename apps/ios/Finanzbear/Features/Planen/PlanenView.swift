@@ -36,7 +36,7 @@ struct PlanenView: View {
                              sub: (s?.balance ?? 0) < 0 ? String(localized: "fehlen jeden Monat") : String(localized: "bleiben jeden Monat übrig"))
                     if curve.count > 2 {
                         BalanceCurve(past: [], future: curve, color: active != nil ? Theme.plan : Theme.accent)
-                            .frame(height: 120).padding(.horizontal, -16).padding(.bottom, -48)
+                            .frame(height: 120).fullBleed().padding(.bottom, -48)
                     } else {
                         Color.clear.frame(height: 16)
                     }

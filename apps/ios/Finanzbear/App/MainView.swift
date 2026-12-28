@@ -138,12 +138,17 @@ struct MainView: View {
         if page.area == area { resets[area, default: 0] += 1 } else { page = Page(area) }
     }
 
-    /// iPhone: own glass bar with the + beside it. The unfolded Duo keeps the system's rail.
+    /// The system keeps its controls at the side of the screen: iPhone Duo, also folded.
+    @State private var side = EdgeInsets()
+    private var sideControls: Bool { max(side.leading, side.trailing) > 0 }
+
+    /// iPhone: own glass bar with the + beside it. The Duo (folded or unfolded) keeps the
+    /// system's bar, which iOS places next to its side controls.
     private var showsBar: Bool {
         #if os(macOS)
         false
         #else
-        sizeClass != .regular
+        sizeClass != .regular && !sideControls
         #endif
     }
 
@@ -158,6 +163,8 @@ struct MainView: View {
             if sizeClass != .regular || isDuo { tabs } else { split }
             #endif
         }
+        .onGeometryChange(for: EdgeInsets.self) { EdgeInsets(top: 0, leading: $0.safeAreaInsets.leading, bottom: 0, trailing: $0.safeAreaInsets.trailing) } action: { side = $0 }
+        .environment(\.sideInsets, sizeClass == .regular ? EdgeInsets() : side)
         .overlay { QuickFab(open: open, bar: showsBar ? AreaBar(selection: page.area, select: select) : nil) }
         #if os(macOS)
         .modifier(MacFileCommands())
@@ -196,11 +203,11 @@ struct MainView: View {
                             .navigationDestination(isPresented: Binding(get: { pushed?.area == a }, set: { if !$0 { pushed = nil } })) {
                                 if let pushed { pushed.view(open: open) }
                             }
-                            // Unfolded Duo: room below the last row for the floating +.
+                            // Duo: room below the last row for the floating +.
                             .contentMargins(.bottom, showsBar ? 0 : 72, for: .scrollContent)
                             .toolbar { PlanToolbar() }
                             // The page's hero is its title.
-                            .toolbar(removing: showsBar ? .title : nil)
+                            .toolbar(removing: sizeClass != .regular ? .title : nil)
                             .clearNavigationBar()
                     }
                     .id(resets[a, default: 0])

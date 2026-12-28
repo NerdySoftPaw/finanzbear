@@ -454,3 +454,20 @@ struct AdaptiveColumns<Content: View>: View {
         }
     }
 }
+
+extension EnvironmentValues {
+    /// Width the system's side controls take (folded Duo), so full-bleed curves can run below them.
+    @Entry var sideInsets = EdgeInsets()
+}
+
+private struct FullBleed: ViewModifier {
+    @Environment(\.sideInsets) private var side
+    func body(content: Content) -> some View {
+        content.padding(.leading, -16 - side.leading).padding(.trailing, -16 - side.trailing)
+    }
+}
+
+extension View {
+    /// Out of the 16 pt page margin to the edges of the screen.
+    func fullBleed() -> some View { modifier(FullBleed()) }
+}
