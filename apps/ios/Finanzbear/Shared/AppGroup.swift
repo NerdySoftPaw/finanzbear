@@ -13,10 +13,13 @@ enum AppGroup {
     /// No public sync server: people enter their own (empty = not set yet).
     static let defaultServer = ""
 
-    /// A stored server address with the old apex domain becomes the hosted instance's new address.
-    static func migrated(_ server: String) -> String {
+    /// A server address as typed or stored: "app.finanzbear.de" gets its https://, and the old
+    /// apex domain becomes the hosted instance's new address.
+    static func migrated(_ typed: String) -> String {
+        var server = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !server.isEmpty, !server.contains("://") { server = "https://" + server }
         let s = server.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        return ["https://finanzbear.de", "https://www.finanzbear.de"].contains(s.lowercased()) ? "https://app.finanzbear.de" : server
+        return ["https://finanzbear.de", "https://www.finanzbear.de"].contains(s.lowercased()) ? "https://app.finanzbear.de" : s
     }
 
     static var server: String? {

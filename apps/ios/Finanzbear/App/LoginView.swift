@@ -7,6 +7,13 @@ struct LoginView: View {
     @State private var serverText = ""
     @State private var busy = false
 
+    private var editing: Bool { editingServer || model.server.isEmpty }
+
+    private func takeServer() {
+        model.server = AppGroup.migrated(serverText)
+        editingServer = false
+    }
+
     var body: some View {
         ZStack {
             AmbientBackground(light: .plus)
@@ -34,15 +41,13 @@ struct LoginView: View {
                 Divider().overlay(.white.opacity(0.08)).macMaxWidth(420).padding(.horizontal, 24).padding(.vertical, 6)
                 Text("Eigener Sync-Server (z. B. für den ganzen Haushalt)")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                if editingServer || model.server.isEmpty {
+                if editing {
                     HStack {
                         TextField("https://finanzbear.example.de", text: $serverText)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                            .onSubmit(takeServer)
                             .padding(.horizontal, 16).frame(minHeight: 48).background(Theme.glass, in: .capsule).overlay(Capsule().strokeBorder(Theme.glassStroke))
-                        Button("OK") {
-                            model.server = serverText.trimmingCharacters(in: .whitespaces)
-                            editingServer = false
-                        }.buttonStyle(.soft)
+                        Button("OK", action: takeServer).buttonStyle(.soft)
                     }
                     .macMaxWidth(420)
                     .padding(.horizontal, 24)
@@ -55,6 +60,8 @@ struct LoginView: View {
                     }
                 }
                 Button {
+                    // Also without tapping OK first.
+                    if editing { takeServer() }
                     busy = true
                     Task {
                         await model.login()
@@ -64,7 +71,7 @@ struct LoginView: View {
                     Text(busy ? "Anmelden …" : "Am Server anmelden" as LocalizedStringKey).font(.callout.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.soft)
-                .disabled(busy || !model.server.lowercased().hasPrefix("http"))
+                .disabled(busy || AppGroup.migrated(editing ? serverText : model.server).isEmpty)
                 .macMaxWidth(420)
                 .padding(.horizontal, 24)
                 Link("Datenschutz", destination: URL(string: "https://www.finanzbear.de/datenschutz")!)
