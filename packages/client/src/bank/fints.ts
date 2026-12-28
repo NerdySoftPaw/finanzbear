@@ -3,7 +3,7 @@
 // continues in the same dialog); the host stores `saved` (bank parameters, chosen TAN method –
 // no PIN) and asks for the PIN or keeps it in the keychain.
 //
-//   connect → chooseTan? → tan? (decoupled: approve in the banking app, then poll) → ready
+//   connect → chooseTan? → chooseTan (device)? → tan? (decoupled: approve in the banking app, then poll) → ready
 //   fetch   → tan?                                                                → statements
 //
 // The product id comes from the registration with the Deutsche Kreditwirtschaft; without it
@@ -44,7 +44,8 @@ export interface FintsAccount {
 }
 
 export type FintsStep =
-  | { state: "chooseTan"; methods: { id: number; name: string; decoupled: boolean }[] }
+  /** `device`: the entries are the user's TAN devices, not methods; the answer goes the same way. */
+  | { state: "chooseTan"; device?: boolean; methods: { id: number; name: string; decoupled: boolean }[] }
   | { state: "tan"; reference: string; challenge: string; decoupled: boolean; media: string | null; photo: string | null }
   | { state: "ready"; bankName: string; accounts: FintsAccount[]; saved: FintsSaved }
   | { state: "statements"; account: string; statements: ParsedStatement[]; saved: FintsSaved }
@@ -55,6 +56,10 @@ type Pending = { op: "sync" } | { op: "statements"; account: BankAccount };
 interface Session {
   client: FinTSClient;
   pending: Pending | null;
+  /** TAN devices offered to the user (index = id of the choice). */
+  devices: string[] | null;
+  /** The bank was asked for the devices in this session. */
+  asked: boolean;
 }
 
 const sessions = new Map<string, Session>();
@@ -100,6 +105,46 @@ function errorOf(r: Answer): FintsStep {
   return { state: "error", message: text || own || m("bank.rejected") };
 }
 
+/** `tanMediaRequirement` of a method whose orders must name the device (lib-fints doesn't export its enum). */
+const DEVICE_REQUIRED = 2;
+
+/** The bank doesn't know the TAN device we named. */
+const unknownDevice = (r: Answer) => !r.success && r.bankAnswers.some((a) => a.code >= 9000 && /Ger(ä|ae)tebezeichnung|TAN-Medi/i.test(a.text));
+
+/** Some banks (e.g. Volksbanken) want the name of the TAN device with every order; without one
+ *  lib-fints sends "default", which they refuse. Asks for the names: one is taken, several are
+ *  offered. null: nothing to ask, go on. */
+async function chooseDevice(s: Session, force = false): Promise<FintsStep | null> {
+  const c = s.client;
+  const method = c.config.selectedTanMethod;
+  if (!method || s.asked || !c.canGetTanMedia()) return null;
+  if (!force && (c.config.tanMediaName || method.tanMediaRequirement !== DEVICE_REQUIRED)) return null;
+  s.asked = true;
+  c.config.tanMediaName = undefined;
+  const r = (await c.getTanMedia()) as Answer & { tanMediaList?: string[] };
+  if (!r.success) return errorOf(r);
+  const names = [...new Set(r.tanMediaList ?? [])];
+  if (names.length > 1) {
+    s.devices = names;
+    return { state: "chooseTan", device: true, methods: names.map((name, id) => ({ id, name, decoupled: method.isDecoupled })) };
+  }
+  if (names.length === 1) c.selectTanMedia(names[0]);
+  return null;
+}
+
+/** Synchronises with the TAN device named; asks again when the bank doesn't know it (anymore). */
+async function sync(id: string, s: Session): Promise<FintsStep> {
+  const step = await chooseDevice(s);
+  if (step) return step;
+  const r = (await s.client.synchronize()) as Answer;
+  if (unknownDevice(r) && !s.asked) {
+    const again = await chooseDevice(s, true);
+    if (again) return again;
+    if (s.client.config.tanMediaName) return afterSync(id, s, (await s.client.synchronize()) as Answer);
+  }
+  return afterSync(id, s, r);
+}
+
 function tanStep(s: Session, r: Answer, pending: Pending): FintsStep {
   s.pending = pending;
   const method = s.client.config.selectedTanMethod;
@@ -138,7 +183,7 @@ async function afterSync(id: string, s: Session, r: Answer): Promise<FintsStep> 
     if (methods.length === 0) return { state: "error", message: m("bank.noTanMethod") };
     if (methods.length > 1) return { state: "chooseTan", methods: methods.map((m) => ({ id: m.id, name: m.name, decoupled: m.isDecoupled })) };
     c.selectTanMethod(methods[0].id);
-    return afterSync(id, s, (await c.synchronize()) as Answer);
+    return sync(id, s);
   }
   // Most banks send the accounts (UPD) only once a TAN method is chosen.
   if (!info?.upd?.bankAccounts?.length) return afterSync(id, s, (await c.synchronize()) as Answer);
@@ -149,6 +194,12 @@ async function afterSync(id: string, s: Session, r: Answer): Promise<FintsStep> 
 export async function connect(id: string, login: FintsLogin): Promise<FintsStep> {
   if (!login.productId) return { state: "error", message: m("bank.noProductId") };
   const prev = login.saved;
+  if (prev?.tanMediaName) {
+    // lib-fints forgets the device names with every new BPD and then refuses the saved one.
+    const all = (prev.bankingInformation as BankingInformation | null)?.bpd?.supportedTanMethods ?? [];
+    const method = all.find((t) => t.id === prev.tanMethodId);
+    if (method && !method.activeTanMedia?.includes(prev.tanMediaName)) method.activeTanMedia = [...(method.activeTanMedia ?? []), prev.tanMediaName];
+  }
   const config = prev?.bankingInformation
     ? FinTSConfig.fromBankingInformation(
         login.productId,
@@ -161,20 +212,24 @@ export async function connect(id: string, login: FintsLogin): Promise<FintsStep>
         login.customerId ?? undefined,
       )
     : FinTSConfig.forFirstTimeUse(login.productId, login.productVersion, login.url, login.blz, login.userId, login.pin, login.customerId ?? undefined);
-  const s: Session = { client: new FinTSClient(config), pending: null };
+  const s: Session = { client: new FinTSClient(config), pending: null, devices: null, asked: false };
   sessions.set(id, s);
   try {
-    return await afterSync(id, s, (await s.client.synchronize()) as Answer);
+    return await sync(id, s);
   } catch (e) {
     return { state: "error", message: e instanceof Error ? e.message : String(e) };
   }
 }
 
+/** Answers `chooseTan`: a TAN method, or (with `device`) one of the TAN devices. */
 export async function selectTanMethod(id: string, methodId: number): Promise<FintsStep> {
   const s = session(id);
   try {
-    s.client.selectTanMethod(methodId);
-    return await afterSync(id, s, (await s.client.synchronize()) as Answer);
+    if (s.devices) {
+      s.client.selectTanMedia(s.devices[methodId]);
+      s.devices = null;
+    } else s.client.selectTanMethod(methodId);
+    return await sync(id, s);
   } catch (e) {
     return { state: "error", message: e instanceof Error ? e.message : String(e) };
   }

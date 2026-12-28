@@ -49,6 +49,8 @@ struct FintsAccountInfo: Codable, Hashable, Sendable {
 struct FintsStep: Decodable, Sendable {
     let state: String
     let methods: [FintsMethod]?
+    /// chooseTan: the entries are TAN devices, not methods.
+    var device: Bool?
     let reference: String?
     let challenge: String?
     let decoupled: Bool?
@@ -131,7 +133,7 @@ final class FintsRunner {
     enum Phase {
         case idle
         case working(String)
-        case chooseTan([FintsMethod])
+        case chooseTan([FintsMethod], device: Bool)
         case tan(challenge: String, decoupled: Bool, photo: String?)
     }
 
@@ -156,7 +158,7 @@ final class FintsRunner {
             case "chooseTan":
                 let id: Int? = await withCheckedContinuation { cont in
                     methodWait = cont
-                    phase = .chooseTan(step.methods ?? [])
+                    phase = .chooseTan(step.methods ?? [], device: step.device == true)
                 }
                 guard let id else { return .failure(String(localized: "Abgebrochen.")) }
                 phase = .working(String(localized: "Verbinde mit der Bank …"))
@@ -202,9 +204,9 @@ struct FintsRunnerView: View {
             EmptyView()
         case .working(let text):
             HStack { ProgressView(); Text(text).foregroundStyle(Theme.muted) }
-        case .chooseTan(let methods):
+        case .chooseTan(let methods, let device):
             VStack(alignment: .leading, spacing: 8) {
-                Text("TAN-Verfahren wählen").font(.headline)
+                Text(device ? "Gerät für die Freigabe wählen" : "TAN-Verfahren wählen" as LocalizedStringKey).font(.headline)
                 ForEach(methods) { m in
                     Button { runner.choose(m.id) } label: {
                         HStack {

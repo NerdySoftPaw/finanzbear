@@ -34,6 +34,16 @@
         }
       }
     },
+    "Gerät für die Freigabe wählen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the device for approval"
+          }
+        }
+      }
+    },
     "–" : {
       "localizations" : {
         "en" : {
