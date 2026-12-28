@@ -115,8 +115,8 @@ struct QuickFab: View {
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
             } else if !Platform.isMac, model.store?.project != nil {
-                // iPad and unfolded Duo. Mac: the toolbar "+" menu and the menu bar send `model.command`.
-                plus.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                // iPad and Duo. Mac: the toolbar "+" menu and the menu bar send `model.command`.
+                plus.padding(.horizontal, 24).padding(.bottom, sizeClass == .regular ? 24 : 0).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             } else {
                 Color.clear.allowsHitTesting(false)
             }

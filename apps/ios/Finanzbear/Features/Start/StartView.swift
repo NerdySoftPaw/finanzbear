@@ -403,7 +403,7 @@ struct StartHero: View {
             if points > 2, let mood {
                 BalanceCurve(past: mood.past, future: mood.future, color: light.accent)
                     .frame(height: 136)
-                    .padding(.horizontal, -16)
+                    .fullBleed()
                     .padding(.bottom, -24)
             } else {
                 Color.clear.frame(height: 16)

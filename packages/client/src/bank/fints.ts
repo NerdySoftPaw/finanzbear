@@ -190,10 +190,16 @@ async function afterSync(id: string, s: Session, r: Answer): Promise<FintsStep> 
   return { state: "ready", bankName: info.bpd?.bankName ?? "Bank", accounts: accounts(c), saved: saved(c) };
 }
 
+/** FinTS takes at most 5 characters as product version ("1.10.0" is refused): major.minor. */
+export function fintsVersion(v: string): string {
+  return v.split(".").slice(0, 2).join(".").slice(0, 5) || "1";
+}
+
 /** Opens a session (first time: with BLZ and URL; later: with the saved bank parameters). */
 export async function connect(id: string, login: FintsLogin): Promise<FintsStep> {
   if (!login.productId) return { state: "error", message: m("bank.noProductId") };
   const prev = login.saved;
+  const version = fintsVersion(login.productVersion);
   if (prev?.tanMediaName) {
     // lib-fints forgets the device names with every new BPD and then refuses the saved one.
     const all = (prev.bankingInformation as BankingInformation | null)?.bpd?.supportedTanMethods ?? [];
@@ -203,7 +209,7 @@ export async function connect(id: string, login: FintsLogin): Promise<FintsStep>
   const config = prev?.bankingInformation
     ? FinTSConfig.fromBankingInformation(
         login.productId,
-        login.productVersion,
+        version,
         prev.bankingInformation as BankingInformation,
         login.userId,
         login.pin,
@@ -211,7 +217,7 @@ export async function connect(id: string, login: FintsLogin): Promise<FintsStep>
         prev.tanMediaName ?? undefined,
         login.customerId ?? undefined,
       )
-    : FinTSConfig.forFirstTimeUse(login.productId, login.productVersion, login.url, login.blz, login.userId, login.pin, login.customerId ?? undefined);
+    : FinTSConfig.forFirstTimeUse(login.productId, version, login.url, login.blz, login.userId, login.pin, login.customerId ?? undefined);
   const s: Session = { client: new FinTSClient(config), pending: null, devices: null, asked: false };
   sessions.set(id, s);
   try {

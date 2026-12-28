@@ -2,7 +2,7 @@
 // tests): TAN method choice, decoupled approval with polling, accounts, statements, errors.
 import { FinTSClient, type BankingInformation } from "lib-fints";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { close, connect, fetchStatements, selectTanMethod, sendTan } from "./fints";
+import { close, connect, fetchStatements, fintsVersion, selectTanMethod, sendTan } from "./fints";
 
 const methods = [
   { id: 921, name: "pushTAN 2.0", version: 1, isDecoupled: true, activeTanMediaCount: 1, activeTanMedia: ["iPhone"], tanMediaRequirement: 0 },
@@ -32,6 +32,19 @@ afterEach(() => {
 describe("FinTS flow", () => {
   it("needs the product registration", async () => {
     expect(await connect("s1", { ...LOGIN, productId: "" })).toMatchObject({ state: "error" });
+  });
+
+  it("sends a product version of at most 5 characters", async () => {
+    expect(["1.9.0", "1.10.0", "12.34.56", "2", "", "2027.12.1"].map(fintsVersion)).toEqual(["1.9", "1.10", "12.34", "2", "1", "2027."]);
+    const seen: string[] = [];
+    vi.spyOn(FinTSClient.prototype, "synchronize").mockImplementation(async function (this: FinTSClient) {
+      seen.push(this.config.productVersion);
+      return { ...ok };
+    } as never);
+    const saved = { bankingInformation: { systemId: "SYS1", bpd, upd, bankMessages: [] }, tanMethodId: 921, tanMediaName: null };
+    await connect("s1", { ...LOGIN, productVersion: "1.10.0" }).catch(() => null);
+    await connect("s1", { ...LOGIN, productVersion: "1.10.0", saved } as never);
+    expect(seen).toEqual(["1.10", "1.10"]);
   });
 
   it("first contact: choose TAN method, approve in the banking app, get the accounts", async () => {
